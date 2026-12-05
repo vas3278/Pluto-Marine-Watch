@@ -8,7 +8,7 @@ module tb_pfb_backend;
  wire [7:0] bin;
  wire signed [23:0] out_i,out_q;
  localparam [255:0] MASK=(256'd1<<0)|(256'd1<<7)|(256'd1<<255);
- pmw_pfb_backend #(.SHIFT(0),.MASK(MASK)) dut(.*);
+ pmw_pfb_backend #(.SHIFT(0),.MASK(MASK)) dut(.route_count(8'd0),.route_lookup_id(),.route_lookup_bin(8'd0),.route_lookup_valid(1'b0),.*);
  integer k,fd,rc,ri,rq,ei[0:255],eq[0:255],cycles,count;
  initial begin
  fd=$fopen("fft_frame.txt","r");if(!fd) $fatal(1,"vectors");
