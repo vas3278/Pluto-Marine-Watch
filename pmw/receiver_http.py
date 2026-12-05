@@ -5,7 +5,9 @@ import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit, parse_qs
+from urllib.parse import urlsplit, parse_qs, unquote
+from pathlib import Path
+from .audio_archive import event_summaries, inspect_event, wav_bytes
 from .receiver_log import ReceiverLog, CursorExpired
 
 def handler(log, device_id="pluto", max_streams=4, tail_seconds=30):
@@ -34,6 +36,19 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30):
             url=urlsplit(self.path)
             query=parse_qs(url.query,keep_blank_values=True)
             try:
+                if url.path=="/":
+                    return self.reply(Path(__file__).with_name("receiver.html").read_bytes(),kind="text/html; charset=utf-8")
+                if url.path=="/api/v1/events":
+                    frequency=int(query["frequency_hz"][0]) if "frequency_hz" in query else None
+                    return self.reply(event_summaries(log,frequency,int(query.get("limit",["50"])[0])))
+                if url.path.startswith("/api/v1/events/") and url.path.endswith("/audio.wav"):
+                    event_id=unquote(url.path[len("/api/v1/events/"):-len("/audio.wav")])
+                    summary,pcm=inspect_event(log.event_records(event_id),include_pcm=True)
+                    if summary is None:
+                        return self.reply({"error":"event not found"},404)
+                    if pcm is None:
+                        return self.reply({"error":"recording unavailable","status":summary["status"]},409)
+                    return self.reply(wav_bytes(pcm),kind="audio/wav",headers={"X-PMW-Event-Status":summary["status"]})
                 if url.path=="/api/v1/health":
                     return self.reply({"device_id":device_id,"radio":"not_connected","archive":log.bounds()})
                 if url.path=="/api/v1/channel-log":
