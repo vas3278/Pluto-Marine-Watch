@@ -11,5 +11,5 @@ module pmw_receiver_synth(
  `include "profile.vh"
  `include "receiver_profile.vh"
  pmw_receiver_dma #(.N(N),.SHIFT(SHIFT),.CHANNELS(CHANNELS),.IQ_CHANNELS(IQ_CHANNELS),
- .MASK(MASK),.DIGITAL_MASK(DIGITAL_MASK),.DIGITAL_IDS(DIGITAL_IDS)) receiver_inst(.*);
+ .MASK(MASK),.DIGITAL_MASK(DIGITAL_MASK),.DIGITAL_IDS(DIGITAL_IDS)) receiver_inst(.input_fault(1'b0),.*);
 endmodule

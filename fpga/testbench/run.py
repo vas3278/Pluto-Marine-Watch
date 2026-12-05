@@ -196,6 +196,8 @@ def main():
         np.savetxt(work/"channelizer.txt",np.vstack((np.column_stack((i,q)),np.column_stack((a,b)))),fmt="%d")
         subprocess.run(["iverilog","-g2012","-s","tb_async_iq_fifo","-o",str(work/"cdc.vvp"),str(ROOT/"fpga/rtl/pmw_async_iq_fifo.sv"),str(ROOT/"fpga/testbench/tb_async_iq_fifo.sv")],check=True,cwd=work)
         subprocess.run(["vvp",str(work/"cdc.vvp")],check=True,cwd=work)
+        subprocess.run(["iverilog","-g2012","-s","tb_receiver_cdc","-o",str(work/"receiver_cdc.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],str(ROOT/"fpga/testbench/tb_receiver_cdc.sv")],check=True,cwd=work)
+        subprocess.run(["vvp",str(work/"receiver_cdc.vvp")],check=True,cwd=work)
         audio_vectors(work)
         fm_vectors(work)
         phase_vectors(work)
@@ -261,7 +263,8 @@ def main():
             generated=work/("synth_"+profile)
             subprocess.run([sys.executable,str(ROOT/"fpga/synthesis/prepare_channelizer.py"),str(generated),"--profile",profile],check=True)
             subprocess.run(["iverilog","-g2012","-I",str(generated),"-s","pmw_receiver_synth","-o",str(generated/"receiver.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],str(ROOT/"fpga/synthesis/pmw_receiver_synth.sv")],check=True,cwd=generated)
-            print("PASS complete receiver elaboration "+profile,flush=True)
+            subprocess.run(["iverilog","-g2012","-I",str(generated),"-s","pmw_receiver_cdc_synth","-o",str(generated/"receiver_cdc.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],str(ROOT/"fpga/synthesis/pmw_receiver_cdc_synth.sv")],check=True,cwd=generated)
+            print("PASS complete receiver and CDC wrapper elaboration "+profile,flush=True)
 
 if __name__=="__main__":
     main()

@@ -6,7 +6,7 @@ module pmw_receiver_dma #(
  parameter [CHANNELS-1:0] DIGITAL_IDS=0,
  parameter COEFF_FILE="fir.mem",TWIDDLE_FILE="twiddle.mem",AUDIO_FILE="audio.mem"
 )(
- input wire clk,rst,adc_valid,
+ input wire clk,rst,adc_valid,input_fault,
  input wire [31:0] adc_iq,
  output wire [63:0] m_axis_tdata,
  output wire [7:0] m_axis_tkeep,
@@ -24,7 +24,7 @@ module pmw_receiver_dma #(
  wire [63:0] compact_data;
  wire [7:0] compact_keep;
  wire compact_valid,compact_ready,compact_last;
- assign fault=core_fault||transport_fault||page_fault;
+ assign fault=input_fault||core_fault||transport_fault||page_fault;
  pmw_receiver_core #(.N(N),.SHIFT(SHIFT),.CHANNELS(CHANNELS),.MASK(MASK),
  .DIGITAL_MASK(DIGITAL_MASK),.COEFF_FILE(COEFF_FILE),.TWIDDLE_FILE(TWIDDLE_FILE),.AUDIO_FILE(AUDIO_FILE)) core_inst(
  .clk(clk),.rst(rst),.adc_valid(adc_valid),.adc_iq(adc_iq),
@@ -38,7 +38,7 @@ module pmw_receiver_dma #(
  .gap_detected(gap_detected),.fault(core_fault));
  pmw_dma_compact_transport #(.CHANNELS(CHANNELS),.IQ_CHANNELS(IQ_CHANNELS),.HOP(N/2),
  .DIGITAL_IDS(DIGITAL_IDS)) transport_inst(
- .clk(clk),.rst(rst),.core_fault(core_fault),
+ .clk(clk),.rst(rst),.core_fault(core_fault||input_fault),
  .pcm_ready(pcm_ready),.digital_ready(digital_ready),.pcm_valid(pcm_valid),
  .digital_valid(digital_valid),.metric_valid(metric_valid),
  .pcm_channel(pcm_channel),.digital_channel(digital_channel),.metric_channel(metric_channel),
@@ -49,7 +49,7 @@ module pmw_receiver_dma #(
  .sticky_fault(transport_fault),.m_axis_tdata(compact_data),.m_axis_tkeep(compact_keep),
  .m_axis_tvalid(compact_valid),.m_axis_tlast(compact_last),.m_axis_tready(compact_ready));
  pmw_dma_page_axis #(.PAGE_WORDS(PAGE_WORDS)) page_inst(
- .clk(clk),.rst(rst),.core_fault(transport_fault),
+ .clk(clk),.rst(rst),.core_fault(transport_fault||input_fault),
  .s_axis_tdata(compact_data),.s_axis_tvalid(compact_valid),.s_axis_tlast(compact_last),
  .s_axis_tready(compact_ready),.m_axis_tdata(m_axis_tdata),.m_axis_tkeep(m_axis_tkeep),
  .m_axis_tvalid(m_axis_tvalid),.m_axis_tlast(m_axis_tlast),.m_axis_tready(m_axis_tready),
