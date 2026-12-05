@@ -47,6 +47,12 @@ def fir_vectors(path):
 def marine_frames(work,n):
     model=FixedPFB(n,compact=(n==256))
     export_twiddles(work/"marine_twiddle.mem",n)
+    rng_fft=np.random.default_rng(47)
+    i,q=rng_fft.integers(-1000000,1000000,(2,n),dtype=np.int64)
+    a,b=FixedFFT(n).transform(i,q)
+    np.savetxt(work/"pipeline.txt",np.vstack((np.column_stack((i,q)),np.column_stack((a,b)))),fmt="%d")
+    subprocess.run(["iverilog","-g2012","-s","tb_fft_pipeline","-P",f"tb_fft_pipeline.N={n}","-o",str(work/"pipeline.vvp"),*[str(ROOT/"fpga/rtl"/(m+".sv")) for m in ("pmw_fft_pipeline","pmw_fft_schedule","pmw_fft_butterfly")],str(ROOT/"fpga/testbench/tb_fft_pipeline.sv")],check=True,cwd=work)
+    subprocess.run(["vvp",str(work/"pipeline.vvp")],check=True,cwd=work)
     (work/"marine.mem").write_text("".join(f"{int(x)&65535:04x}\n" for x in model.h))
     plan=json.loads((ROOT/"config/marine_channels_candidate.json").read_text())
     bins=sorted(((c["frequency_hz"]-plan["lo_hz"])//25000)%n for c in plan["channels"])
