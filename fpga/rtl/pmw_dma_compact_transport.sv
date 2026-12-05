@@ -1,0 +1,131 @@
+// Board-independent compact transport. Dense route IDs are preserved on wire.
+// DIGITAL_IDS selects digital routes in the global dense channel numbering.
+module pmw_dma_compact_transport #(
+ parameter integer CHANNELS=93,HOP=256,IQ_CHANNELS=3,METRIC_DEPTH=128,
+ parameter [CHANNELS-1:0] DIGITAL_IDS=0
+)(
+ input wire clk,rst,core_fault,
+ input wire pcm_valid,
+ output wire pcm_ready,
+ input wire [6:0] pcm_channel,
+ input wire [63:0] pcm_frame,
+ input wire signed [15:0] pcm_data,
+ input wire digital_valid,
+ output wire digital_ready,
+ input wire [6:0] digital_channel,
+ input wire [63:0] digital_frame,
+ input wire signed [23:0] digital_i,digital_q,
+ input wire metric_valid,
+ input wire [6:0] metric_channel,
+ input wire [63:0] metric_frame,
+ input wire [57:0] block_power_sum,noise_power_sum,
+ input wire rx_active,event_start,event_end,gap_detected,
+ output wire sticky_fault,
+ output wire [63:0] m_axis_tdata,
+ output wire [7:0] m_axis_tkeep,
+ output wire m_axis_tvalid,m_axis_tlast,
+ input wire m_axis_tready
+);
+ localparam integer MW=$clog2(METRIC_DEPTH);
+ function automatic [6:0] digital_rank(input integer route_idx);
+ integer rank_idx;
+ begin
+ digital_rank=0;
+ for(rank_idx=0;rank_idx<CHANNELS;rank_idx=rank_idx+1)
+ if(rank_idx<route_idx&&DIGITAL_IDS[rank_idx]) digital_rank=digital_rank+1'b1;
+ end
+ endfunction
+ function automatic [6:0] global_route(input integer rank_value);
+ integer route_idx,rank_idx;
+ begin
+ global_route=0;rank_idx=0;
+ for(route_idx=0;route_idx<CHANNELS;route_idx=route_idx+1)
+ if(DIGITAL_IDS[route_idx]) begin
+ if(rank_idx==rank_value) global_route=route_idx;
+ rank_idx=rank_idx+1;
+ end
+ end
+ endfunction
+ wire pcm_ok=pcm_channel<CHANNELS&&!DIGITAL_IDS[pcm_channel];
+ wire iq_ok=digital_channel<CHANNELS&&DIGITAL_IDS[digital_channel];
+ reg [63:0] pcm_ordinal[0:CHANNELS-1];
+ reg [63:0] expected_frame[0:CHANNELS-1];
+ reg [4:0] pcm_phase[0:CHANNELS-1];
+ reg [CHANNELS-1:0] pcm_seen;
+ reg timestamp_fault,metric_overflow;
+ integer reset_idx;
+ wire [63:0] ordinal_now=pcm_seen[pcm_channel]?pcm_ordinal[pcm_channel]:0;
+ wire [63:0] frame_now=pcm_seen[pcm_channel]?expected_frame[pcm_channel]:0;
+ wire [4:0] phase_now=pcm_seen[pcm_channel]?pcm_phase[pcm_channel]:0;
+ wire pcm_collect_ready,iq_collect_ready,pcm_fault,iq_fault;
+ wire pcm_block_valid,pcm_block_ready,iq_block_valid,iq_block_ready;
+ wire [6:0] pcm_block_channel,iq_block_rank;
+ wire [63:0] pcm_block_start,iq_block_start;
+ wire [511:0] pcm_block_data;
+ wire [1535:0] iq_block_data;
+ assign pcm_ready=pcm_ok&&pcm_collect_ready;
+ assign digital_ready=iq_ok&&iq_collect_ready;
+ assign sticky_fault=core_fault||pcm_fault||iq_fault||timestamp_fault||metric_overflow;
+ always @(posedge clk) begin
+ if(rst) begin
+ pcm_seen<=0;timestamp_fault<=0;
+ end else begin
+ if((pcm_valid&&!pcm_ok)||(digital_valid&&!iq_ok)) timestamp_fault<=1;
+ if(digital_valid&&digital_ready&&digital_frame%HOP!=0) timestamp_fault<=1;
+ if(pcm_valid&&pcm_ready) begin
+ if(pcm_frame!=frame_now) timestamp_fault<=1;
+ pcm_seen[pcm_channel]<=1;pcm_ordinal[pcm_channel]<=ordinal_now+1'b1;
+ // ceil(n*25/8) has increments 4,3,3,3,3,3,3,3.
+ expected_frame[pcm_channel]<=frame_now+(phase_now==0?4*HOP:3*HOP);
+ pcm_phase[pcm_channel]<=phase_now==7?0:phase_now+1'b1;
+ end
+ end
+ end
+ pmw_dma_block_collect #(.CHANNELS(CHANNELS),.SAMPLE_W(16)) pcm_collect(
+ .clk(clk),.rst(rst),.sample_valid(pcm_valid&&pcm_ok),.sample_ready(pcm_collect_ready),
+ .sample_channel(pcm_channel),.sample_index(ordinal_now),.sample_data(pcm_data),
+ .block_valid(pcm_block_valid),.block_ready(pcm_block_ready),.block_channel(pcm_block_channel),
+ .block_start(pcm_block_start),.block_data(pcm_block_data),.sticky_fault(pcm_fault));
+ pmw_dma_block_collect #(.CHANNELS(IQ_CHANNELS),.SAMPLE_W(48)) iq_collect(
+ .clk(clk),.rst(rst),.sample_valid(digital_valid&&iq_ok),.sample_ready(iq_collect_ready),
+ .sample_channel(digital_rank(digital_channel)),.sample_index(digital_frame/HOP),.sample_data({digital_q,digital_i}),
+ .block_valid(iq_block_valid),.block_ready(iq_block_ready),.block_channel(iq_block_rank),
+ .block_start(iq_block_start),.block_data(iq_block_data),.sticky_fault(iq_fault));
+ reg [191:0] metric_fifo[0:METRIC_DEPTH-1];
+ reg [MW-1:0] metric_head,metric_tail;
+ reg [MW:0] metric_used;
+ wire [191:0] metric_entry=metric_fifo[metric_head];
+ wire metric_pending=metric_used!=0;
+ wire metric_ready;
+ wire metric_pop=metric_pending&&metric_ready;
+ wire metric_arrival=metric_valid||event_start||event_end||gap_detected;
+ wire metric_push=metric_arrival&&(metric_used<METRIC_DEPTH||metric_pop);
+ always @(posedge clk) begin
+ if(rst) begin metric_head<=0;metric_tail<=0;metric_used<=0;metric_overflow<=0;end
+ else begin
+ if(metric_arrival&&!metric_push) metric_overflow<=1;
+ if(metric_push) begin
+ metric_fifo[metric_tail]<={metric_valid?noise_power_sum:58'd0,metric_valid?block_power_sum:58'd0,
+ metric_frame,metric_channel,metric_valid,gap_detected,event_end,event_start,rx_active};
+ metric_tail<=metric_tail+1'b1;
+ end
+ if(metric_pop) metric_head<=metric_head+1'b1;
+ case({metric_push,metric_pop})
+ 2'b10:metric_used<=metric_used+1'b1;
+ 2'b01:metric_used<=metric_used-1'b1;
+ default:metric_used<=metric_used;
+ endcase
+ end
+ end
+ pmw_dma_compact_axis serializer_inst(
+ .clk(clk),.rst(rst),
+ .pcm_valid(pcm_block_valid),.pcm_ready(pcm_block_ready),.pcm_channel(pcm_block_channel),
+ .pcm_start(pcm_block_start),.pcm_data(pcm_block_data),
+ .iq_valid(iq_block_valid),.iq_ready(iq_block_ready),.iq_channel(global_route(iq_block_rank)),
+ .iq_start(iq_block_start),.iq_data(iq_block_data),
+ .metric_valid(metric_pending),.metric_ready(metric_ready),.metric_channel(metric_entry[11:5]),
+ .metric_frame(metric_entry[75:12]),.metric_flags(metric_entry[4:0]),
+ .metric_power(metric_entry[133:76]),.metric_noise(metric_entry[191:134]),
+ .m_axis_tdata(m_axis_tdata),.m_axis_tkeep(m_axis_tkeep),.m_axis_tvalid(m_axis_tvalid),
+ .m_axis_tlast(m_axis_tlast),.m_axis_tready(m_axis_tready));
+endmodule
