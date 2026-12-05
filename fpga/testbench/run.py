@@ -1,5 +1,6 @@
 """Generate integer golden vectors and run Icarus SystemVerilog simulations."""
 import math
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -8,7 +9,7 @@ import numpy as np
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"fpga/reference"))
-from fixed_pfb import FixedFFT,round_shift
+from fixed_pfb import FixedFFT,FixedPFB,round_shift
 from export_twiddles import export_twiddles
 
 def fft_vectors(path):
@@ -43,6 +44,26 @@ def fir_vectors(path):
                 si+=a*c;sq+=b*c
                 f.write(f"1 {int(j==0)} {int(j==length-1)} {a} {b} {c} {si} {sq}\n")
 
+def marine_frames(work,n):
+    model=FixedPFB(n,compact=(n==256))
+    export_twiddles(work/"marine_twiddle.mem",n)
+    (work/"marine.mem").write_text("".join(f"{int(x)&65535:04x}\n" for x in model.h))
+    plan=json.loads((ROOT/"config/marine_channels_candidate.json").read_text())
+    bins=sorted(((c["frequency_hz"]-plan["lo_hz"])//25000)%n for c in plan["channels"])
+    mask=sum(1<<b for b in bins)
+    (work/"marine_params.vh").write_text(f"localparam integer PHASE_SHIFT={model.phase_shift}, MARINE_COUNT={len(bins)};\nlocalparam [N-1:0] MARINE_MASK={n}'h{mask:x};\n")
+    rng=np.random.default_rng(46)
+    with (work/"marine_frames.txt").open("w") as f:
+        for frame in range(3):
+            i,q=rng.integers(-1000,1000,(2,model.taps if frame==0 else model.hop),dtype=np.int64)
+            _,a,b=model.push_integer((i+1j*q)/model.adc_scale)
+            np.savetxt(f,np.column_stack((i,q)),fmt="%d")
+            np.savetxt(f,np.column_stack((bins,a[0,bins],b[0,bins])),fmt="%d")
+    modules=("pmw_channelizer_ref","pmw_fir_frontend","pmw_fir_mac","pmw_parallel_fir","pmw_iq_ring","pmw_frame_control","pmw_pfb_backend","pmw_fft_core","pmw_fft_butterfly","pmw_phase_scale")
+    out=work/"marine.vvp"
+    subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_marine_frames","-P",f"tb_marine_frames.N={n}","-o",str(out),*[str(ROOT/"fpga/rtl"/(m+".sv")) for m in modules],str(ROOT/"fpga/testbench/tb_marine_frames.sv")],check=True,cwd=work)
+    subprocess.run(["vvp",str(out)],check=True,cwd=work)
+
 def main():
     with tempfile.TemporaryDirectory() as work:
         work=Path(work)
@@ -69,6 +90,9 @@ def main():
                             *([str(ROOT/"fpga/rtl"/(m+".sv")) for m in ("pmw_fir_frontend","pmw_fir_mac","pmw_parallel_fir","pmw_iq_ring","pmw_frame_control","pmw_pfb_backend","pmw_fft_core","pmw_fft_butterfly","pmw_phase_scale")] if name=="channelizer_ref" else []),
                             str(ROOT/"fpga/testbench"/("tb_"+name+".sv"))],check=True,cwd=work)
             subprocess.run(["vvp",str(out)],check=True,cwd=work)
+
+        for n in (256,512):
+            marine_frames(work,n)
 
 if __name__=="__main__":
     main()
