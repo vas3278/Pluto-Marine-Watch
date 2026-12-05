@@ -1,0 +1,141 @@
+"""Per-channel PCM pre-roll and PMW1 event assembly.
+
+Single-owner ingest API. Sample indexes are per-channel PCM sample indexes
+at 16000 Hz, not raw FPGA ADC indexes. Feed chronologically aligned PCM
+and squelch edges; a DMA adapter must perform that alignment.
+"""
+from collections import deque
+from dataclasses import dataclass, field
+import uuid
+
+@dataclass
+class ChannelState:
+    history: deque = field(default_factory=deque)
+    history_samples: int = 0
+    next_sample: int | None = None
+    event_id: str | None = None
+    sequence: int = 0
+    start_sample: int = 0
+    trigger_sample: int = 0
+    written_samples: int = 0
+    pending: bytearray = field(default_factory=bytearray)
+    pending_start: int = 0
+
+class AudioEvents:
+    RATE = 16000
+    def __init__(self, log, device_id, boot_id, frequencies, preroll_samples=16000,
+                 chunk_samples=1600, segment_samples=16000*60):
+        if not 0<=preroll_samples<=self.RATE*5 or not 1<=chunk_samples<=self.RATE:
+            raise ValueError("invalid buffering")
+        if not chunk_samples<=segment_samples<=self.RATE*600 or preroll_samples>=segment_samples:
+            raise ValueError("invalid segment length")
+        self.log, self.device_id, self.boot_id = log,device_id,boot_id
+        self.frequencies=dict(frequencies)
+        self.states={ch:ChannelState() for ch in self.frequencies}
+        self.preroll_samples=preroll_samples
+        self.chunk_samples=chunk_samples
+        self.segment_samples=segment_samples
+
+    def _emit(self,ch,kind,index,payload=b"",**extra):
+        st=self.states[ch]
+        h=dict(protocol_version=1,device_id=self.device_id,boot_id=self.boot_id,
+               event_id=st.event_id,sequence=st.sequence,type=kind,
+               frequency_hz=self.frequencies[ch],channel=ch,modulation="NFM",
+               monotonic_sample_index=index,start_utc=None,clock_synchronized=False)
+        h.update(extra)
+        self.log.append(h,payload)
+        st.sequence+=1
+
+    def _flush(self,ch):
+        st=self.states[ch]
+        if st.pending:
+            self._emit(ch,"AUDIO",st.pending_start,bytes(st.pending),
+                       codec="pcm_s16le",sample_rate_hz=self.RATE,channels=1)
+            st.pending.clear()
+
+    def _start(self,ch,index,trigger,continued=False):
+        st=self.states[ch]
+        st.event_id=uuid.uuid4().hex
+        st.sequence=0
+        st.start_sample=index
+        st.trigger_sample=trigger
+        st.written_samples=0
+        st.pending.clear()
+        self._emit(ch,"EVENT_START",index,trigger_sample_index=trigger,
+                   preroll_samples=trigger-index,continued=continued)
+
+    def _finish(self,ch,reason):
+        st=self.states[ch]
+        if st.event_id is None:
+            return
+        self._flush(ch)
+        self._emit(ch,"EVENT_END",st.start_sample+st.written_samples,
+                   end_utc=None,duration_ms=st.written_samples*1000/self.RATE,
+                   sample_count=st.written_samples,reason=reason,
+                   dropped_samples=None if reason=="gap" else 0)
+        st.event_id=None
+
+    def _record(self,ch,index,pcm):
+        st=self.states[ch]
+        offset=0
+        count=len(pcm)//2
+        while offset<count:
+            if st.written_samples==self.segment_samples:
+                self._finish(ch,"segment_limit")
+                self._start(ch,index+offset,index+offset,continued=True)
+            take=min(count-offset,self.chunk_samples-len(st.pending)//2,
+                     self.segment_samples-st.written_samples)
+            if not st.pending:
+                st.pending_start=index+offset
+            st.pending.extend(pcm[2*offset:2*(offset+take)])
+            st.written_samples+=take
+            offset+=take
+            if len(st.pending)==2*self.chunk_samples:
+                self._flush(ch)
+
+    def _remember(self,st,index,pcm):
+        if not self.preroll_samples or not pcm:
+            return
+        st.history.append((index,pcm))
+        st.history_samples+=len(pcm)//2
+        while st.history_samples>self.preroll_samples:
+            idx,data=st.history.popleft()
+            excess=st.history_samples-self.preroll_samples
+            discard=min(excess,len(data)//2)
+            st.history_samples-=discard
+            if discard<len(data)//2:
+                st.history.appendleft((idx+discard,data[2*discard:]))
+
+    def ingest(self,ch,index,pcm,active):
+        """One contiguous PCM block with constant squelch state.
+
+        Edges apply before the first sample in this block. No padding across gaps.
+        Callers split blocks at edges; a falling edge can have an empty payload.
+        """
+        st=self.states[ch]
+        pcm=bytes(pcm)
+        if type(index) is not int or index<0 or len(pcm)%2 or type(active) is not bool:
+            raise ValueError("invalid PCM block")
+        if st.next_sample is not None and index!=st.next_sample:
+            if st.event_id is not None:
+                self._flush(ch)
+                self._emit(ch,"GAP",st.next_sample,next_sample_index=index,
+                           missing_samples=max(0,index-st.next_sample))
+                self._finish(ch,"gap")
+            st.history.clear()
+            st.history_samples=0
+        if active and st.event_id is None:
+            start=st.history[0][0] if st.history else index
+            self._start(ch,start,index)
+            for prior,data in st.history:
+                self._record(ch,prior,data)
+        elif not active and st.event_id is not None:
+            self._finish(ch,"squelch")
+        if active:
+            self._record(ch,index,pcm)
+        self._remember(st,index,pcm)
+        st.next_sample=index+len(pcm)//2
+
+    def close(self):
+        for ch in self.states:
+            self._finish(ch,"shutdown")
