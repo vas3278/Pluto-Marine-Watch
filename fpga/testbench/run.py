@@ -255,6 +255,11 @@ def main():
 
         for n in (256,512):
             marine_frames(work,n)
+            profile="compact" if n==256 else "standard"
+            generated=work/("synth_"+profile)
+            subprocess.run([sys.executable,str(ROOT/"fpga/synthesis/prepare_channelizer.py"),str(generated),"--profile",profile],check=True)
+            subprocess.run(["iverilog","-g2012","-I",str(generated),"-s","pmw_receiver_synth","-o",str(generated/"receiver.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],str(ROOT/"fpga/synthesis/pmw_receiver_synth.sv")],check=True,cwd=generated)
+            print("PASS complete receiver elaboration "+profile,flush=True)
 
 if __name__=="__main__":
     main()
