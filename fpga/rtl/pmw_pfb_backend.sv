@@ -1,7 +1,7 @@
 // Functional frame-level PFB backend. Not a real-time streaming implementation.
 // Accepts FIR phase sums one at a time; frame_start_index must be aligned to N/2.
 module pmw_pfb_backend #(
- parameter integer N=256,W=$clog2(N),SHIFT=8,
+ parameter integer N=256,W=$clog2(N),SHIFT=8,FAST=0,
  parameter TWIDDLE_FILE="twiddle.mem",
  parameter [N-1:0] MASK={N{1'b1}}
 )(
@@ -22,10 +22,17 @@ module pmw_pfb_backend #(
  pmw_phase_scale #(.SHIFT(SHIFT)) si(.value(sum_i),.scaled(scaled_i),.saturated(sat_i));
  pmw_phase_scale #(.SHIFT(SHIFT)) sq(.value(sum_q),.scaled(scaled_q),.saturated(sat_q));
  wire accept_start=start&&!active&&!load&&((frame_start_index%(N/2))==0);
+ generate if(FAST) begin: fast_fft
+ pmw_fft_pipeline #(.N(N),.LANES(N/256),.TWIDDLE_FILE(TWIDDLE_FILE)) fft(
+ .clk(clk),.rst(rst),.load(load&&!active),.start(accept_start),
+ .load_address(phase_address),.read_address(cursor),.load_i(scaled_i),.load_q(scaled_q),
+ .read_i(raw_i),.read_q(raw_q),.busy(fft_busy),.done(fft_done));
+ end else begin: reference_fft
  pmw_fft_core #(.N(N),.TWIDDLE_FILE(TWIDDLE_FILE)) fft(
  .clk(clk),.rst(rst),.load(load&&!active),.start(accept_start),
  .load_address(phase_address),.read_address(cursor),.load_i(scaled_i),.load_q(scaled_q),
  .read_i(raw_i),.read_q(raw_q),.busy(fft_busy),.done(fft_done));
+ end endgenerate
  assign busy=active;
  assign bin=cursor;
  assign valid=emitting&&MASK[cursor];
