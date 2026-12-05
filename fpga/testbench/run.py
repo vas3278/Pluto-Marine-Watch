@@ -86,6 +86,18 @@ def marine_frames(work,n):
     subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_marine_stream","-P",f"tb_marine_stream.N={n}","-o",str(out),*[str(ROOT/"fpga/rtl"/(m+".sv")) for m in stream_modules],str(ROOT/"fpga/testbench/tb_marine_stream.sv")],check=True,cwd=work)
     subprocess.run(["vvp",str(out)],check=True,cwd=work)
 
+    digital_bins={((c["frequency_hz"]-plan["lo_hz"])//25000)%n for c in plan["channels"] if c["mode"] in ("AIS","DSC")}
+    digital_mask=sum(1<<b for b in digital_bins)
+    digital_ids=sum(1<<idx for idx,b in enumerate(bins) if b in digital_bins)
+    (work/"receiver_params.vh").write_text(f"localparam integer TEST_DIGITAL_COUNT={len(digital_bins)};\nlocalparam [N-1:0] TEST_DIGITAL_MASK={n}'h{digital_mask:x};\nlocalparam [MARINE_COUNT-1:0] TEST_DIGITAL_IDS={len(bins)}'h{digital_ids:x};\n")
+    with (work/"digital_expected.txt").open("w") as f:
+        for frame in range(40):
+            for bidx in sorted(digital_bins):
+                f.write(f"{frame*stream_model.hop} {bidx} {a[frame,bidx]} {b[frame,bidx]}\n")
+    out=work/"receiver.vvp"
+    subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_receiver_core","-P",f"tb_receiver_core.N={n}","-o",str(out),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],str(ROOT/"fpga/testbench/tb_receiver_core.sv")],check=True,cwd=work)
+    subprocess.run(["vvp",str(out)],check=True,cwd=work)
+
 def fm_vectors(work):
     rng=np.random.default_rng(49)
     prev={}
