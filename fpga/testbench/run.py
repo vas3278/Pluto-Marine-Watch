@@ -81,7 +81,7 @@ def marine_frames(work,n):
     with (work/"stream_expected.txt").open("w") as f:
         for frame in range(40):
             np.savetxt(f,np.column_stack((np.full(len(bins),frame*stream_model.hop),bins,a[frame,bins],b[frame,bins])),fmt="%d")
-    stream_modules=modules+("pmw_channelizer_stream","pmw_fft_pipeline","pmw_fft_schedule")
+    stream_modules=tuple(dict.fromkeys(modules+banked_modules+("pmw_channelizer_stream","pmw_fft_pipeline")))
     out=work/"stream.vvp"
     subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_marine_stream","-P",f"tb_marine_stream.N={n}","-o",str(out),*[str(ROOT/"fpga/rtl"/(m+".sv")) for m in stream_modules],str(ROOT/"fpga/testbench/tb_marine_stream.sv")],check=True,cwd=work)
     subprocess.run(["vvp",str(out)],check=True,cwd=work)
