@@ -1,0 +1,118 @@
+// Banked FFT: synchronous stage reads, pipelined butterflies, opposite-page writes.
+// Final reads are synchronous: assert read_address one clock before consuming data.
+module pmw_fft_banked #(
+ parameter integer N=256,LANES=N/256,W=$clog2(N),AW=W-2,SW=$clog2(W+1),
+ parameter TWIDDLE_FILE="twiddle.mem"
+)(
+ input wire clk,rst,load,start,
+ input wire [W-1:0] load_address,read_address,
+ input wire signed [23:0] load_i,load_q,
+ output wire signed [23:0] read_i,read_q,
+ output wire busy,done,
+ output reg error
+);
+ wire valid;
+ wire [LANES*W-1:0] aa,bb,tw;
+ wire [SW-1:0] stage;
+ reg v0,v1,v2;
+ wire read_page=busy?stage[0]: (done||finished ? (W%2):1'b1);
+ reg finished;
+ wire [SW-1:0] next_stage=(stage==W-1)?stage:stage+1'b1;
+ wire [SW-1:0] rd_stage=busy?stage:W-1;
+ wire [W-1:0] rev;
+ genvar l,z;
+ for(z=0;z<W;z=z+1) begin: reverse
+ assign rev[z]=load_address[W-1-z];
+ end
+ pmw_fft_schedule #(.N(N),.LANES(LANES)) scheduler(
+ .clk(clk),.rst(rst),.start(start),.ready(1'b1),.drained(!v0&&!v1&&!v2),
+ .busy(busy),.done(done),.valid(valid),.stage(stage),.addr_a(aa),.addr_b(bb),.twiddle(tw));
+ reg [35:0] rom[0:N/2-1];
+ initial $readmemh(TWIDDLE_FILE,rom);
+ wire [1:0] read_bank,load_bank;
+ wire [AW-1:0] read_row,load_row;
+ pmw_fft_bank_address #(.W(W)) rb(.address(read_address),.stage(rd_stage),.bank(read_bank),.row(read_row));
+ pmw_fft_bank_address #(.W(W)) lb(.address(rev),.stage({SW{1'b0}}),.bank(load_bank),.row(load_row));
+ reg [1:0] read_bank_d;
+ wire [4*48-1:0] bank_data;
+ assign {read_q,read_i}=bank_data[read_bank_d*48+:48];
+ wire [7:0] operand_banks,write_banks;
+ wire [4*AW-1:0] operand_rows,write_rows;
+ wire [4*48-1:0] write_data;
+ wire [3:0] write_valid;
+ for(l=0;l<LANES;l=l+1) begin: lane
+ wire [W-1:0] a=aa[l*W+:W],b=bb[l*W+:W],t=tw[l*W+:W];
+ wire [1:0] ba,bbank;
+ wire [AW-1:0] ra,rbrow;
+ pmw_fft_bank_address #(.W(W)) ma(.address(a),.stage(stage),.bank(ba),.row(ra));
+ pmw_fft_bank_address #(.W(W)) mb(.address(b),.stage(stage),.bank(bbank),.row(rbrow));
+ assign operand_banks[4*l+:4]={bbank,ba};
+ assign operand_rows[2*l*AW+:2*AW]={rbrow,ra};
+ reg [1:0] ba0,bb0;
+ reg [35:0] coeff;
+ reg [W-1:0] a0,b0,a1,b1,a2,b2;
+ always @(posedge clk) begin
+ if(valid) begin ba0<=ba;bb0<=bbank;coeff<=rom[t];a0<=a;b0<=b;end
+ if(v0) begin a1<=a0;b1<=b0;end
+ if(v1) begin a2<=a1;b2<=b1;end
+ end
+ wire [47:0] av=bank_data[ba0*48+:48],bv=bank_data[bb0*48+:48];
+ wire signed [23:0] yr0,yi0,yr1,yi1;
+ wire ov;
+ wire [2:0] sat;
+ pmw_fft_butterfly butterfly(.clk(clk),.rst(rst),.in_valid(v0),
+ .ar(av[23:0]),.ai(av[47:24]),.br(bv[23:0]),.bi(bv[47:24]),
+ .wr(coeff[35:18]),.wi(coeff[17:0]),.out_valid(ov),
+ .y0r(yr0),.y0i(yi0),.y1r(yr1),.y1i(yi1),.saturation_count(sat));
+ pmw_fft_bank_address #(.W(W)) wa(.address(a2),.stage(next_stage),
+ .bank(write_banks[4*l+:2]),.row(write_rows[2*l*AW+:AW]));
+ pmw_fft_bank_address #(.W(W)) wb(.address(b2),.stage(next_stage),
+ .bank(write_banks[4*l+2+:2]),.row(write_rows[(2*l+1)*AW+:AW]));
+ assign write_valid[2*l+:2]={2{ov}};
+ assign write_data[2*l*48+:96]={yi1,yr1,yi0,yr0};
+ end
+ if(LANES==1) begin: unused_lanes
+ assign operand_banks[7:4]=0;assign operand_rows[4*AW-1:2*AW]=0;
+ assign write_banks[7:4]=0;assign write_rows[4*AW-1:2*AW]=0;
+ assign write_valid[3:2]=0;assign write_data[191:96]=0;
+ end
+ reg [3:0] ren;
+ reg [4*AW-1:0] rrows;
+ reg read_conflict;
+ integer k,bidx;
+ always @* begin
+ ren=0;rrows=0;read_conflict=0;bidx=0;
+ if(valid) begin
+ for(k=0;k<2*LANES;k=k+1) begin
+ bidx=operand_banks[k*2+:2];
+ if(ren[bidx]) read_conflict=1;
+ ren[bidx]=1;rrows[bidx*AW+:AW]=operand_rows[k*AW+:AW];
+ end
+ end else if(!busy&&!load) begin
+ ren[read_bank]=1;rrows[read_bank*AW+:AW]=read_row;
+ end
+ end
+ wire [7:0] wen;
+ wire [8*AW-1:0] wrows;
+ wire [8*48-1:0] wdata;
+ wire conflict;
+ wire [3:0] route_valid=(!busy&&load)?4'b0001:write_valid;
+ wire [7:0] route_banks=(!busy&&load)?{6'b0,load_bank}:write_banks;
+ wire [4*AW-1:0] route_rows=(!busy&&load)?{{3*AW{1'b0}},load_row}:write_rows;
+ wire [191:0] route_data=(!busy&&load)?{144'b0,load_q,load_i}:write_data;
+ pmw_fft_write_router #(.AW(AW)) router(.valid(route_valid),.banks(route_banks),
+ .rows(route_rows),.data(route_data),.enables(wen),.addresses(wrows),.values(wdata),.conflict(conflict));
+ pmw_fft_banked_storage #(.AW(AW)) storage(.clk(clk),.rst(rst),
+ .read_page((!busy&&load)?1'b1:read_page),.read_enable(ren),.read_rows(rrows),
+ .read_data(bank_data),.write_enable(wen),.write_rows(wrows),.write_data(wdata));
+ always @(posedge clk) begin
+ if(rst) begin v0<=0;v1<=0;v2<=0;finished<=0;error<=0;read_bank_d<=0;end
+ else begin
+ v0<=valid;v1<=v0;v2<=v1;
+ if(start) finished<=0;
+ if(done) finished<=1;
+ if(!busy&&!load) read_bank_d<=read_bank;
+ if(conflict||read_conflict||(busy&&load)) error<=1;
+ end
+ end
+endmodule
