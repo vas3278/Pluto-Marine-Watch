@@ -4,6 +4,7 @@ Reference implementation for host tests; storage must be explicitly configured.
 Quota counts encoded records, not filesystem allocation.
 """
 import json
+from datetime import datetime, timezone
 import sqlite3
 from contextlib import closing
 from protocol.framing import encode, decode
@@ -26,6 +27,7 @@ class ReceiverLog:
             db.execute("CREATE INDEX IF NOT EXISTS receiver_event ON receiver_log(event_id,cursor)")
             db.execute("CREATE TABLE IF NOT EXISTS receiver_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), floor INTEGER NOT NULL, used INTEGER NOT NULL)")
             db.execute("INSERT OR IGNORE INTO receiver_state VALUES (1,0,0)")
+            db.execute("CREATE TABLE IF NOT EXISTS channel_activity (frequency_hz INTEGER PRIMARY KEY, last_cursor INTEGER NOT NULL, received_utc TEXT, last_event TEXT NOT NULL)")
             db.execute("BEGIN IMMEDIATE") if not db.in_transaction else None
             self._evict(db)
 
@@ -58,6 +60,8 @@ class ReceiverLog:
                 raise ValueError("record exceeds archive quota")
             db.execute("UPDATE receiver_log SET record=?,size=? WHERE cursor=?",(frame,len(frame),cursor))
             db.execute("UPDATE receiver_state SET used=used+?",(len(frame),))
+            if header.get("type") in ("EVENT_START","EVENT_END","DATA") and (header.get("type")!="DATA" or header.get("integrity_valid") is True):
+                db.execute("INSERT INTO channel_activity VALUES (?,?,?,?) ON CONFLICT(frequency_hz) DO UPDATE SET last_cursor=excluded.last_cursor,received_utc=excluded.received_utc,last_event=excluded.last_event", (frequency,cursor,datetime.now(timezone.utc).isoformat(),event_id))
             self._evict(db)
             return cursor
 
@@ -115,3 +119,8 @@ class ReceiverLog:
             return [r[0] for r in db.execute(
                 "SELECT event_id FROM receiver_log WHERE (? IS NULL OR frequency_hz=?) GROUP BY event_id ORDER BY MAX(cursor) DESC LIMIT ?",
                 (frequency_hz,frequency_hz,limit))]
+
+    def channel_activity(self):
+        with closing(self.connect()) as db:
+            return {f:dict(last_cursor=c,received_utc=t,last_event=e)
+                    for f,c,t,e in db.execute("SELECT frequency_hz,last_cursor,received_utc,last_event FROM channel_activity")}
