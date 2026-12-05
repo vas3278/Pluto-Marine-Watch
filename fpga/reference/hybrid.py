@@ -11,14 +11,14 @@ SHIFT=STEP//2
 OUTPUT_RATE=FS//HOP
 
 class HybridBank:
-    """One primary PFB plus sparse DDC or a shifted PFB for dense half-grid plans.
+    """Primary PFB plus sparse DDC; dense grid uses one 1024-bin bank.
 
     Both banks use the same wide prototype. Narrow service filters are separate.
     Routing is fixed at construction, not time-shared scanning.
     Auto is a reference implementation heuristic, not a synthesized FPGA policy.
     """
     def __init__(self, frequencies, routing="auto", start_index=0):
-        if routing not in ("auto","ddc","dual"):
+        if routing not in ("auto","ddc","dual","dense"):
             raise ValueError("invalid routing")
         frequencies=tuple(frequencies)
         if not frequencies or any(isinstance(f,bool) or not isinstance(f,Integral) for f in frequencies):
@@ -32,15 +32,20 @@ class HybridBank:
         self.n=np.arange(TAPS)
         primary=[(i,f//STEP % BINS) for i,f in enumerate(offsets) if f%STEP==0]
         half=[(i,(f-SHIFT)//STEP % BINS) for i,f in enumerate(offsets) if f%STEP==SHIFT]
-        use_shift=routing=="dual" or (routing=="auto" and len(half)>=2)
-        shifted=half if use_shift else []
-        used={i for i,k in primary+shifted}
+        use_dense=routing=="dense" or (routing=="auto" and len(half)>=2)
+        dense=[(i,f//SHIFT % (2*BINS)) for i,f in enumerate(offsets) if f%SHIFT==0] if use_dense else []
+        primary=[] if use_dense else primary
+        shifted=half if routing=="dual" else []
+        used={i for i,k in primary+shifted+dense}
         self.primary=primary
         self.shifted=shifted
+        self.dense=dense
+        self.dense_k=np.arange(2*BINS)
         self.ddc=[(i,f,self.h*np.exp(-2j*np.pi*f*self.n/FS))
                   for i,f in enumerate(offsets) if i not in used]
         self.shift_h=self.h*np.exp(-2j*np.pi*SHIFT*self.n/FS) if shifted else None
-        self.routes=tuple("primary" if i in {j for j,k in primary} else
+        self.routes=tuple("dense" if i in {j for j,k in dense} else
+                          "primary" if i in {j for j,k in primary} else
                           "shifted" if i in {j for j,k in shifted} else "ddc"
                           for i in range(len(offsets)))
         self.reset(start_index)
@@ -75,6 +80,11 @@ class HybridBank:
             if self.shifted:
                 p=np.fft.fft((w*self.shift_h).reshape(-1,BINS).sum(axis=0))*phase*self.phase(SHIFT,s)
                 for j,k in self.shifted:
+                    y[i,j]=p[k]
+            if self.dense:
+                phase_dense=np.exp(-2j*np.pi*self.dense_k*(int(s)%(2*BINS))/(2*BINS))
+                p=np.fft.fft((w*self.h).reshape(-1,2*BINS).sum(axis=0))*phase_dense
+                for j,k in self.dense:
                     y[i,j]=p[k]
             for j,f,h in self.ddc:
                 y[i,j]=np.dot(w,h)*self.phase(f,s)

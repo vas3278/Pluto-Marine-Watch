@@ -50,3 +50,15 @@ Direct floating-point operation counts (not RTL resource estimates):
 - Fixed-point model, RTL synthesis and timing, actual Pluto RF measurements and DMA load.
 
 No hardware readiness or full-band simultaneous reception is claimed.
+
+## Revision: optimized prototype and dense-grid routing
+The primary baseline now uses Kaiser beta 8, cutoff 10.5 kHz, same 8192
+taps; see FILTER_RESULTS.md. Coefficient baseline 16 bits, candidate 14.
+For dense 12.5 kHz grids use a single 1024 x 8 bank, hop 256 (75% overlap),
+50 kS/s output. It is algebraically equivalent to the two shifted 512 banks
+with this common prototype, but halves FIR coefficient products (409.6
+versus 819.2 million/s); radix-2 FFT butterflies increase from 230.4 to
+256 million/s. This revises the initial dual-bank fallback, not the primary
+sparse-grid architecture. DDC remains for arbitrary frequencies and the
+single intermediate frequency in the reference heuristic. Resource/timing
+crossover still requires synthesis. No scanning.

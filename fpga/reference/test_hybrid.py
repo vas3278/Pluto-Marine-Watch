@@ -7,8 +7,7 @@ class HybridTests(unittest.TestCase):
         freqs=list(range(156000000,162050001,12500))
         bank=HybridBank(freqs)
         self.assertEqual(len(bank.frequencies),485)
-        self.assertEqual(bank.routes.count("primary"),243)
-        self.assertEqual(bank.routes.count("shifted"),242)
+        self.assertEqual(bank.routes.count("dense"),485)
         self.assertEqual(bank.routes.count("ddc"),0)
         n=np.arange(TAPS+HOP)
         # Each frequency is injected independently, every configured route stays active.
@@ -59,3 +58,17 @@ class HybridTests(unittest.TestCase):
         np.testing.assert_allclose(y[:,0],1,atol=1e-10)
         with self.assertRaises(ValueError):
             HybridBank([LO+FS//2])
+
+    def test_dense_equivalence(self):
+        freqs=list(range(156000000,162050001,12500))+[LO+17000]
+        rng=np.random.default_rng(42)
+        x=rng.standard_normal(20000)+1j*rng.standard_normal(20000)
+        origin=1234567
+        a=HybridBank(freqs,"dual",origin)
+        b=HybridBank(freqs,"dense",origin)
+        t,y=a.push(x,origin)
+        chunks=[b.push(c) for c in np.array_split(x,29)]
+        np.testing.assert_array_equal(t,np.concatenate([c[0] for c in chunks]))
+        np.testing.assert_allclose(y,np.concatenate([c[1] for c in chunks]),atol=2e-12)
+        self.assertEqual(b.routes.count("dense"),485)
+        self.assertEqual(b.routes[-1],"ddc")
