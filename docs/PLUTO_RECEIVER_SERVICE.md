@@ -1,0 +1,28 @@
+# Autonomous Pluto receiver service
+
+Status: implementation contract; hardware integration and resource acceptance pending.
+
+## Ownership
+FPGA performs channelization, voice DSP and signal metrics. Pluto ARM owns the receiver service, configuration, local browser UI, pre-roll and bounded archive. External consumers own ASR, translation, navigation fusion and long-term retention. The receiver continues to record when no client is connected. No TX functionality.
+
+## Local user interface
+Serve static HTML/CSS/JS and a versioned HTTP API from Pluto, independently of the external PMW server. Show device identity, boot identity, RF profile, receiver health, dropped samples, storage capacity, clock state, per-frequency activity, power, last reception, and decoder status. Allow channel filtering, live audio, archive browsing/playback/download, recording/squelch settings and supported profile selection. Configuration changes require authenticated control, validation and explicit operator action; never silently interrupt Marine reception. The initial prototype is read-only and binds loopback.
+
+## Archive
+Continuous PCM 16 kHz mono s16le enters per-channel RAM pre-roll (default 1 s, about 2.976 MB for 93 channels). Retain event audio only, including pre-roll and hang. Store complete PMW1 records in append-only logical order, with persistent strictly increasing cursor, device/boot/event identity, sequence, channel/frequency, sample index, UTC if synchronized, CRC and gap reporting. Split long recordings into bounded segments. Preserve channel indexes and event indexes. Evict oldest completed segments globally when quota or retention time is exceeded; never silently overwrite an active event. Enforce hard bounds even for long active events, and report gaps on forced loss. Archive reads must not stall RX. Separate persistent archive from volatile pre-roll; do not assume RAM or root flash is suitable for durable recordings. Default deployment target: explicitly configured writable external storage, no automatic writes to internal flash. Prototype quota measures encoded record bytes, not actual filesystem use; production must account for database/filesystem overhead and free-space reserve.
+
+## API contract
+- GET /api/v1/health: receiver state, boot, clock, archive bounds and loss counters.
+- GET /api/v1/channels: configured frequencies and latest activity/metrics.
+- GET /api/v1/log?after=CURSOR&limit=N: ordered retained records, channel metadata; explicit 410 if cursor expired.
+- GET /api/v1/stream?after=CURSOR: live tail of the same durable log, with replay before tail; PMW1 binary frames with receiver cursor in header. Bounded per-client buffering, disconnect stalled clients; no impact on RX.
+- GET /api/v1/events?frequency_hz=F: event summaries for archive browser.
+- GET /api/v1/events/{id}/audio.wav: PCM playback, only for complete or explicitly identified partial recordings.
+Consumers persist cursor only after durable processing, deduplicate by device/boot/event/sequence, and report loss when retention overtakes their cursor. No client ACK pins the ring. Authentication and authorization required before non-loopback deployment; TLS or trusted authenticated gateway.
+
+## Staging
+1. Implement bounded local log and HTTP replay/tail primitives; test eviction, restart, cursor expiry, filtering, concurrency, malformed input.
+2. Connect PCM/event DMA to per-channel pre-roll and event assembly; batch PCM (10–100 ms), avoid per-sample HTTP/SQLite writes.
+3. Build channel dashboard, archive browser, playback and controlled configuration.
+4. Implement external consumer with durable cursor and reconnection.
+5. Cross-compile/measure CPU, RAM, USB/network, storage write amplification, power-loss behavior and RF performance on original Pluto. Python prototype is a contract/reference, not proof Python is installed or fits production Pluto firmware. Prefer a small native daemon if measurements require it.
