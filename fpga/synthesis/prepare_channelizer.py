@@ -8,15 +8,16 @@ sys.path.insert(0,str(ROOT/"fpga/reference"))
 sys.path.insert(0,str(ROOT))
 from export_fir import export
 from export_twiddles import export_twiddles
-from pmw.rf_profiles import configure
+from pmw.plan_builder import build
 from resampler import AudioResampler
 import numpy as np
 
-def prepare(directory, profile):
+def prepare(directory, profile, plan_path=None, allow_extended_tuning=False):
     directory=Path(directory).resolve()
     directory.mkdir(parents=True,exist_ok=True)
-    plan=json.loads((ROOT/"config/marine_channels_candidate.json").read_text())
-    config=configure(plan,profile,allow_candidate=True)
+    default=plan_path is None
+    plan=json.loads(Path(plan_path or ROOT/"config/marine_default.json").read_text())
+    config=build(plan,profile,allow_extended_tuning=default or allow_extended_tuning)
     n=config["fft_size"]
     metadata=export(directory,n)
     export_twiddles(directory/"twiddle.mem",n)
@@ -25,11 +26,11 @@ def prepare(directory, profile):
         f"localparam integer N={n}, SHIFT={metadata['phase_shift']};\n"
         f"localparam [N-1:0] MASK={n}'h{mask:x};\n")
     routes=config["routes"]
-    digital=[(idx,c) for idx,c in enumerate(routes) if c["mode"] in ("AIS","DSC")]
+    digital=[(idx,c) for idx,c in enumerate(routes) if c["kind"]=="digital"]
     digital_mask=sum(1<<c["fft_bin"] for idx,c in digital)
     digital_ids=sum(1<<idx for idx,c in digital)
     (directory/"receiver_profile.vh").write_text(
-        f"localparam integer CHANNELS={len(routes)}, IQ_CHANNELS={len(digital)};\n"
+        f"localparam integer CHANNELS={len(routes)}, IQ_CHANNELS={max(1,len(digital))};\n"
         f"localparam [N-1:0] DIGITAL_MASK={n}'h{digital_mask:x};\n"
         f"localparam [CHANNELS-1:0] DIGITAL_IDS={len(routes)}'h{digital_ids:x};\n")
     model=AudioResampler()
@@ -45,5 +46,7 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("directory",type=Path)
     p.add_argument("--profile",choices=("compact","standard"),default="standard")
+    p.add_argument("--plan",type=Path)
+    p.add_argument("--allow-extended-tuning",action="store_true")
     a=p.parse_args()
-    prepare(a.directory,a.profile)
+    prepare(a.directory,a.profile,a.plan,a.allow_extended_tuning)

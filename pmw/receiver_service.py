@@ -14,21 +14,21 @@ from .audio_events import AudioEvents
 from .live_audio import LiveAudio
 from .receiver_log import ReceiverLog
 from .receiver_http import handler
-from .rf_profiles import configure
+from .plan_builder import build, route_kind
 from .dma_adapter import DMAAdapter, records
 from .dma_compact import compact_records
 from .dma_pages import DMAPageReader
 
 class ReceiverService:
-    def __init__(self,log,plan,device_id="pluto",profile="standard"):
+    def __init__(self,log,plan,device_id="pluto",profile="standard",allow_extended_tuning=True):
         self.log=log
         self.device_id=device_id
         self.boot_id=uuid.uuid4().hex
-        self.config=configure(plan,profile,allow_candidate=True)
+        self.config=build(plan,profile,allow_extended_tuning=allow_extended_tuning)
         self.routes=self.config["routes"]
         self.live=LiveAudio(capacity=1024)
         self.audio=AudioEvents(log,device_id,self.boot_id,
-            {i:c["frequency_hz"] for i,c in enumerate(self.routes) if "NFM" in c["mode"]},live=self.live)
+            {i:c["frequency_hz"] for i,c in enumerate(self.routes) if c["kind"]=="voice"},live=self.live)
         self.lock=threading.Lock()
         self.blocks=0
         self.iq_samples=0
@@ -38,7 +38,7 @@ class ReceiverService:
 
     def snapshot(self):
         with self.lock:
-            return dict(radio=self.state,boot_id=self.boot_id,profile=self.config["profile"],
+            return dict(radio=self.state,boot_id=self.boot_id,profile=self.config["profile"],plan_id=self.config["plan_id"],
                         ingest_blocks=self.blocks,last_error=self.last_error,
                         digital_iq_samples=self.iq_samples, digital_decoder="not_connected")
 
@@ -112,10 +112,12 @@ def main():
     p.add_argument("--profile",choices=("standard","compact"),default="standard")
     p.add_argument("--port",type=int,default=8090)
     p.add_argument("--machine-port",type=int,default=8091)
+    p.add_argument("--plan",type=Path,help="Explicit plan request; restart required")
+    p.add_argument("--allow-extended-tuning",action="store_true")
     args=p.parse_args()
-    plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text())
+    plan=json.loads((args.plan or Path(__file__).resolve().parents[1]/"config/marine_default.json").read_text())
     log=ReceiverLog(args.db,args.quota_bytes)
-    service=ReceiverService(log,plan,args.device_id,args.profile)
+    service=ReceiverService(log,plan,args.device_id,args.profile,allow_extended_tuning=args.plan is None or args.allow_extended_tuning)
     def ingest():
         try:
             with open(args.input,"rb") as stream:
@@ -124,7 +126,7 @@ def main():
             with service.lock:
                 service.last_error=str(exc)
                 service.state="adapter_error"
-    with ThreadingHTTPServer(("127.0.0.1",args.port),handler(log,args.device_id,channel_plan=plan,live=service.live,status_provider=service.snapshot,metric_provider=service.metric_snapshot)) as ui, ThreadingHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=service.snapshot)) as machine:
+    with ThreadingHTTPServer(("127.0.0.1",args.port),handler(log,args.device_id,channel_plan=dict(plan,channels=service.routes),live=service.live,status_provider=service.snapshot,metric_provider=service.metric_snapshot)) as ui, ThreadingHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=service.snapshot)) as machine:
         worker=threading.Thread(target=machine.serve_forever,daemon=True)
         worker.start()
         threading.Thread(target=ingest,daemon=True).start()

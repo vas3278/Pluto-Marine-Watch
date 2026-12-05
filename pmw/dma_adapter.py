@@ -4,6 +4,7 @@ Not a Linux DMA driver. Hardware fault status must be checked by the driver.
 PCM epoch is anchored to the first PFB frame; discontinuities fail closed.
 """
 import struct
+from .plan_builder import route_kind
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -59,7 +60,7 @@ class DMAAdapter:
     def __init__(self,config,emit_pcm,emit_iq=None,emit_metric=None,chunk_samples=160):
         self.hop=config["hop"]
         self.routes=config["routes"]
-        self.states={i:VoiceState() for i,c in enumerate(self.routes) if "NFM" in c["mode"]}
+        self.states={i:VoiceState() for i,c in enumerate(self.routes) if route_kind(c["mode"])=="voice"}
         self.emit_pcm=emit_pcm
         self.emit_iq=emit_iq
         self.emit_metric=emit_metric
@@ -67,6 +68,7 @@ class DMAAdapter:
         if not 1<=chunk_samples<=1600:
             raise ValueError("invalid PCM chunk")
         self.last_iq={}
+        self.last_digital_metric={}
     def flush(self,ch,st):
         if st.block:
             self.emit_pcm(ch,st.block_start,bytes(st.block),st.active)
@@ -98,10 +100,18 @@ class DMAAdapter:
                 self.emit_iq(ch,frame,a,b)
             return
         if ch not in self.states:
-            raise ValueError("digital channel on voice stream")
+            if kind!=3:
+                raise ValueError("digital channel on voice stream")
+            previous=self.last_digital_metric.get(ch,-self.hop)
+            if flags&8 or not flags&16 or frame!=previous+500*self.hop:
+                raise ValueError("digital metric discontinuity")
+            self.last_digital_metric[ch]=frame
+            if self.emit_metric:
+                self.emit_metric(ch,frame,a,b,flags)
+            return
         st=self.states[ch]
         if kind==1:
-            # Scheduler emits on input ticks ceil(index * 25/8).
+            # Scheduler emits on input ticks floor(index * 25/8).
             expected=((st.next_index*25)//8)*self.hop
             if frame!=expected:
                 raise ValueError("PCM discontinuity")

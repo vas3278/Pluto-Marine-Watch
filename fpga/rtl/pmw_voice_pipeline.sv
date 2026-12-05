@@ -3,7 +3,7 @@
 // PCM and squelch metrics are independent streams; PCM is continuous for pre-roll.
 module pmw_voice_pipeline #(
  parameter integer CHANNELS=93,IDW=7,HOP=256,
- parameter integer BLOCK_SAMPLES=500,ATTACK_BLOCKS=3,HANG_BLOCKS=50,
+ parameter integer ENABLE_METRICS=1,BLOCK_SAMPLES=500,ATTACK_BLOCKS=3,HANG_BLOCKS=50,
  parameter [48:0] INITIAL_NOISE=49'd4096,
  parameter COEFF_FILE="audio.mem"
 )(
@@ -34,12 +34,18 @@ module pmw_voice_pipeline #(
  .clk(clk),.rst(rst),.valid(admitted),.bin(channel_id),.frame_index(frame_index),
  .iq_i(iq_i),.iq_q(iq_q),.out_valid(fm_valid),.out_phase_valid(fm_phase_valid),
  .out_bin(fm_channel),.out_frame(fm_frame),.out_power(fm_power),.audio(fm_audio));
+ generate if(ENABLE_METRICS) begin: local_metrics
  pmw_power_squelch #(.W(IDW),.N(CHANNELS),.HOP(HOP),.BLOCK_SAMPLES(BLOCK_SAMPLES),
  .ATTACK_BLOCKS(ATTACK_BLOCKS),.HANG_BLOCKS(HANG_BLOCKS),.INITIAL_NOISE(INITIAL_NOISE)) squelch_inst(
  .clk(clk),.rst(rst),.valid(fm_valid),.bin(fm_channel),.frame_index(fm_frame),
  .sample_power(fm_power),.metric_valid(metric_valid),.metric_bin(metric_channel),
  .metric_frame(metric_frame),.block_power_sum(block_power_sum),.noise_power_sum(noise_power_sum),
  .active(rx_active),.event_start(event_start),.event_end(event_end),.gap_detected(gap_detected));
+ end else begin: no_local_metrics
+ assign metric_valid=0;assign metric_channel=0;assign metric_frame=0;
+ assign block_power_sum=0;assign noise_power_sum=0;assign rx_active=0;
+ assign event_start=0;assign event_end=0;assign gap_detected=0;
+ end endgenerate
  pmw_audio_fir_mac #(.CHANNELS(CHANNELS),.W(IDW),.HOP(HOP),.DEPTH(128),.COEFF_FILE(COEFF_FILE)) audio_inst(
  .clk(clk),.rst(rst),.in_valid(fm_valid),.in_ready(audio_ready),
  .channel_id(fm_channel),.frame_index(fm_frame),.audio_in(fm_audio),

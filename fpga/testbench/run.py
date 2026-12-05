@@ -86,7 +86,7 @@ def marine_frames(work,n):
     subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_marine_stream","-P",f"tb_marine_stream.N={n}","-o",str(out),*[str(ROOT/"fpga/rtl"/(m+".sv")) for m in stream_modules],str(ROOT/"fpga/testbench/tb_marine_stream.sv")],check=True,cwd=work)
     subprocess.run(["vvp",str(out)],check=True,cwd=work)
 
-    digital_bins={((c["frequency_hz"]-plan["lo_hz"])//25000)%n for c in plan["channels"] if c["mode"] in ("AIS","DSC")}
+    digital_bins={((c["frequency_hz"]-plan["lo_hz"])//25000)%n for c in plan["channels"] if c["mode"] in ("AIS","DSC","AIS_AMRD","ASM","IQ")}
     digital_mask=sum(1<<b for b in digital_bins)
     digital_ids=sum(1<<idx for idx,b in enumerate(bins) if b in digital_bins)
     (work/"receiver_params.vh").write_text(f"localparam integer TEST_DIGITAL_COUNT={len(digital_bins)};\nlocalparam [N-1:0] TEST_DIGITAL_MASK={n}'h{digital_mask:x};\nlocalparam [MARINE_COUNT-1:0] TEST_DIGITAL_IDS={len(bins)}'h{digital_ids:x};\n")

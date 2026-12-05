@@ -23,6 +23,27 @@ module pmw_receiver_core #(
  wire signed [23:0] sample_i,sample_q;
  wire [63:0] sample_frame;
  wire is_digital=DIGITAL_MASK[fft_bin];
+ wire sample_accept=bin_valid&&selected&&bin_ready;
+ reg power_valid;
+ reg [IDW-1:0] power_channel;
+ reg [63:0] power_frame;
+ reg signed [47:0] power_i_sq,power_q_sq;
+ always @(posedge clk) begin
+   if(rst) power_valid<=0;
+   else begin
+     power_valid<=sample_accept;
+     if(sample_accept) begin
+       power_channel<=dense_id;power_frame<=sample_frame;
+       power_i_sq<=sample_i*sample_i;power_q_sq<=sample_q*sample_q;
+     end
+   end
+ end
+ wire [48:0] route_power={1'b0,power_i_sq}+{1'b0,power_q_sq};
+ pmw_power_squelch #(.W(IDW),.N(CHANNELS),.HOP(N/2)) shared_metrics(
+ .clk(clk),.rst(rst),.valid(power_valid),.bin(power_channel),.frame_index(power_frame),
+ .sample_power(route_power),.metric_valid(metric_valid),.metric_bin(metric_channel),
+ .metric_frame(metric_frame),.block_power_sum(block_power_sum),.noise_power_sum(noise_power_sum),
+ .active(rx_active),.event_start(event_start),.event_end(event_end),.gap_detected(gap_detected));
  assign bin_ready=!is_digital||digital_ready;
  assign digital_valid=bin_valid&&selected&&is_digital;
  assign digital_channel=dense_id;
@@ -37,13 +58,11 @@ module pmw_receiver_core #(
  .output_frame(sample_frame),.done(pfb_done),.error(pfb_fault));
  pmw_channel_index #(.N(N),.IDW(IDW),.MASK(MASK)) map_inst(
  .fft_bin(fft_bin),.selected(selected),.channel_id(dense_id));
- pmw_voice_pipeline #(.CHANNELS(CHANNELS),.IDW(IDW),.HOP(N/2),.COEFF_FILE(AUDIO_FILE)) voice_inst(
+ pmw_voice_pipeline #(.CHANNELS(CHANNELS),.IDW(IDW),.HOP(N/2),.COEFF_FILE(AUDIO_FILE),.ENABLE_METRICS(0)) voice_inst(
  .clk(clk),.rst(rst),.in_valid(bin_valid&&selected&&!is_digital),
  .channel_id(dense_id),.frame_index(sample_frame),.iq_i(sample_i),.iq_q(sample_q),
  .pcm_valid(pcm_valid),.pcm_ready(pcm_ready),.pcm_channel(pcm_channel),
- .pcm_frame(pcm_frame),.pcm_data(pcm_data),.metric_valid(metric_valid),
- .metric_channel(metric_channel),.metric_frame(metric_frame),
- .block_power_sum(block_power_sum),.noise_power_sum(noise_power_sum),
- .rx_active(rx_active),.event_start(event_start),.event_end(event_end),
- .gap_detected(gap_detected),.overrun(voice_fault));
+ .pcm_frame(pcm_frame),.pcm_data(pcm_data),.metric_valid(),
+ .metric_channel(),.metric_frame(),.block_power_sum(),.noise_power_sum(),
+ .rx_active(),.event_start(),.event_end(),.gap_detected(),.overrun(voice_fault));
 endmodule

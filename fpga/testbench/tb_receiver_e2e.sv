@@ -16,7 +16,7 @@ module tb_receiver_e2e;
  wire [63:0] m_axis_tdata;
  wire [7:0] m_axis_tkeep;
  wire m_axis_tvalid,m_axis_tlast;
- pmw_receiver_cdc #(.N(N),.SHIFT(PHASE_SHIFT),.MASK(MARINE_MASK),
+ pmw_receiver_cdc #(.N(N),.SHIFT(PHASE_SHIFT),.MASK(MARINE_MASK),.IQ_CHANNELS(TEST_DIGITAL_COUNT),
  .DIGITAL_MASK(TEST_DIGITAL_MASK),.DIGITAL_IDS(TEST_DIGITAL_IDS),
  .COEFF_FILE("marine.mem"),.TWIDDLE_FILE("marine_twiddle.mem")) dut(.*);
  integer fi,fd,rc,ii,qq,sent=0,adc_ticks=0,cycles=0,words=0,pages=0,octet_idx;
@@ -89,7 +89,7 @@ module tb_receiver_e2e;
    repeat(12000) @(negedge clk);
    if(fault||adc_overflow||digital_count!=FRAMES*TEST_DIGITAL_COUNT||
       pcm_count!=(MARINE_COUNT-TEST_DIGITAL_COUNT)*((FRAMES*8+24)/25)||
-      metric_count!=(MARINE_COUNT-TEST_DIGITAL_COUNT)*(FRAMES/500)||pages<1)
+      metric_count!=MARINE_COUNT*(FRAMES/500)||pages<1)
      $fatal(1,"E2E totals PCM=%0d IQ=%0d metrics=%0d pages=%0d",pcm_count,digital_count,metric_count,pages);
    $fclose(fi);$fclose(fd);$fclose(monitor_fd);
    $display("PASS ADC-to-DMA N=%0d frames=%0d PCM=%0d IQ=%0d metrics=%0d full_pages=%0d trailing_words=%0d",N,FRAMES,pcm_count,digital_count,metric_count,pages,words%1024);

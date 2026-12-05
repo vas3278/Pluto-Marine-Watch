@@ -1,0 +1,473 @@
+{
+  "name": "Marine default",
+  "status": "candidate_pending_primary_ITU_2024_verification",
+  "source": "https://www.navcen.uscg.gov/international-vhf-marine-radio-channels-freq",
+  "lo_hz": 159025000,
+  "channels": [
+    {
+      "channel": "2060",
+      "frequency_hz": 160625000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2001",
+      "frequency_hz": 160650000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2061",
+      "frequency_hz": 160675000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2002",
+      "frequency_hz": 160700000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2062",
+      "frequency_hz": 160725000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2003",
+      "frequency_hz": 160750000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2063",
+      "frequency_hz": 160775000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2004",
+      "frequency_hz": 160800000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2064",
+      "frequency_hz": 160825000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2005",
+      "frequency_hz": 160850000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2065",
+      "frequency_hz": 160875000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2006",
+      "frequency_hz": 160900000,
+      "mode": "AIS_AMRD"
+    },
+    {
+      "channel": "2066",
+      "frequency_hz": 160925000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2007",
+      "frequency_hz": 160950000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2018",
+      "frequency_hz": 161500000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2078",
+      "frequency_hz": 161525000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2019",
+      "frequency_hz": 161550000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2079",
+      "frequency_hz": 161575000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2020",
+      "frequency_hz": 161600000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "2080",
+      "frequency_hz": 161625000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "2021",
+      "frequency_hz": 161650000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "2081",
+      "frequency_hz": 161675000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "2022",
+      "frequency_hz": 161700000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "2082",
+      "frequency_hz": 161725000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "2023",
+      "frequency_hz": 161750000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "2083",
+      "frequency_hz": 161775000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "2024",
+      "frequency_hz": 161800000,
+      "mode": "VDES_OR_NFM"
+    },
+    {
+      "channel": "2084",
+      "frequency_hz": 161825000,
+      "mode": "VDES_OR_NFM"
+    },
+    {
+      "channel": "2025",
+      "frequency_hz": 161850000,
+      "mode": "VDES_OR_NFM"
+    },
+    {
+      "channel": "2085",
+      "frequency_hz": 161875000,
+      "mode": "VDES_OR_NFM"
+    },
+    {
+      "channel": "2026",
+      "frequency_hz": 161900000,
+      "mode": "VDES_OR_NFM"
+    },
+    {
+      "channel": "2086",
+      "frequency_hz": 161925000,
+      "mode": "VDES_OR_NFM"
+    },
+    {
+      "channel": "ASM1",
+      "frequency_hz": 161950000,
+      "mode": "ASM"
+    },
+    {
+      "channel": "AIS1",
+      "frequency_hz": 161975000,
+      "mode": "AIS"
+    },
+    {
+      "channel": "ASM2",
+      "frequency_hz": 162000000,
+      "mode": "ASM"
+    },
+    {
+      "channel": "AIS2",
+      "frequency_hz": 162025000,
+      "mode": "AIS"
+    },
+    {
+      "channel": "60",
+      "frequency_hz": 156025000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "01",
+      "frequency_hz": 156050000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "61",
+      "frequency_hz": 156075000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "02",
+      "frequency_hz": 156100000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "62",
+      "frequency_hz": 156125000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "03",
+      "frequency_hz": 156150000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "63",
+      "frequency_hz": 156175000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "04",
+      "frequency_hz": 156200000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "64",
+      "frequency_hz": 156225000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "05",
+      "frequency_hz": 156250000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "65",
+      "frequency_hz": 156275000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "06",
+      "frequency_hz": 156300000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "66",
+      "frequency_hz": 156325000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "07",
+      "frequency_hz": 156350000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "67",
+      "frequency_hz": 156375000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "08",
+      "frequency_hz": 156400000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "68",
+      "frequency_hz": 156425000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "09",
+      "frequency_hz": 156450000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "69",
+      "frequency_hz": 156475000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "10",
+      "frequency_hz": 156500000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "70",
+      "frequency_hz": 156525000,
+      "mode": "DSC"
+    },
+    {
+      "channel": "11",
+      "frequency_hz": 156550000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "71",
+      "frequency_hz": 156575000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "12",
+      "frequency_hz": 156600000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "72",
+      "frequency_hz": 156625000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "13",
+      "frequency_hz": 156650000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "73",
+      "frequency_hz": 156675000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "14",
+      "frequency_hz": 156700000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "74",
+      "frequency_hz": 156725000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "15",
+      "frequency_hz": 156750000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "75",
+      "frequency_hz": 156775000,
+      "mode": "NFM_OR_LR_AIS"
+    },
+    {
+      "channel": "16",
+      "frequency_hz": 156800000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "76",
+      "frequency_hz": 156825000,
+      "mode": "NFM_OR_LR_AIS"
+    },
+    {
+      "channel": "17",
+      "frequency_hz": 156850000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "77",
+      "frequency_hz": 156875000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "18",
+      "frequency_hz": 156900000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "78",
+      "frequency_hz": 156925000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "19",
+      "frequency_hz": 156950000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "79",
+      "frequency_hz": 156975000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "20",
+      "frequency_hz": 157000000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "80",
+      "frequency_hz": 157025000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "21",
+      "frequency_hz": 157050000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "81",
+      "frequency_hz": 157075000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "22",
+      "frequency_hz": 157100000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "82",
+      "frequency_hz": 157125000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "23",
+      "frequency_hz": 157150000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "83",
+      "frequency_hz": 157175000,
+      "mode": "REGIONAL_DATA_OR_NFM"
+    },
+    {
+      "channel": "24",
+      "frequency_hz": 157200000,
+      "mode": "VDES_OR_NFM"
+    },
+    {
+      "channel": "84",
+      "frequency_hz": 157225000,
+      "mode": "VDES_OR_NFM"
+    },
+    {
+      "channel": "25",
+      "frequency_hz": 157250000,
+      "mode": "VDES_OR_NFM"
+    },
+    {
+      "channel": "85",
+      "frequency_hz": 157275000,
+      "mode": "VDES_OR_NFM"
+    },
+    {
+      "channel": "26",
+      "frequency_hz": 157300000,
+      "mode": "VDES_OR_NFM"
+    },
+    {
+      "channel": "86",
+      "frequency_hz": 157325000,
+      "mode": "VDES_OR_NFM"
+    },
+    {
+      "channel": "1027",
+      "frequency_hz": 157350000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "87",
+      "frequency_hz": 157375000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "1028",
+      "frequency_hz": 157400000,
+      "mode": "NFM"
+    },
+    {
+      "channel": "88",
+      "frequency_hz": 157425000,
+      "mode": "NFM"
+    }
+  ]
+}
