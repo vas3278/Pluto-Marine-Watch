@@ -15,6 +15,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
     if channel_plan is None:
         channel_plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text(encoding="utf-8"))
     configured=tuple(channel_plan["channels"])
+    voice_frequencies={c["frequency_hz"] for c in configured if "NFM" in c["mode"]}
     slots=threading.BoundedSemaphore(max_streams)
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -46,7 +47,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                     if live is None:
                         return self.reply({"error":"live source not connected"},503)
                     frequency=int(query.get("frequency_hz",["0"])[0])
-                    if frequency and frequency not in {c["frequency_hz"] for c in configured if "NFM" in c["mode"]}:
+                    if frequency and frequency not in voice_frequencies:
                         return self.reply({"error":"not a voice channel"},400)
                     after=int(query.get("after",[str(live.latest())])[0])
                     if after<0 or after>live.latest():
@@ -68,8 +69,9 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                                 after=floor
                             for cursor,freq,pcm,active in rows:
                                 after=cursor
-                                if not frequency or frequency==freq:
+                                if (not frequency or frequency==freq) and freq in voice_frequencies:
                                     self.wfile.write(encode(dict(type="LIVE_PCM",cursor=cursor,frequency_hz=freq,active=active,sample_rate_hz=16000),pcm))
+                            self.wfile.write(encode(dict(type="LIVE_CURSOR",cursor=after)))
                             self.wfile.flush()
                     finally:
                         slots.release()
