@@ -17,6 +17,8 @@ module pmw_audio_fir_mac #(
 );
  localparam integer QW=$clog2(DEPTH);
  reg [CHANNELS-1:0] seen;
+ reg outstanding[0:CHANNELS-1];
+ integer reset_idx;
  reg [63:0] last_frame[0:CHANNELS-1];
  reg [4:0] tick_state[0:CHANNELS-1];
  reg [6:0] history_count[0:CHANNELS-1];
@@ -35,7 +37,9 @@ module pmw_audio_fir_mac #(
  wire [6:0] pos_now=seen[channel_id]?write_pos[channel_id]:0;
  wire [6:0] count_now=contiguous?history_count[channel_id]:0;
  wire queue_full=(tail_ptr-head_ptr)==DEPTH;
- assign in_ready=channel_id<CHANNELS && (!queue_full||tick_now>=8);
+ // At most one outstanding convolution per channel; prevents history overwrite
+ // under arbitrary downstream backpressure (including a discontinuity).
+ assign in_ready=channel_id<CHANNELS && (outstanding[channel_id]==0) && (!queue_full||tick_now>=8);
  wire accept=in_valid&&in_ready;
  reg working;
  reg [W-1:0] job_channel;
@@ -61,6 +65,7 @@ module pmw_audio_fir_mac #(
  always @(posedge clk) begin
  if(rst) begin
  seen<=0;head_ptr<=0;tail_ptr<=0;working<=0;out_valid<=0;
+ for(reset_idx=0;reset_idx<CHANNELS;reset_idx=reset_idx+1) outstanding[reset_idx]<=0;
  job_channel<=0;job_frame<=0;job_pos<=0;job_count<=0;job_phase<=0;tap_base<=0;accumulator<=0;
  end else begin
  if(out_valid&&out_ready) out_valid<=0;
@@ -70,6 +75,7 @@ module pmw_audio_fir_mac #(
  write_pos[channel_id]<=pos_now+1'b1;
  history_count[channel_id]<=count_now<64?count_now+1'b1:count_now;
  if(tick_now<8) begin
+ outstanding[channel_id]<=1;
  queue_channel[tail_ptr[QW-1:0]]<=channel_id;
  queue_frame[tail_ptr[QW-1:0]]<=frame_index;
  queue_pos[tail_ptr[QW-1:0]]<=pos_now;
@@ -89,6 +95,7 @@ module pmw_audio_fir_mac #(
  working<=1;tap_base<=0;accumulator<=0;
  end else if(working) begin
  if(tap_base==64) begin
+ outstanding[job_channel]<=0;
  working<=0;out_valid<=1;out_channel<=job_channel;out_frame<=job_frame;
  audio_out<=rounded>32767?16'sd32767:rounded< -32768?16'sh8000:rounded[15:0];
  end else begin accumulator<=total_sum;tap_base<=tap_base+4;end
