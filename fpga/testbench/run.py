@@ -54,13 +54,14 @@ def main():
         np.savetxt(work/"fft_frame.txt",np.vstack((np.column_stack((i,q)),np.column_stack((a,b)))),fmt="%d")
         fft_vectors(work/"fft_vectors.txt")
         fir_vectors(work/"fir_vectors.txt")
-        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core")):
+        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend")):
             out=work/(name+".vvp")
             subprocess.run(["iverilog","-g2012","-s","tb_"+name,"-o",str(out),
                             str(ROOT/"fpga/rtl"/(rtl+".sv")),
-                            *([str(ROOT/"fpga/rtl/pmw_fft_butterfly.sv")] if name=="fft_core" else []),
+                            *([str(ROOT/"fpga/rtl/pmw_fft_butterfly.sv")] if name in ("fft_core","pfb_backend") else []),
                             *([str(ROOT/"fpga/rtl/pmw_fir_mac.sv")] if name in ("parallel_fir","fir_frontend") else []),
                             *([str(ROOT/"fpga/rtl"/(m+".sv")) for m in ("pmw_iq_ring","pmw_frame_control","pmw_parallel_fir")] if name=="fir_frontend" else []),
+                            *([str(ROOT/"fpga/rtl"/(m+".sv")) for m in ("pmw_fft_core","pmw_phase_scale")] if name=="pfb_backend" else []),
                             str(ROOT/"fpga/testbench"/("tb_"+name+".sv"))],check=True,cwd=work)
             subprocess.run(["vvp",str(out)],check=True,cwd=work)
 
