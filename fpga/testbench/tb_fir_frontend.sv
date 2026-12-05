@@ -32,7 +32,8 @@ module tb_fir_frontend;
             if(cycles>100) $fatal(1,"timeout");
         end
         if(g!=4) $fatal(1,"missing groups");
-        $display("PASS integrated FIR frontend");
+        if(cycles>20) $fatal(1,"pipeline throughput regression");
+        $display("PASS integrated FIR frontend in %0d cycles",cycles);
         $finish;
     end
 endmodule
