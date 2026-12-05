@@ -93,11 +93,13 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                         return self.reply({"error":"recording unavailable","status":summary["status"]},409)
                     return self.reply(wav_bytes(pcm),kind="audio/wav",headers={"X-PMW-Event-Status":summary["status"]})
                 if url.path=="/api/v1/health":
-                    return self.reply({"device_id":device_id,"radio":"not_connected","archive":log.bounds()})
+                    return self.reply({"device_id":device_id,"archive_id":log.archive_id,"radio":"not_connected","archive":log.bounds()})
                 if url.path=="/api/v1/channel-log":
                     return self.reply(log.channel_log(int(query["frequency_hz"][0]),int(query.get("limit",["100"])[0])))
                 if url.path not in ("/api/v1/log","/api/v1/stream"):
                     return self.reply({"error":"not found"},404)
+                if "archive_id" in query and query["archive_id"][0]!=log.archive_id:
+                    return self.reply({"error":"archive_changed"},409)
                 after=int(query.get("after",["0"])[0])
                 limit=int(query.get("limit",["100"])[0])
                 if after>log.bounds()["latest"]:
@@ -105,12 +107,13 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                 rows=log.read(after,limit)
                 if url.path=="/api/v1/log":
                     return self.reply(b"".join(frame for _,frame in rows),kind="application/x-pmw1",
-                        headers={"X-PMW-Next-Cursor":rows[-1][0] if rows else after})
+                        headers={"X-PMW-Next-Cursor":rows[-1][0] if rows else after,"X-PMW-Archive-ID":log.archive_id})
                 if not slots.acquire(blocking=False):
                     return self.reply({"error":"stream_capacity"},503)
                 try:
                     self.send_response(200)
                     self.send_header("Content-Type","application/x-pmw1")
+                    self.send_header("X-PMW-Archive-ID",log.archive_id)
                     self.send_header("Cache-Control","no-store")
                     self.send_header("Connection","close")
                     self.end_headers()
