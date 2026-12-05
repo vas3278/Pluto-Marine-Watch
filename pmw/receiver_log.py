@@ -6,6 +6,7 @@ Quota counts encoded records, not filesystem allocation.
 import json
 from datetime import datetime, timezone
 import sqlite3
+import uuid
 from contextlib import closing
 from protocol.framing import encode, decode
 
@@ -27,6 +28,9 @@ class ReceiverLog:
             db.execute("CREATE INDEX IF NOT EXISTS receiver_event ON receiver_log(event_id,cursor)")
             db.execute("CREATE TABLE IF NOT EXISTS receiver_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), floor INTEGER NOT NULL, used INTEGER NOT NULL)")
             db.execute("INSERT OR IGNORE INTO receiver_state VALUES (1,0,0)")
+            db.execute("CREATE TABLE IF NOT EXISTS archive_identity (singleton INTEGER PRIMARY KEY CHECK(singleton=1), archive_id TEXT NOT NULL)")
+            db.execute("INSERT OR IGNORE INTO archive_identity VALUES (1,?)",(uuid.uuid4().hex,))
+            self.archive_id=db.execute("SELECT archive_id FROM archive_identity").fetchone()[0]
             db.execute("CREATE TABLE IF NOT EXISTS channel_activity (frequency_hz INTEGER PRIMARY KEY, last_cursor INTEGER NOT NULL, received_utc TEXT, last_event TEXT NOT NULL)")
             db.execute("BEGIN IMMEDIATE") if not db.in_transaction else None
             self._evict(db)
