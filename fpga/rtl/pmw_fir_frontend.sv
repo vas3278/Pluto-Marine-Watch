@@ -1,0 +1,49 @@
+// Integrated reference FIR frontend. Two-cycle request/consume handshake.
+// Not yet throughput-optimized: one read per two clocks.
+module pmw_fir_frontend #(
+    parameter integer BINS=256, LANES=4, TAPS=16,
+    parameter integer DEPTH=2*BINS*TAPS,
+    parameter integer AW=$clog2(DEPTH),
+    parameter integer OW=$clog2(BINS*TAPS),
+    parameter integer GW=$clog2(BINS/LANES),
+    parameter COEFF_FILE="fir.mem"
+)(
+    input wire clk,rst,write_valid,
+    input wire [31:0] write_iq,
+    output wire overflow,
+    output wire result_valid,
+    output wire [GW-1:0] result_group,
+    output wire [LANES*48-1:0] sums_i,sums_q,
+    output wire [63:0] frame_index,
+    output wire frame_done
+);
+    wire start,busy,request,read_result;
+    wire [AW-1:0] frame_base,write_pointer;
+    wire [LANES*OW-1:0] offsets;
+    wire [LANES*16-1:0] samples_i,samples_q,coefficients;
+    wire issue=request && !read_result && !overflow;
+    wire [AW-1:0] read_base=frame_base+offsets[0+:OW];
+    pmw_frame_control #(.TAPS(BINS*TAPS),.HOP(BINS/2),.DEPTH(DEPTH)) control(
+        .clk(clk),.rst(rst),.write_valid(write_valid),.worker_busy(busy),
+        .start(start),.frame_base(frame_base),.frame_index(frame_index),.overflow(overflow));
+    pmw_iq_ring #(.DEPTH(DEPTH),.LANES(LANES)) ring(
+        .clk(clk),.rst(rst),.write_valid(write_valid),.write_iq(write_iq),
+        .read_valid(issue),.read_base(read_base),.write_pointer(write_pointer),
+        .result_valid(read_result),.samples_i(samples_i),.samples_q(samples_q));
+    reg [15:0] rom [0:BINS*TAPS-1];
+    initial $readmemh(COEFF_FILE,rom);
+    genvar l;
+    generate for(l=0;l<LANES;l=l+1) begin: coeff
+        reg [15:0] value;
+        always @(posedge clk) if(issue) value<=rom[offsets[l*OW+:OW]];
+        assign coefficients[l*16+:16]=value;
+    end endgenerate
+    wire raw_valid,raw_done;
+    assign result_valid=raw_valid && !overflow;
+    assign frame_done=raw_done && !overflow;
+    pmw_parallel_fir #(.BINS(BINS),.LANES(LANES),.TAPS(TAPS)) fir(
+        .clk(clk),.rst(rst),.start(start),.ready(read_result && !overflow),
+        .samples_i(samples_i),.samples_q(samples_q),.coefficients(coefficients),
+        .offsets(offsets),.busy(busy),.done(raw_done),.request(request),
+        .sums_i(sums_i),.sums_q(sums_q),.result_valid(raw_valid),.result_group(result_group));
+endmodule
