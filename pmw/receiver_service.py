@@ -63,6 +63,7 @@ class ReceiverService:
     def consume(self,stream,input_format="pmw1"):
         with self.lock:
             self.state="adapter_connected"
+        failed=False
         try:
             if input_format in ("dma32","dma_compact","dma_pages"):
                 adapter=DMAAdapter(self.config,self.ingest_pcm,self.ingest_iq,self.ingest_metric)
@@ -89,12 +90,14 @@ class ReceiverService:
                     raise ValueError("invalid PCM format")
                 self.ingest_pcm(ch,h["sample_index"],p,h["active"])
         except Exception as exc:
+            failed=True
             with self.lock:
                 self.last_error=str(exc)
                 self.state="adapter_error"
+                self.metrics.clear()
             raise
         finally:
-            self.audio.close()
+            self.audio.close(fault=failed)
             with self.lock:
                 if self.state!="adapter_error":
                     self.state="adapter_eof"

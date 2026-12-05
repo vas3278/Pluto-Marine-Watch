@@ -140,6 +140,18 @@ class AudioEvents:
         self._remember(st,index,pcm)
         st.next_sample=index+len(pcm)//2
 
-    def close(self):
-        for ch in self.states:
-            self._finish(ch,"shutdown")
+    def close(self, fault=False):
+        """Close all active events; an acquisition fault has unknown missing tail."""
+        for ch,st in self.states.items():
+            if fault and st.event_id is not None:
+                self._flush(ch)
+                self._emit(ch,"GAP",st.next_sample,
+                           next_sample_index=None,missing_samples=None,
+                           reason="acquisition_fault")
+            self._finish(ch,"gap" if fault else "shutdown")
+            if fault:
+                st.history.clear()
+                st.history_samples=0
+                st.next_sample=None
+            if self.live is not None:
+                self.live.publish(self.frequencies[ch],b"",False)

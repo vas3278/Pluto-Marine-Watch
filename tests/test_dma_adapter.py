@@ -64,5 +64,31 @@ class DMAAdapterTest(unittest.TestCase):
                 self.assertEqual(svc.snapshot()["ingest_blocks"],3)
                 self.assertFalse(svc.metric_snapshot()[svc.routes[ch]["frequency_hz"]]["rx_active"])
 
+    def test_adapter_fault_closes_all_active_events_as_gap(self):
+        from protocol.framing import encode
+        plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text())
+        with tempfile.TemporaryDirectory() as d:
+            log=ReceiverLog(Path(d)/"rx.sqlite",100000)
+            svc=ReceiverService(log,plan)
+            channels=list(svc.audio.states)[:2]
+            blocks=[]
+            for ch in channels:
+                blocks.append(encode(dict(type="PCM_BLOCK",channel_id=ch,
+                    sample_rate_hz=16000,sample_index=0,active=True),bytes((1,0))*160))
+            with self.assertRaises(ValueError):
+                svc.consume(io.BytesIO(b"".join(blocks)+b"bad"),"pmw1")
+            self.assertEqual(svc.snapshot()["radio"],"adapter_error")
+            self.assertEqual(svc.metric_snapshot(),{})
+            self.assertEqual(len(log.recent_event_ids()),2)
+            for event_id in log.recent_event_ids():
+                rows=log.event_records(event_id)
+                self.assertEqual([h["type"] for h,p in rows],["EVENT_START","AUDIO","GAP","EVENT_END"])
+                self.assertIsNone(rows[-2][0]["missing_samples"])
+                self.assertIsNone(rows[-1][0]["dropped_samples"])
+                summary,pcm=inspect_event(rows,include_pcm=True)
+                self.assertEqual(summary["status"],"gap")
+                self.assertEqual(len(pcm),320)
+            self.assertTrue(all(st.event_id is None and not st.history for st in svc.audio.states.values()))
+
 if __name__=="__main__":
     unittest.main()
