@@ -47,10 +47,11 @@ def main():
         work=Path(work)
         fft_vectors(work/"fft_vectors.txt")
         fir_vectors(work/"fir_vectors.txt")
-        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler")):
+        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir")):
             out=work/(name+".vvp")
             subprocess.run(["iverilog","-g2012","-s","tb_"+name,"-o",str(out),
                             str(ROOT/"fpga/rtl"/(rtl+".sv")),
+                            *([str(ROOT/"fpga/rtl/pmw_fir_mac.sv")] if name=="parallel_fir" else []),
                             str(ROOT/"fpga/testbench"/("tb_"+name+".sv"))],check=True,cwd=work)
             subprocess.run(["vvp",str(out)],check=True,cwd=work)
 
