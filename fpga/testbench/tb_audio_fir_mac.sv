@@ -1,0 +1,46 @@
+module tb_audio_fir_mac;
+ reg clk=0;always #5 clk=~clk;
+ reg rst=1,in_valid=0,out_ready=0;
+ wire in_ready,out_valid;
+ reg [2:0] channel_id;
+ reg [63:0] frame_index;
+ reg signed [15:0] audio_in;
+ wire [2:0] out_channel;
+ wire [63:0] out_frame;
+ wire signed [15:0] audio_out;
+ pmw_audio_fir_mac #(.CHANNELS(8),.W(3),.HOP(4),.DEPTH(16)) dut(.*);
+ integer input_fd,expected_fd,record_idx,read_count,channel_idx,frame_no,input_pcm,expected_valid,expected_gap,expected_pcm;
+ integer actual_channel,actual_frame,actual_pcm,output_count=0,cycle_count=0;
+ reg stalled=0;
+ reg [82:0] held_data;
+ always @(negedge clk) if(!rst) begin
+ cycle_count=cycle_count+1;
+ if(stalled&&(!out_valid||{out_channel,out_frame,audio_out}!==held_data)) $fatal(1,"unstable audio output");
+ stalled=out_valid&&!out_ready;held_data={out_channel,out_frame,audio_out};
+ if(out_valid&&out_ready) begin
+ read_count=$fscanf(expected_fd,"%d %d %d",actual_channel,actual_frame,actual_pcm);
+ if(read_count!=3||out_channel!=actual_channel||out_frame!=actual_frame||audio_out!==actual_pcm[15:0])
+ $fatal(1,"audio MAC mismatch output %0d",output_count);
+ output_count=output_count+1;
+ end
+ if(cycle_count>100000) $fatal(1,"timeout");
+ end
+ always @(negedge clk) if(!rst) #1 out_ready=(cycle_count%11>3);
+ initial begin
+ input_fd=$fopen("audio_vectors.txt","r");expected_fd=$fopen("audio_mac_expected.txt","r");
+ if(!input_fd||!expected_fd) $fatal(1,"vectors");
+ repeat(2) @(negedge clk);#2;rst=0;
+ for(record_idx=0;record_idx<4000;record_idx=record_idx+1) begin
+ if($fscanf(input_fd,"%d %d %d %d %d %d",channel_idx,frame_no,input_pcm,expected_valid,expected_gap,expected_pcm)!=6) $fatal(1,"input");
+ in_valid=1;channel_id=channel_idx;frame_index=frame_no;audio_in=input_pcm;
+ #1;
+ while(!in_ready) begin @(negedge clk);#2;end
+ @(negedge clk);#2;
+ end
+ in_valid=0;
+ while(output_count<1280) begin @(negedge clk);#2;end
+ repeat(30) @(negedge clk);
+ if(output_count!=1280) $fatal(1,"count");
+ $display("PASS audio MAC 1280 outputs with backpressure");$finish;
+ end
+endmodule
