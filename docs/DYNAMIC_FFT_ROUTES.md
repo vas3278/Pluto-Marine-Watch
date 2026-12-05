@@ -1,0 +1,2 @@
+# Runtime FFT route traversal
+Optional DYNAMIC_ROUTES backend mode consumes the active bank in dense ID order. The lookup ID prefetches the next route on the accepted output edge; cursor retains the current bin under stalls. Static mode remains unchanged. This first integration covers FFT output only; the channelizer stream, receiver and DMA still require runtime mapping and epoch control. Regression compares exact I/Q, bin and cycle-level valid/done against static banked FFT for both sizes with stalls. No physical timing claim.

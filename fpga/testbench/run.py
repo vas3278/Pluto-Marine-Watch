@@ -47,6 +47,8 @@ def fir_vectors(path):
 def marine_frames(work,n):
     model=FixedPFB(n,compact=(n==256))
     export_twiddles(work/"marine_twiddle.mem",n)
+    subprocess.run(["iverilog","-g2012","-s","tb_dynamic_fft_routes","-P",f"tb_dynamic_fft_routes.N={n}","-o",str(work/"dynamic_routes.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],str(ROOT/"fpga/testbench/tb_dynamic_fft_routes.sv")],check=True,cwd=work)
+    subprocess.run(["vvp",str(work/"dynamic_routes.vvp")],check=True,cwd=work)
     rng_fft=np.random.default_rng(47)
     i,q=rng_fft.integers(-1000000,1000000,(2,n),dtype=np.int64)
     a,b=FixedFFT(n).transform(i,q)
