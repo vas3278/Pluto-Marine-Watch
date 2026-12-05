@@ -200,7 +200,7 @@ def main():
         demod_vectors(work)
         fft_vectors(work/"fft_vectors.txt")
         fir_vectors(work/"fir_vectors.txt")
-        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("iq_axis","pmw_iq_axis"),("dma_packetizer","pmw_dma_packetizer"),("dma_block_collect","pmw_dma_block_collect"),("fm_products","pmw_fm_products"),("fm_phase","pmw_fm_phase"),("fm_demod","pmw_fm_demod"),("audio_rate","pmw_audio_rate"),("audio_fir_ref","pmw_audio_fir_ref"),("audio_fir_mac","pmw_audio_fir_mac"),("channel_index","pmw_channel_index"),("voice_pipeline","pmw_voice_pipeline"),("power_squelch","pmw_power_squelch"),("fft_banked_storage","pmw_fft_banked_storage"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend"),("channelizer_ref","pmw_channelizer_ref")):
+        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("iq_axis","pmw_iq_axis"),("dma_packetizer","pmw_dma_packetizer"),("dma_block_collect","pmw_dma_block_collect"),("dma_compact_axis","pmw_dma_compact_axis"),("fm_products","pmw_fm_products"),("fm_phase","pmw_fm_phase"),("fm_demod","pmw_fm_demod"),("audio_rate","pmw_audio_rate"),("audio_fir_ref","pmw_audio_fir_ref"),("audio_fir_mac","pmw_audio_fir_mac"),("channel_index","pmw_channel_index"),("voice_pipeline","pmw_voice_pipeline"),("power_squelch","pmw_power_squelch"),("fft_banked_storage","pmw_fft_banked_storage"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend"),("channelizer_ref","pmw_channelizer_ref")):
             out=work/(name+".vvp")
             subprocess.run(["iverilog","-g2012","-s","tb_"+name,"-o",str(out),
                             str(ROOT/"fpga/rtl"/(rtl+".sv")),
@@ -214,6 +214,16 @@ def main():
                             *([str(ROOT/"fpga/rtl"/(m+".sv")) for m in ("pmw_fir_frontend","pmw_fir_mac","pmw_parallel_fir","pmw_iq_ring","pmw_frame_control","pmw_pfb_backend","pmw_fft_core","pmw_fft_butterfly","pmw_phase_scale")] if name=="channelizer_ref" else []),
                             str(ROOT/"fpga/testbench"/("tb_"+name+".sv"))],check=True,cwd=work)
             subprocess.run(["vvp",str(out)],check=True,cwd=work)
+
+        sys.path.insert(0,str(ROOT))
+        from pmw.dma_compact import compact_records
+        with (work/"compact_rtl.bin").open("rb") as stream:
+            actual=list(compact_records(stream,128))
+        expected=[(3,12,128*499,10000,100,19)]
+        expected += [(1,12,((32+k)*25+7)//8*128,k-16,0,0) for k in range(32)]
+        expected += [(2,90,(64+k)*128,k-16,1000-k,0) for k in range(32)]
+        assert actual==expected, "RTL/software compact DMA mismatch"
+        print("PASS compact RTL-to-Python binary compatibility",flush=True)
 
         for n in (256,512):
             marine_frames(work,n)
