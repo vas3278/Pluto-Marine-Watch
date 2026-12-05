@@ -19,6 +19,26 @@ module pmw_pfb_backend #(
  wire sat_i,sat_q,fft_busy,fft_done;
  reg emitting,active,odd_frame;
  reg [W-1:0] cursor;
+ // Compile-time mask to linked list: output skips every unselected bin.
+ function automatic [W:0] next_selected(input integer first);
+ integer k;
+ begin
+ next_selected=N;
+ for(k=N-1;k>=0;k=k-1) if(k>=first && MASK[k]) next_selected=k;
+ end
+ endfunction
+ localparam [W:0] FIRST_BIN=next_selected(0);
+ wire [W:0] next_bin;
+ if(FAST) begin: selected_table
+ wire [(W+1)*N-1:0] table_flat;
+ genvar g;
+ for(g=0;g<N;g=g+1) begin: entry
+ assign table_flat[g*(W+1)+:(W+1)]=next_selected(g+1);
+ end
+ assign next_bin=table_flat[cursor*(W+1)+:(W+1)];
+ end else begin: sequential_scan
+ assign next_bin={1'b0,cursor}+1'b1;
+ end
  pmw_phase_scale #(.SHIFT(SHIFT)) si(.value(sum_i),.scaled(scaled_i),.saturated(sat_i));
  pmw_phase_scale #(.SHIFT(SHIFT)) sq(.value(sum_q),.scaled(scaled_q),.saturated(sat_q));
  wire accept_start=start&&!active&&!load&&((frame_start_index%(N/2))==0);
@@ -48,10 +68,13 @@ module pmw_pfb_backend #(
  done<=0;
  if((start&&!accept_start)||(load&&active)) error<=1;
  if(accept_start) begin active<=1;odd_frame<=frame_start_index[W-1];end
- if(fft_done) begin emitting<=1;cursor<=0;end
+ if(fft_done) begin
+ if(FAST && FIRST_BIN==N) begin active<=0;done<=1;end
+ else begin emitting<=1;cursor<=FAST?FIRST_BIN[W-1:0]:{W{1'b0}};end
+ end
  if(emitting&&(!MASK[cursor]||ready)) begin
- if(cursor==N-1) begin emitting<=0;active<=0;done<=1;end
- else cursor<=cursor+1'b1;
+ if(next_bin==N) begin emitting<=0;active<=0;done<=1;end
+ else cursor<=next_bin[W-1:0];
  end
  end
  end
