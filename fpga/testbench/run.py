@@ -194,6 +194,8 @@ def main():
         i,q=rng.integers(-1000,1000,(2,4096),dtype=np.int64)
         a,b=FixedFFT(256).transform(i.reshape(16,256).sum(axis=0),q.reshape(16,256).sum(axis=0))
         np.savetxt(work/"channelizer.txt",np.vstack((np.column_stack((i,q)),np.column_stack((a,b)))),fmt="%d")
+        subprocess.run(["iverilog","-g2012","-s","tb_async_iq_fifo","-o",str(work/"cdc.vvp"),str(ROOT/"fpga/rtl/pmw_async_iq_fifo.sv"),str(ROOT/"fpga/testbench/tb_async_iq_fifo.sv")],check=True,cwd=work)
+        subprocess.run(["vvp",str(work/"cdc.vvp")],check=True,cwd=work)
         audio_vectors(work)
         fm_vectors(work)
         phase_vectors(work)
