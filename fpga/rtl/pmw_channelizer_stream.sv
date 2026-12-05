@@ -2,7 +2,7 @@
 // No physical BRAM mapping or hardware timing claim. Output backpressure is bounded
 // by the next frame deadline; a missed deadline sets sticky error.
 module pmw_channelizer_stream #(
- parameter integer N=256,LANES=N/64,TAPS=16,SHIFT=8,W=$clog2(N),
+ parameter integer N=256,LANES=N/64,TAPS=16,SHIFT=8,W=$clog2(N),BANKED=1,
  parameter COEFF_FILE="fir.mem",TWIDDLE_FILE="twiddle.mem",
  parameter [N-1:0] MASK={N{1'b1}}
 )(
@@ -28,7 +28,7 @@ module pmw_channelizer_stream #(
  .clk(clk),.rst(rst),.write_valid(write_valid),.write_iq(write_iq),
  .overflow(overflow),.result_valid(fvalid),.result_group(group_index),
  .sums_i(si),.sums_q(sq),.frame_index(frame_index),.frame_done(fdone));
- pmw_pfb_backend #(.N(N),.SHIFT(SHIFT),.FAST(1),.MASK(MASK),.TWIDDLE_FILE(TWIDDLE_FILE)) backend(
+ pmw_pfb_backend #(.N(N),.SHIFT(SHIFT),.FAST(1),.BANKED(BANKED),.MASK(MASK),.TWIDDLE_FILE(TWIDDLE_FILE)) backend(
  .clk(clk),.rst(rst),.load(loading),.start(launch),.phase_address(cursor),
  .sum_i(pi[cursor]),.sum_q(pq[cursor]),.frame_start_index(output_frame),
  .ready(ready),.busy(backend_busy),.valid(valid),.done(done),.error(backend_error),
