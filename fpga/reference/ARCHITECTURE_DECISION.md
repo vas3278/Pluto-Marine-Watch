@@ -25,6 +25,14 @@ User channels specify integer frequency_hz, name, modulation/decoder, bandwidth_
 5. Measure actual 2018 Pluto RF sensitivity, usable bandwidth, overload and continuous operation; only then enable Marine+.
 6. Implement bounded auxiliary DDC and Custom profiles; multi-receiver support later.
 
+## Autonomous receiver service
+
+Pluto hosts an independent receiver web UI, per-channel audio pre-roll,
+bounded local event archive and resumable live/replay API. The external
+server consumes the same record contract for higher-level processing.
+See [receiver service contract](../../docs/PLUTO_RECEIVER_SERVICE.md).
+Do not require the external server for reception or recording.
+
 ## Historical decision (superseded where conflicting)
 
 # DSP architecture decision — 2026-12-04
