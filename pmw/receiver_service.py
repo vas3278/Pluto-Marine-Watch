@@ -15,6 +15,7 @@ from .live_audio import LiveAudio
 from .receiver_log import ReceiverLog
 from .receiver_http import handler
 from .rf_profiles import configure
+from .dma_adapter import DMAAdapter, records
 
 class ReceiverService:
     def __init__(self,log,plan,device_id="pluto",profile="standard"):
@@ -28,18 +29,47 @@ class ReceiverService:
             {i:c["frequency_hz"] for i,c in enumerate(self.routes) if "NFM" in c["mode"]},live=self.live)
         self.lock=threading.Lock()
         self.blocks=0
+        self.iq_samples=0
+        self.metrics={}
         self.state="waiting_adapter"
         self.last_error=None
 
     def snapshot(self):
         with self.lock:
             return dict(radio=self.state,boot_id=self.boot_id,profile=self.config["profile"],
-                        ingest_blocks=self.blocks,last_error=self.last_error)
+                        ingest_blocks=self.blocks,last_error=self.last_error,
+                        digital_iq_samples=self.iq_samples, digital_decoder="not_connected")
 
-    def consume(self,stream):
+    def ingest_pcm(self,ch,index,pcm,active):
+        self.audio.ingest(ch,index,pcm,active)
+        with self.lock:
+            self.blocks+=1
+
+    def ingest_iq(self,ch,frame,i,q):
+        # Count only until local digital decoder is connected.
+        with self.lock:
+            self.iq_samples+=1
+
+    def ingest_metric(self,ch,frame,power,noise,flags):
+        with self.lock:
+            self.metrics[self.routes[ch]["frequency_hz"]]=dict(frame=frame,power_sum=power,noise_sum=noise,rx_active=bool(flags&1))
+
+    def metric_snapshot(self):
+        with self.lock:
+            return dict(self.metrics)
+
+    def consume(self,stream,input_format="pmw1"):
         with self.lock:
             self.state="adapter_connected"
         try:
+            if input_format=="dma32":
+                adapter=DMAAdapter(self.config,self.ingest_pcm,self.ingest_iq,self.ingest_metric)
+                for record in records(stream):
+                    adapter.accept(record)
+                adapter.finish()
+                return
+            if input_format!="pmw1":
+                raise ValueError("unsupported input format")
             while True:
                 rec=read_frame(stream)
                 if rec is None:
@@ -52,9 +82,7 @@ class ReceiverService:
                     raise ValueError("invalid voice route")
                 if h.get("sample_rate_hz")!=16000 or len(p)>32000:
                     raise ValueError("invalid PCM format")
-                self.audio.ingest(ch,h["sample_index"],p,h["active"])
-                with self.lock:
-                    self.blocks+=1
+                self.ingest_pcm(ch,h["sample_index"],p,h["active"])
         except Exception as exc:
             with self.lock:
                 self.last_error=str(exc)
@@ -71,6 +99,7 @@ def main():
     p.add_argument("--db",required=True)
     p.add_argument("--quota-bytes",type=int,required=True)
     p.add_argument("--input",required=True,help="PMW1 adapter file or named pipe")
+    p.add_argument("--input-format",choices=("pmw1","dma32"),default="pmw1")
     p.add_argument("--device-id",default="pluto")
     p.add_argument("--profile",choices=("standard","compact"),default="standard")
     p.add_argument("--port",type=int,default=8090)
@@ -82,12 +111,12 @@ def main():
     def ingest():
         try:
             with open(args.input,"rb") as stream:
-                service.consume(stream)
+                service.consume(stream,args.input_format)
         except Exception as exc:
             with service.lock:
                 service.last_error=str(exc)
                 service.state="adapter_error"
-    with ThreadingHTTPServer(("127.0.0.1",args.port),handler(log,args.device_id,channel_plan=plan,live=service.live,status_provider=service.snapshot)) as ui, ThreadingHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=service.snapshot)) as machine:
+    with ThreadingHTTPServer(("127.0.0.1",args.port),handler(log,args.device_id,channel_plan=plan,live=service.live,status_provider=service.snapshot,metric_provider=service.metric_snapshot)) as ui, ThreadingHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=service.snapshot)) as machine:
         worker=threading.Thread(target=machine.serve_forever,daemon=True)
         worker.start()
         threading.Thread(target=ingest,daemon=True).start()
