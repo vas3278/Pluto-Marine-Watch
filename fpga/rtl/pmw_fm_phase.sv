@@ -42,7 +42,7 @@ module pmw_fm_phase #(
  reg signed [52:0] x[0:ITER],y[0:ITER];
  reg signed [23:0] z[0:ITER];
  reg [ITER:0] v,g;
- reg [W-1:0] bins[0:ITER];
+ reg [W-1:0] bin_pipe[0:ITER];
  reg [63:0] frames[0:ITER];
  reg [48:0] powers[0:ITER];
  wire signed [52:0] dx={{4{dot[48]}},dot},dy={{4{cross_product[48]}},cross_product};
@@ -53,7 +53,7 @@ module pmw_fm_phase #(
  if(valid) begin
  x[0]<=dot<0?-dx:dx;y[0]<=dot<0?-dy:dy;
  z[0]<=dot<0?(cross_product<0?-24'sd4194304:24'sd4194304):24'sd0;
- bins[0]<=bin;frames[0]<=frame_index;powers[0]<=power;
+ bin_pipe[0]<=bin;frames[0]<=frame_index;powers[0]<=power;
  end
  end
  end
@@ -69,12 +69,12 @@ module pmw_fm_phase #(
  end else if(y[j]<0) begin
  x[j+1]<=x[j]-(y[j]>>>j);y[j+1]<=y[j]+(x[j]>>>j);z[j+1]<=z[j]-angle_step(j);
  end else begin x[j+1]<=x[j];y[j+1]<=y[j];z[j+1]<=z[j];end
- bins[j+1]<=bins[j];frames[j+1]<=frames[j];powers[j+1]<=powers[j];
+ bin_pipe[j+1]<=bin_pipe[j];frames[j+1]<=frames[j];powers[j+1]<=powers[j];
  end
  end
  end
  end endgenerate
  assign out_valid=v[ITER];assign out_phase_valid=g[ITER];
- assign out_bin=bins[ITER];assign out_frame=frames[ITER];assign out_power=powers[ITER];
+ assign out_bin=bin_pipe[ITER];assign out_frame=frames[ITER];assign out_power=powers[ITER];
  assign phase=!g[ITER]?24'sd0:z[ITER];
 endmodule
