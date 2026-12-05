@@ -23,6 +23,7 @@ class ReceiverLog:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("CREATE TABLE IF NOT EXISTS receiver_log (cursor INTEGER PRIMARY KEY AUTOINCREMENT, frequency_hz INTEGER NOT NULL, event_id TEXT NOT NULL, record BLOB NOT NULL, size INTEGER NOT NULL)")
             db.execute("CREATE INDEX IF NOT EXISTS receiver_frequency ON receiver_log(frequency_hz,cursor)")
+            db.execute("CREATE INDEX IF NOT EXISTS receiver_event ON receiver_log(event_id,cursor)")
             db.execute("CREATE TABLE IF NOT EXISTS receiver_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), floor INTEGER NOT NULL, used INTEGER NOT NULL)")
             db.execute("INSERT OR IGNORE INTO receiver_state VALUES (1,0,0)")
             db.execute("BEGIN IMMEDIATE") if not db.in_transaction else None
@@ -91,3 +92,26 @@ class ReceiverLog:
             raise ValueError("invalid channel or limit")
         with closing(self.connect()) as db:
             return [decode(bytes(frame))[0] for frame, in db.execute("SELECT record FROM receiver_log WHERE frequency_hz=? ORDER BY cursor DESC LIMIT ?",(frequency_hz,limit))]
+
+    def event_records(self,event_id,max_bytes=24*1024*1024):
+        if not isinstance(event_id,str) or not 1<=len(event_id)<=128:
+            raise ValueError("invalid event id")
+        with closing(self.connect()) as db:
+            rows=[]
+            used=0
+            for frame, in db.execute("SELECT record FROM receiver_log WHERE event_id=? ORDER BY cursor",(event_id,)):
+                used+=len(frame)
+                if used>max_bytes:
+                    raise ValueError("event exceeds read budget")
+                rows.append(decode(bytes(frame)))
+            return rows
+
+    def recent_event_ids(self,frequency_hz=None,limit=100):
+        if type(limit) is not int or not 1<=limit<=500:
+            raise ValueError("invalid limit")
+        if frequency_hz is not None and (type(frequency_hz) is not int or frequency_hz<=0):
+            raise ValueError("invalid frequency")
+        with closing(self.connect()) as db:
+            return [r[0] for r in db.execute(
+                "SELECT event_id FROM receiver_log WHERE (? IS NULL OR frequency_hz=?) GROUP BY event_id ORDER BY MAX(cursor) DESC LIMIT ?",
+                (frequency_hz,frequency_hz,limit))]
