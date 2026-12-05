@@ -139,6 +139,34 @@ def demod_vectors(work):
             fo.write(f"{b} {f} {int(good)} {audio} {i*i+q*q}\n")
             prev[b]=(i,q)
 
+def audio_vectors(work):
+    from resampler import AudioResampler
+    model=AudioResampler()
+    coeff=np.zeros((8,65),dtype=np.int64)
+    for phase in range(8):
+        h=model.h[phase::8]
+        coeff[phase,:len(h)]=np.rint(h*32768).astype(np.int64)
+    (work/"audio.mem").write_text("".join(f"{int(x)&65535:04x}\n" for x in coeff.flat))
+    rng=np.random.default_rng(51)
+    states={}
+    with (work/"audio_vectors.txt").open("w") as f:
+        for k in range(4000):
+            b=k%8
+            frame=(k//8)*4+(4 if k>=2000 and b==3 else 0)
+            pcm=int(rng.integers(-32768,32768))
+            prior,tick,history=states.get(b,(-4,0,[]))
+            gap=b in states and frame-prior!=4
+            if gap:
+                tick,history=0,[]
+            output=tick<8
+            value=0
+            if output:
+                samples=[pcm]+history
+                acc=sum(x*int(c) for x,c in zip(samples,coeff[tick]))
+                value=max(-32768,min(32767,((abs(acc)+16384)//32768)*(1 if acc>=0 else -1)))
+            f.write(f"{b} {frame} {pcm} {int(output)} {int(gap)} {value}\n")
+            states[b]=(frame,tick+17 if output else tick-8,([pcm]+history)[:64])
+
 def main():
     with tempfile.TemporaryDirectory() as work:
         work=Path(work)
@@ -152,12 +180,13 @@ def main():
         i,q=rng.integers(-1000,1000,(2,4096),dtype=np.int64)
         a,b=FixedFFT(256).transform(i.reshape(16,256).sum(axis=0),q.reshape(16,256).sum(axis=0))
         np.savetxt(work/"channelizer.txt",np.vstack((np.column_stack((i,q)),np.column_stack((a,b)))),fmt="%d")
+        audio_vectors(work)
         fm_vectors(work)
         phase_vectors(work)
         demod_vectors(work)
         fft_vectors(work/"fft_vectors.txt")
         fir_vectors(work/"fir_vectors.txt")
-        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("iq_axis","pmw_iq_axis"),("fm_products","pmw_fm_products"),("fm_phase","pmw_fm_phase"),("fm_demod","pmw_fm_demod"),("audio_rate","pmw_audio_rate"),("fft_banked_storage","pmw_fft_banked_storage"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend"),("channelizer_ref","pmw_channelizer_ref")):
+        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("iq_axis","pmw_iq_axis"),("fm_products","pmw_fm_products"),("fm_phase","pmw_fm_phase"),("fm_demod","pmw_fm_demod"),("audio_rate","pmw_audio_rate"),("audio_fir_ref","pmw_audio_fir_ref"),("fft_banked_storage","pmw_fft_banked_storage"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend"),("channelizer_ref","pmw_channelizer_ref")):
             out=work/(name+".vvp")
             subprocess.run(["iverilog","-g2012","-s","tb_"+name,"-o",str(out),
                             str(ROOT/"fpga/rtl"/(rtl+".sv")),
