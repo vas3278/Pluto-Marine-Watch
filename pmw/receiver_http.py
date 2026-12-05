@@ -11,7 +11,7 @@ from .audio_archive import event_summaries, inspect_event, wav_bytes
 from .receiver_log import ReceiverLog, CursorExpired
 from protocol.framing import encode
 
-def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None, machine_only=False):
+def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None, machine_only=False, status_provider=None):
     if channel_plan is None:
         channel_plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text(encoding="utf-8"))
     configured=tuple(channel_plan["channels"])
@@ -93,7 +93,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                         return self.reply({"error":"recording unavailable","status":summary["status"]},409)
                     return self.reply(wav_bytes(pcm),kind="audio/wav",headers={"X-PMW-Event-Status":summary["status"]})
                 if url.path=="/api/v1/health":
-                    return self.reply({"device_id":device_id,"archive_id":log.archive_id,"radio":"not_connected","archive":log.bounds()})
+                    return self.reply({"device_id":device_id,"archive_id":log.archive_id,"archive":log.bounds(),**(status_provider() if status_provider else {"radio":"not_connected"})})
                 if url.path=="/api/v1/channel-log":
                     return self.reply(log.channel_log(int(query["frequency_hz"][0]),int(query.get("limit",["100"])[0])))
                 if url.path not in ("/api/v1/log","/api/v1/stream"):
