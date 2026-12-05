@@ -45,13 +45,15 @@ def fir_vectors(path):
 def main():
     with tempfile.TemporaryDirectory() as work:
         work=Path(work)
+        (work/"frontend.mem").write_text("0001\n"*64)
         fft_vectors(work/"fft_vectors.txt")
         fir_vectors(work/"fir_vectors.txt")
-        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control")):
+        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend")):
             out=work/(name+".vvp")
             subprocess.run(["iverilog","-g2012","-s","tb_"+name,"-o",str(out),
                             str(ROOT/"fpga/rtl"/(rtl+".sv")),
-                            *([str(ROOT/"fpga/rtl/pmw_fir_mac.sv")] if name=="parallel_fir" else []),
+                            *([str(ROOT/"fpga/rtl/pmw_fir_mac.sv")] if name in ("parallel_fir","fir_frontend") else []),
+                            *([str(ROOT/"fpga/rtl"/(m+".sv")) for m in ("pmw_iq_ring","pmw_frame_control","pmw_parallel_fir")] if name=="fir_frontend" else []),
                             str(ROOT/"fpga/testbench"/("tb_"+name+".sv"))],check=True,cwd=work)
             subprocess.run(["vvp",str(out)],check=True,cwd=work)
 
