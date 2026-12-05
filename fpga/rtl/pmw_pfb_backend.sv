@@ -1,7 +1,7 @@
 // Functional frame-level PFB backend. Not a real-time streaming implementation.
 // Accepts FIR phase sums one at a time; frame_start_index must be aligned to N/2.
 module pmw_pfb_backend #(
- parameter integer N=256,W=$clog2(N),SHIFT=8,FAST=0,
+ parameter integer N=256,W=$clog2(N),SHIFT=8,FAST=0,BANKED=0,
  parameter TWIDDLE_FILE="twiddle.mem",
  parameter [N-1:0] MASK={N{1'b1}}
 )(
@@ -18,6 +18,8 @@ module pmw_pfb_backend #(
  wire signed [23:0] scaled_i,scaled_q,raw_i,raw_q;
  wire sat_i,sat_q,fft_busy,fft_done;
  reg emitting,active,odd_frame;
+ reg read_pending;
+ wire bank_error;
  reg [W-1:0] cursor;
  // Compile-time mask to linked list: output skips every unselected bin.
  function automatic [W:0] next_selected(input integer first);
@@ -42,12 +44,22 @@ module pmw_pfb_backend #(
  pmw_phase_scale #(.SHIFT(SHIFT)) si(.value(sum_i),.scaled(scaled_i),.saturated(sat_i));
  pmw_phase_scale #(.SHIFT(SHIFT)) sq(.value(sum_q),.scaled(scaled_q),.saturated(sat_q));
  wire accept_start=start&&!active&&!load&&((frame_start_index%(N/2))==0);
- generate if(FAST) begin: fast_fft
+ // Prefetch next selected address on the same edge as the current handshake.
+ wire advance=valid&&ready;
+ wire [W-1:0] bank_read_address=advance&&next_bin!=N ? next_bin[W-1:0]:cursor;
+ generate if(BANKED) begin: banked_fft
+ pmw_fft_banked #(.N(N),.TWIDDLE_FILE(TWIDDLE_FILE)) fft(
+ .clk(clk),.rst(rst),.load(load&&!active),.start(accept_start),
+ .load_address(phase_address),.read_address(bank_read_address),.load_i(scaled_i),.load_q(scaled_q),
+ .read_i(raw_i),.read_q(raw_q),.busy(fft_busy),.done(fft_done),.error(bank_error));
+ end else if(FAST) begin: fast_fft
+ assign bank_error=0;
  pmw_fft_pipeline #(.N(N),.LANES(N/256),.TWIDDLE_FILE(TWIDDLE_FILE)) fft(
  .clk(clk),.rst(rst),.load(load&&!active),.start(accept_start),
  .load_address(phase_address),.read_address(cursor),.load_i(scaled_i),.load_q(scaled_q),
  .read_i(raw_i),.read_q(raw_q),.busy(fft_busy),.done(fft_done));
  end else begin: reference_fft
+ assign bank_error=0;
  pmw_fft_core #(.N(N),.TWIDDLE_FILE(TWIDDLE_FILE)) fft(
  .clk(clk),.rst(rst),.load(load&&!active),.start(accept_start),
  .load_address(phase_address),.read_address(cursor),.load_i(scaled_i),.load_q(scaled_q),
@@ -55,7 +67,7 @@ module pmw_pfb_backend #(
  end endgenerate
  assign busy=active;
  assign bin=cursor;
- assign valid=emitting&&MASK[cursor];
+ assign valid=emitting&&MASK[cursor]&&!read_pending;
  wire negate=odd_frame&&cursor[0];
  function automatic signed [23:0] neg_sat(input signed [23:0] x);
  begin neg_sat=(x==24'sh800000)?24'sh7fffff:-x;end
@@ -63,16 +75,17 @@ module pmw_pfb_backend #(
  assign out_i=negate?neg_sat(raw_i):raw_i;
  assign out_q=negate?neg_sat(raw_q):raw_q;
  always @(posedge clk) begin
- if(rst) begin active<=0;emitting<=0;odd_frame<=0;cursor<=0;done<=0;error<=0;end
+ if(rst) begin active<=0;emitting<=0;odd_frame<=0;cursor<=0;done<=0;error<=0;read_pending<=0;end
  else begin
  done<=0;
- if((start&&!accept_start)||(load&&active)) error<=1;
+ if(bank_error||(start&&!accept_start)||(load&&active)) error<=1;
+ if(read_pending) read_pending<=0;
  if(accept_start) begin active<=1;odd_frame<=frame_start_index[W-1];end
  if(fft_done) begin
  if(FAST && FIRST_BIN==N) begin active<=0;done<=1;end
- else begin emitting<=1;cursor<=FAST?FIRST_BIN[W-1:0]:{W{1'b0}};end
+ else begin emitting<=1;cursor<=FAST?FIRST_BIN[W-1:0]:{W{1'b0}};read_pending<=BANKED;end
  end
- if(emitting&&(!MASK[cursor]||ready)) begin
+ if(emitting&&!read_pending&&(!MASK[cursor]||ready)) begin
  if(next_bin==N) begin emitting<=0;active<=0;done<=1;end
  else cursor<=next_bin[W-1:0];
  end
