@@ -9,8 +9,9 @@ from urllib.parse import urlsplit, parse_qs, unquote
 from pathlib import Path
 from .audio_archive import event_summaries, inspect_event, wav_bytes
 from .receiver_log import ReceiverLog, CursorExpired
+from protocol.framing import encode
 
-def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None):
+def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None):
     if channel_plan is None:
         channel_plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text(encoding="utf-8"))
     configured=tuple(channel_plan["channels"])
@@ -41,6 +42,38 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
             try:
                 if url.path=="/":
                     return self.reply(Path(__file__).with_name("receiver.html").read_bytes(),kind="text/html; charset=utf-8")
+                if url.path=="/api/v1/listen":
+                    if live is None:
+                        return self.reply({"error":"live source not connected"},503)
+                    frequency=int(query.get("frequency_hz",["0"])[0])
+                    if frequency and frequency not in {c["frequency_hz"] for c in configured if "NFM" in c["mode"]}:
+                        return self.reply({"error":"not a voice channel"},400)
+                    after=int(query.get("after",[str(live.latest())])[0])
+                    if after<0 or after>live.latest():
+                        return self.reply({"error":"invalid live cursor"},409)
+                    if not slots.acquire(blocking=False):
+                        return self.reply({"error":"stream_capacity"},503)
+                    try:
+                        self.send_response(200)
+                        self.send_header("Content-Type","application/x-pmw1")
+                        self.send_header("Cache-Control","no-store")
+                        self.send_header("Connection","close")
+                        self.end_headers()
+                        self.close_connection=True
+                        deadline=time.monotonic()+tail_seconds
+                        while time.monotonic()<deadline:
+                            floor,rows=live.read(after)
+                            if after<floor:
+                                self.wfile.write(encode(dict(type="GAP",cursor=floor)))
+                                after=floor
+                            for cursor,freq,pcm,active in rows:
+                                after=cursor
+                                if not frequency or frequency==freq:
+                                    self.wfile.write(encode(dict(type="LIVE_PCM",cursor=cursor,frequency_hz=freq,active=active,sample_rate_hz=16000),pcm))
+                            self.wfile.flush()
+                    finally:
+                        slots.release()
+                    return
                 if url.path=="/api/v1/channels":
                     activity=log.channel_activity()
                     return self.reply({"device_id":device_id,"plan_status":channel_plan.get("status"),"channels":[dict(ch,**activity.get(ch["frequency_hz"],dict(last_cursor=0,received_utc=None,last_event=None))) for ch in configured]})
