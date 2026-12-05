@@ -1,0 +1,28 @@
+// One complex sample times a real coefficient; two signed MACs.
+module pmw_fir_mac(
+    input wire clk, rst, in_valid, first, last,
+    input wire signed [15:0] sample_i, sample_q, coefficient,
+    output reg out_valid,
+    output reg signed [47:0] sum_i, sum_q
+);
+    reg signed [47:0] acc_i, acc_q;
+    wire signed [31:0] prod_i = sample_i * coefficient;
+    wire signed [31:0] prod_q = sample_q * coefficient;
+    wire signed [47:0] term_i = prod_i;
+    wire signed [47:0] term_q = prod_q;
+    wire signed [47:0] next_i = (first ? 48'sd0 : acc_i) + term_i;
+    wire signed [47:0] next_q = (first ? 48'sd0 : acc_q) + term_q;
+    always @(posedge clk) begin
+        if (rst) begin
+            acc_i <= 0; acc_q <= 0;
+            sum_i <= 0; sum_q <= 0;
+            out_valid <= 0;
+        end else begin
+            out_valid <= in_valid && last;
+            if (in_valid) begin
+                acc_i <= next_i; acc_q <= next_q;
+                if (last) begin sum_i <= next_i; sum_q <= next_q; end
+            end
+        end
+    end
+endmodule

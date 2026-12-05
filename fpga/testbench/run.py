@@ -1,0 +1,58 @@
+"""Generate integer golden vectors and run Icarus SystemVerilog simulations."""
+import math
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import numpy as np
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT/"fpga/reference"))
+from fixed_pfb import FixedFFT,round_shift
+
+def fft_vectors(path):
+    rng=np.random.default_rng(42)
+    model=FixedFFT(512)
+    with path.open("w") as f:
+        for index in range(1200):
+            valid=int(index%11!=0)
+            a,b,c,d=map(int,rng.integers(-(1<<23),1<<23,4))
+            if index%13==0:
+                a,b,c,d=(8388607,-8388608,8388607,-8388608)
+            angle=2*math.pi*(index%512)/512
+            wr,wi=map(int,model.twiddle(angle))
+            tr,ti=model.multiply(np.int64(c),np.int64(d),np.int64(wr),np.int64(wi))
+            values=round_shift(np.array([a+tr,b+ti,a-tr,b-ti],dtype=np.int64),1)
+            model.saturations=0
+            result=model.sat(values)
+            row=[valid,a,b,c,d,wr,wi,*map(int,result),model.saturations]
+            f.write(" ".join(map(str,row))+"\n")
+
+def fir_vectors(path):
+    rng=np.random.default_rng(43)
+    with path.open("w") as f:
+        for length in (1,8,16,128,8192)*4:
+            si=sq=0
+            for j in range(length):
+                if j%7==0:
+                    f.write("0 0 0 0 0 0 0 0\n")
+                a,b,c=map(int,rng.integers(-32768,32768,3))
+                if length==8192:
+                    a,b,c=-32768,32767,-32768
+                si+=a*c;sq+=b*c
+                f.write(f"1 {int(j==0)} {int(j==length-1)} {a} {b} {c} {si} {sq}\n")
+
+def main():
+    with tempfile.TemporaryDirectory() as work:
+        work=Path(work)
+        fft_vectors(work/"fft_vectors.txt")
+        fir_vectors(work/"fir_vectors.txt")
+        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac")):
+            out=work/(name+".vvp")
+            subprocess.run(["iverilog","-g2012","-s","tb_"+name,"-o",str(out),
+                            str(ROOT/"fpga/rtl"/(rtl+".sv")),
+                            str(ROOT/"fpga/testbench"/("tb_"+name+".sv"))],check=True,cwd=work)
+            subprocess.run(["vvp",str(out)],check=True,cwd=work)
+
+if __name__=="__main__":
+    main()
