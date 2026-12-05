@@ -11,7 +11,7 @@ from .audio_archive import event_summaries, inspect_event, wav_bytes
 from .receiver_log import ReceiverLog, CursorExpired
 from protocol.framing import encode
 
-def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None):
+def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None, machine_only=False):
     if channel_plan is None:
         channel_plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text(encoding="utf-8"))
     configured=tuple(channel_plan["channels"])
@@ -41,6 +41,8 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
             url=urlsplit(self.path)
             query=parse_qs(url.query,keep_blank_values=True)
             try:
+                if machine_only and url.path not in ("/api/v1/health","/api/v1/log","/api/v1/stream"):
+                    return self.reply({"error":"machine endpoint only"},404)
                 if url.path=="/":
                     return self.reply(Path(__file__).with_name("receiver.html").read_bytes(),kind="text/html; charset=utf-8")
                 if url.path=="/api/v1/listen":
@@ -143,10 +145,18 @@ def main():
     parser.add_argument("--quota-bytes",type=int,required=True)
     parser.add_argument("--port",type=int,default=8090)
     parser.add_argument("--device-id",default="pluto")
+    parser.add_argument("--machine-port",type=int,default=8091)
     args=parser.parse_args()
     log=ReceiverLog(args.db,args.quota_bytes)
-    with ThreadingHTTPServer(("127.0.0.1",args.port),handler(log,args.device_id)) as server:
-        server.serve_forever()
+    with ThreadingHTTPServer(("127.0.0.1",args.port),handler(log,args.device_id)) as server, \
+         ThreadingHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True)) as machine:
+        worker=threading.Thread(target=machine.serve_forever,daemon=True)
+        worker.start()
+        try:
+            server.serve_forever()
+        finally:
+            machine.shutdown()
+            worker.join()
 
 if __name__=="__main__":
     main()
