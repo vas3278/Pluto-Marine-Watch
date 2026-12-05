@@ -16,6 +16,7 @@ from .receiver_log import ReceiverLog
 from .receiver_http import handler
 from .rf_profiles import configure
 from .dma_adapter import DMAAdapter, records
+from .dma_compact import compact_records
 
 class ReceiverService:
     def __init__(self,log,plan,device_id="pluto",profile="standard"):
@@ -62,9 +63,10 @@ class ReceiverService:
         with self.lock:
             self.state="adapter_connected"
         try:
-            if input_format=="dma32":
+            if input_format in ("dma32","dma_compact"):
                 adapter=DMAAdapter(self.config,self.ingest_pcm,self.ingest_iq,self.ingest_metric)
-                for record in records(stream):
+                source=records(stream) if input_format=="dma32" else compact_records(stream,self.config["hop"])
+                for record in source:
                     adapter.accept(record)
                 adapter.finish()
                 return
@@ -98,8 +100,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--db",required=True)
     p.add_argument("--quota-bytes",type=int,required=True)
-    p.add_argument("--input",required=True,help="PMW1 adapter file or named pipe")
-    p.add_argument("--input-format",choices=("pmw1","dma32"),default="pmw1")
+    p.add_argument("--input",required=True,help="Adapter file or named pipe")
+    p.add_argument("--input-format",choices=("pmw1","dma32","dma_compact"),default="pmw1")
     p.add_argument("--device-id",default="pluto")
     p.add_argument("--profile",choices=("standard","compact"),default="standard")
     p.add_argument("--port",type=int,default=8090)
