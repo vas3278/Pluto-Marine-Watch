@@ -11,7 +11,7 @@ progress{width:100%;accent-color:var(--accent);height:12px}
 button,input{font:inherit;background:#25343f;color:#eaf1f5;border:1px solid #536674;border-radius:5px;padding:9px}
 button,a{cursor:pointer}a{color:var(--accent)}label{display:inline-block;margin:4px 12px 4px 0}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-weight:500}audio{width:240px;max-width:100%}.ok{color:var(--accent)}.warn{color:#f5c27b}
-.pin-controls{display:flex;gap:4px}.pin-controls button{padding:5px 9px;min-width:34px}.pin-controls button:disabled{opacity:.35;cursor:default}.pinned-row{background:#203832}.pin-on{color:var(--accent)}
+.pin-controls{display:flex;gap:4px}.pin-controls button{padding:5px 9px;min-width:34px}.pin-controls button:disabled{opacity:.35;cursor:default}.pinned-row{background:#203832}.pin-on{color:var(--accent)}.pin-toggle{border-radius:999px;display:inline-flex;align-items:center;justify-content:center;width:44px;height:30px;padding:4px 10px}.pin-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.pin-toggle[aria-pressed=true]{background:#28483e;border-color:var(--accent)}
 </style></head><body><main>
 <header><div><h1>Pluto Marine Watch</h1><small>Локальный приёмник · журнал и архив</small></div><span id="connection" role="status">Подключение…</span></header>
 <section><h2>Состояние приёмника</h2><div class="stats">
@@ -54,7 +54,7 @@ function renderChannels(){
  cell(row,c.channel);cell(row,(f/1e6).toFixed(3));cell(row,c.mode);
  cell(row,c.received_utc?new Date(c.received_utc).toLocaleString():c.last_cursor?"Запись "+c.last_cursor:"—");
  const td=cell(row,""),controls=document.createElement("div");controls.className="pin-controls";td.append(controls);
- const b=ctl(controls,pinned?"Распин":"Пин",(pinned?"Открепить ":"Закрепить ")+c.channel,()=>togglePin(f));b.setAttribute("aria-pressed",String(pinned));if(pinned){b.className="pin-on";ctl(controls,"↑","Поднять "+c.channel,()=>movePin(f,-1),i===0);ctl(controls,"↓","Опустить "+c.channel,()=>movePin(f,1),i===pins.length-1)}
+ const b=ctl(controls,"",(pinned?"Распин — открепить ":"Пин — закрепить ")+c.channel,()=>togglePin(f));b.className="pin-toggle"+(pinned?" pin-on":"");b.setAttribute("aria-pressed",String(pinned));b.innerHTML=pinned?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-4 2-2 5-3 1-4-4 1-3 5-2z"/><path d="m12 16-6 6M3 3l18 18"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-4 2-2 5-3 1-4-4 1-3 5-2z"/><path d="m12 16-6 6"/></svg>';if(pinned){ctl(controls,"↑","Поднять "+c.channel,()=>movePin(f,-1),i===0);ctl(controls,"↓","Опустить "+c.channel,()=>movePin(f,1),i===pins.length-1)}
  }
 }
 async function channels(){if(channelBusy)return;channelBusy=true;try{const h=await json("/api/v1/channels");const key="pmw-pins-v1:"+h.device_id;if(key!==pinKey){pinKey=key;pins=loadPins(key)}channelRows=h.channels;const available=new Set(channelRows.map(c=>c.frequency_hz));pins=pins.filter(f=>available.has(f));renderChannels();put("channel-message","Каналов: "+channelRows.length+" · план: "+(h.plan_status||"—"))}catch(e){put("channel-message","Не удалось обновить каналы: "+e.message)}finally{channelBusy=false}}
