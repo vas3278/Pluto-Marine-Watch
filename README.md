@@ -27,3 +27,7 @@ python fpga/reference/dense_benchmark.py
 
 [Русскоязычная инструкция по подготовке Pluto, запуску стенда, сборке FPGA и загрузкам](installation/README.md).
 No deployable PMW firmware has been released yet.
+
+## Development roadmap / План разработки
+
+[TODO.md — подробный рабочий план, приоритеты, критерии приёмки и текущие блокеры](TODO.md).
