@@ -24,7 +24,7 @@ module tb_fir;
             @(negedge clk);
             rc=$fscanf(fd,"%d %d %d %d %d %d %d %d",v,f,l,a,b,c,ei,eq);
         end
-        if (rc!=-1) $fatal(1,"invalid FIR vector");
+        if (rc!=-1 && !(rc==0 && $feof(fd))) $fatal(1,"invalid FIR vector");
         if (count<10) $fatal(1,"too few FIR vectors");
         $display("PASS FIR %0d accumulated phases",count);
         $finish;
