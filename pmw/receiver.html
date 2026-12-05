@@ -20,7 +20,8 @@ button,a{cursor:pointer}a{color:var(--accent)}label{display:inline-block;margin:
 <div><small>Последний курсор</small><div class="stat" id="cursor">—</div></div>
 <div><small>Архив</small><div class="stat" id="usage">—</div></div></div>
 <progress id="quota" max="1" value="0"></progress><small id="floor"></small></section>
-<section><h2>Каналы приёмника</h2><p class="muted">Закреплённые каналы сверху, остальные — по последнему приёму. Пин добавляет канал в конец закреплённой группы; Распин возвращает его в общий порядок.</p><p id="channel-message" role="status" class="muted"></p><div class="scroll"><table><thead><tr><th>Канал</th><th>Частота, МГц</th><th>Режим</th><th>Последний приём</th><th>Порядок</th></tr></thead><tbody id="channels"></tbody></table></div></section>
+<section><h2>Прослушивание эфира</h2><button id="listen-auto" type="button">▶ Авто</button> <button id="listen-stop" type="button">■ Стоп</button> <label>Громкость <input id="listen-volume" type="range" min="0" max="1" step="0.05" value="0.7"></label><p id="listen-status" role="status">Прослушивание выключено</p></section>
+<section><h2>Каналы приёмника</h2><p class="muted">Закреплённые каналы сверху, остальные — по последнему приёму. Пин добавляет канал в конец закреплённой группы; Распин возвращает его в общий порядок.</p><p id="channel-message" role="status" class="muted"></p><div class="scroll"><table><thead><tr><th>Канал</th><th>Частота, МГц</th><th>Режим</th><th>Последний приём</th><th>Эфир</th><th>Порядок</th></tr></thead><tbody id="channels"></tbody></table></div></section>
 <section><h2>Архив переговоров</h2><form id="filters"><label>Частота, МГц <input id="frequency" inputmode="decimal" placeholder="Все частоты"></label><button>Обновить</button></form>
 <p id="message" role="status" class="muted"></p><div class="scroll"><table><thead><tr><th>Канал</th><th>Частота, МГц</th><th>Время UTC / отсчёт</th><th>Длительность</th><th>Статус</th><th>Аудио</th></tr></thead><tbody id="events"></tbody></table></div></section>
 <footer class="muted">Режим просмотра. Радиоуправление и цифровые декодеры подключаются отдельно.</footer>
@@ -53,11 +54,33 @@ function renderChannels(){
  const row=body.insertRow();if(pinned)row.className="pinned-row";
  cell(row,c.channel);cell(row,(f/1e6).toFixed(3));cell(row,c.mode);
  cell(row,c.received_utc?new Date(c.received_utc).toLocaleString():c.last_cursor?"Запись "+c.last_cursor:"—");
+ const listenCell=cell(row,"");if(c.mode.includes("NFM")){const playing=listenMode===f;const listenButton=ctl(listenCell,playing?"■":"▶",(playing?"Остановить ":"Слушать ")+c.channel,()=>playing?stopListening():startListening(f));listenButton.className="pin-toggle";listenButton.setAttribute("aria-pressed",String(playing))}
  const td=cell(row,""),controls=document.createElement("div");controls.className="pin-controls";td.append(controls);
  const b=ctl(controls,"",(pinned?"Распин — открепить ":"Пин — закрепить ")+c.channel,()=>togglePin(f));b.className="pin-toggle"+(pinned?" pin-on":"");b.setAttribute("aria-pressed",String(pinned));b.innerHTML=pinned?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-4 2-2 5-3 1-4-4 1-3 5-2z"/><path d="m12 16-6 6M3 3l18 18"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-4 2-2 5-3 1-4-4 1-3 5-2z"/><path d="m12 16-6 6"/></svg>';if(pinned){ctl(controls,"↑","Поднять "+c.channel,()=>movePin(f,-1),i===0);ctl(controls,"↓","Опустить "+c.channel,()=>movePin(f,1),i===pins.length-1)}
  }
 }
 async function channels(){if(channelBusy)return;channelBusy=true;try{const h=await json("/api/v1/channels");const key="pmw-pins-v1:"+h.device_id;if(key!==pinKey){pinKey=key;pins=loadPins(key)}channelRows=h.channels;const available=new Set(channelRows.map(c=>c.frequency_hz));pins=pins.filter(f=>available.has(f));renderChannels();put("channel-message","Каналов: "+channelRows.length+" · план: "+(h.plan_status||"—"))}catch(e){put("channel-message","Не удалось обновить каналы: "+e.message)}finally{channelBusy=false}}
+let listenMode=null,listenAbort=null,ctx=null,gain=null,scheduled=0,playingSources=new Set();
+let autoCurrent=null,waiting=new Map(),queuedSamples=0;
+const MAX_WAIT=16000*30;
+function clearAudio(){for(const src of playingSources){try{src.stop()}catch(e){}}playingSources.clear();scheduled=0;autoCurrent=null;waiting.clear();queuedSamples=0}
+function stopListening(){listenAbort?.abort();listenAbort=null;listenMode=null;clearAudio();put("listen-status","Прослушивание выключено");by("listen-auto").setAttribute("aria-pressed","false");renderChannels()}
+function playPCM(pcm){if(!pcm.byteLength)return;const n=pcm.byteLength/2;if(scheduled-ctx.currentTime>30){clearAudio();put("listen-status","Переполнение буфера прослушивания");return}const audio=ctx.createBuffer(1,n,16000),samples=audio.getChannelData(0),v=new DataView(pcm.buffer,pcm.byteOffset,pcm.byteLength);for(let i=0;i<n;i++)samples[i]=v.getInt16(i*2,true)/32768;const src=ctx.createBufferSource();src.buffer=audio;src.connect(gain);const start=Math.max(ctx.currentTime+0.08,scheduled);src.start(start);scheduled=start+n/16000;playingSources.add(src);src.onended=()=>playingSources.delete(src)}
+function acceptLive(h,pcm,mode){
+ if(h.type==="GAP"){clearAudio();put("listen-status","Пропуск в живом потоке");return}
+ if(h.type!=="LIVE_PCM"||h.sample_rate_hz!==16000||pcm.length%2)return;
+ const f=h.frequency_hz;if(mode!==0){if(f===mode&&h.active)playPCM(pcm);return}
+ if(autoCurrent===null&&h.active&&!waiting.size){autoCurrent=f;put("listen-status","Авто: "+(f/1e6).toFixed(3)+" МГц")}
+ if(f===autoCurrent){if(h.active){playPCM(pcm);return}autoCurrent=null;while(waiting.size){const [next,q]=waiting.entries().next().value;waiting.delete(next);for(const data of q.parts){queuedSamples-=data.length/2;playPCM(data)}if(q.active){autoCurrent=next;put("listen-status","Авто: "+(next/1e6).toFixed(3)+" МГц");break}}if(autoCurrent===null)put("listen-status","Авто: ожидание приёма");return}
+ if(h.active){if(!waiting.has(f))waiting.set(f,{parts:[],active:true});const q=waiting.get(f);q.active=true;if(queuedSamples+pcm.length/2<=MAX_WAIT){q.parts.push(pcm);queuedSamples+=pcm.length/2}else{put("listen-status","Авто: очередь переполнена");}}
+ else if(waiting.has(f))waiting.get(f).active=false;
+}
+async function startListening(mode){stopListening();const controller=new AbortController();listenAbort=controller;listenMode=mode;renderChannels();by("listen-auto").setAttribute("aria-pressed",String(mode===0));try{
+ if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();gain=ctx.createGain();gain.connect(ctx.destination)}gain.gain.value=Number(by("listen-volume").value);await ctx.resume();
+ let cursor=null;put("listen-status",mode===0?"Авто: ожидание приёма":"Слушаем "+(mode/1e6).toFixed(3)+" МГц");
+ while(!controller.signal.aborted){const r=await fetch("/api/v1/listen?frequency_hz="+mode+(cursor===null?"":"&after="+cursor),{signal:controller.signal,cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);const reader=r.body.getReader();let buf=new Uint8Array(0);while(!controller.signal.aborted){const {value,done}=await reader.read();if(done)break;const all=new Uint8Array(buf.length+value.length);all.set(buf);all.set(value,buf.length);buf=all;while(buf.length>=12){const v=new DataView(buf.buffer,buf.byteOffset,buf.byteLength);const nh=v.getUint32(4),np=v.getUint32(8);if(v.getUint32(0)!==0x504d5731||nh<1||nh>16384||np>1048576)throw Error("Некорректный PMW1");if(buf.length<12+nh+np)break;const h=JSON.parse(new TextDecoder().decode(buf.subarray(12,12+nh)));const pcm=buf.slice(12+nh,12+nh+np);buf=buf.slice(12+nh+np);cursor=h.cursor;acceptLive(h,pcm,mode)}}if(buf.length)throw Error("Неполный аудиопакет")}
+ }catch(e){if(!controller.signal.aborted&&listenAbort===controller){stopListening();put("listen-status","Прослушивание: "+e.message)}}}
+by("listen-auto").onclick=()=>listenMode===0?stopListening():startListening(0);by("listen-stop").onclick=stopListening;by("listen-volume").oninput=()=>{if(gain)gain.gain.value=Number(by("listen-volume").value)};
 channels();setInterval(channels,2000);
 by("filters").addEventListener("submit",e=>{e.preventDefault();archive()});health();archive();setInterval(health,3000);
 </script></body></html>
