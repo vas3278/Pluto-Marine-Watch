@@ -1,0 +1,99 @@
+# TODO — Pluto Marine Watch
+Актуализация: 2026-12-05. Рабочая ветка: `architecture-marine-profiles`. Это единый рабочий план; архитектурные документы остаются источником требований. Не менять main и номер релиза без согласования. Выполнять задачи самостоятельно в порядке зависимостей, коммитить небольшими проверяемыми порциями, исправлять красный CI до перехода дальше. Не ждать отдельного разрешения на очередной шаг в пределах согласованной архитектуры.
+
+## 0. Исходная точка и критерии статуса
+- [x] Кандидатный частотный план: 93 физических частоты, включая обе стороны дуплекса и три цифровых канала; не нормативно верифицирован.
+- [x] PFB, FIR/FFT fixed-point, выбранные бины, FM, шумоподавитель, PCM 16 кГц, цифровые IQ24+24; функциональные RTL-тесты.
+- [x] DMA32 для диагностики, PMW2 компактный транспорт, PMD1 страницы 8192 байта, Python-декодеры и нативный C-распаковщик.
+- [x] Полное ядро `pmw_receiver_dma`, генератор конфигураций, сценарии Vivado, elaboration Standard и Compact в Icarus.
+- [x] Прототип автономного сервиса Pluto: архив SQLite, pre-roll, события, WAV, браузер, отдельный машинный HTTP, durable cursor, desktop inbox.
+- [x] CI [47561648625](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47561648625): Linux/Windows, native extractor, RTL; [47549638248](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47549638248): elaboration обеих конфигураций.
+- [x] Контракт интеграции ADI/DMA: [installation/05_ADI_DMA_INTEGRATION.md](installation/05_ADI_DMA_INTEGRATION.md).
+- [ ] **Не выполнены:** реальный Vivado synth/place/route, CDC, физический DMA, ARM cross-build, работа на Pluto, AIS/DSC декодеры, production storage, готовая прошивка. Не маркировать эти этапы PASS по результатам симуляции.
+Статусы: checkbox означает выполненный конкретный критерий; код без тестов — реализован, но не закрыт; отдельные статусы simulation / elaboration / synth / routed / hardware. Для каждого закрытия сохранять commit, CI run, команду, результаты и ограничения. Отрицательный результат аппаратного испытания тоже фиксировать.
+
+## P0. Ближайший этап — CDC, полноценная проверка и ресурсы FPGA
+### 1. ADC CDC и управление эпохой
+- [ ] Создать асинхронный FIFO для 32-битных комплексных отсчётов; Gray pointers, синхронизация минимум двумя FF, безопасные full/empty, RAM dual clock; исключить прямой перенос многобитных шин.
+- [ ] Определить формат ADC: signed I16 в младших битах, Q16 в старших, подтверждённое расширение знака AD936x, валидность пары I/Q. Не терять отсчёты при переходе из домена ADC в 100 МГц.
+- [ ] Синхронное снятие reset отдельно в каждом домене; согласованный старт после настройки DMA, запрет приёма до готовности; sticky overflow и явная инвалидация эпохи; CDC статуса и счётчиков безопасным способом.
+- [ ] Выбрать глубину FIFO из измеренного burst/stall budget; не обещать бесконечное поглощение остановок.
+- [ ] TB: разные частоты/фазы, независимые паузы, wraparound, full/empty, сброс в работе, длительный поток, намеренное переполнение; scoreboard без дубликатов, потерь и перестановок. Проверить RTL CI и CDC constraints/report_cdc в Vivado.
+### 2. Полный datapath и корректность ошибок
+- [ ] Сквозной TB ADC→PFB→voice/digital→PMW2→PMD1→Python, оба профиля, все 93 маршрута, >500 PFB кадров (измерения), желательно несколько десятков блоков на канал, реальные интервалы 2000 тактов при 100 МГц, случайные stalls; сравнить PCM/IQ/metrics с эталоном и последовательность/CRC событий.
+- [ ] Проверить готовность PCM/IQ, очередь 128 метрик при одновременных измерениях 90 каналов, FIFO overflow, reset/gap, отсутствие мёртвых блокировок и starvation.
+- [ ] При ошибке timestamp не допускать тихого принятия данных с искусственным ordinal: sticky fault, инвалидация страницы/эпохи и явный GAP на стороне сервиса. Проверить границы PCM ceil(index*25/8)*hop, IQ index*hop, порядок метрик и водяные знаки.
+- [ ] PMD1: тест размера 8192, пропуск/повтор страницы, неполное чтение, пересечение PMW2 записи через границу, fault до/после trailer, остановка без следующей страницы. Добавить независимый статус fault, контролируемый final drain; согласовать версионированный формат partial/padding/valid length, не нарушать текущий PMD1.
+- [ ] Проверить генерацию DIGITAL_MASK/DIGITAL_IDS (AIS/DSC) и audio.mem по частотному плану; assert counts 93/90/3, соответствие route IDs в FPGA и ARM, неподдерживаемые mode явно отклонять.
+### 3. Синтез и оптимизация (критический gate)
+- [ ] Зафиксировать Vivado, part XC7Z010CLG225-1, версии исходников и команды. Запустить `prepare_channelizer.py` / `synth_receiver.tcl` для Standard и Compact, отдельные отчёты. Сначала standalone, затем полная плата.
+- [ ] Сохранить synth/route LUT, FF, DSP48, BRAM, WNS/TNS, hold slack, clocks/CDC/DRC; проверить 100 МГц и ресурсный резерв под ADI IP. Реальная ёмкость/свободные ресурсы определяются отчётом и ревизией платы, не расчётной таблицей.
+- [ ] Устранить потенциально дорогие асинхронные широкие массивы: PCM/IQ block collector (512/1536 бит), многопортовый audio FIR MAC history, metric FIFO, FFT banks. При необходимости word-oriented BRAM, синхронное чтение, banking, pipeline arbitration, компактные route lookup. Проверять bit-exact и throughput после каждой оптимизации.
+- [ ] Проверить FIR/FFT расписание, DSP48 mapping, масштабирование/округление, saturation, CORDIC малых амплитуд, low-pass речи (300–3000 Гц как целевая полоса; подтвердить требования и частотный отклик), near/far и squelch. Не уменьшать фильтр/число морских каналов без воспроизводимой оценки и явного изменения требований.
+- [ ] Standard: 12.8 MS/s, FFT512/hop256, LO159.025 MHz, 25 kHz, 16 taps/phase, Kaiser beta8 cutoff10.5 kHz; Compact: 6.4 MS/s FFT256/hop128, экспериментальный. Оба 50 kS/s/bin. Не включать автоматический переход профиля; Compact только после RF-проверки.
+
+## P0. Интеграция ADALM-Pluto и физический DMA
+### 4. Воспроизводимая upstream база
+- [ ] Определить аппаратную ревизию оригинального Pluto 2018, AD9363, XC7Z010, фактическое число доступных ARM/RX, RAM; подтвердить расширенное тюнингование (сообщалось 70 МГц) без предположений о полосе/чувствительности.
+- [ ] Зафиксировать официальный release plutosdr-fw, HDL/Linux/Buildroot submodule SHA и требуемый Vivado; собрать неизменённый upstream, сохранить recovery image/настройки. Источники и шаги в installation, без вымышленных бинарников.
+- [ ] Добавить отдельную интеграционную папку, patch/Tcl/DT с воспроизводимым применением; не смешивать версии. Сохранить AD936x control/SPI, штатные ограничения, recovery, RX-only, не включать передачу.
+### 5. PL и AXI_DMAC
+- [ ] Подключить ADC CDC, receiver DMA top и ADI AXI_DMAC stream-to-memory 64 бит. Проверить в закреплённой версии IP TLAST, размер/остаток transfer, адреса/IRQ, AXI clocks/reset; выбрать непротиворечивые адреса из дизайна. Штатный IIO raw path сохранять до валидации, если ресурсы позволяют.
+- [ ] AXI-Lite регистры: version/build/profile ID, capabilities, reset/start/stop, sticky faults, FIFO levels/high water, ADC drops, transport errors, page count/sequence, epoch/status. Read-only diagnostics; безопасные команды и согласованный сброс. Описать ABI и DT.
+- [ ] Проверка синтетического счётчика через реальный DMAC без RF: ordered pages, stalls, partial DMA, IRQ, overflow, stop/restart; затем реальный ADC. Не скрывать faults.
+### 6. Linux DMAengine и ARM
+- [ ] Создать platform driver/client для закреплённого Linux: DMAengine, coherent buffers, single owner, blocking read/poll, partial userspace reads, cancellation, timeout, proper probe/remove/error unwinding. Не использовать /dev/mem и не выдавать произвольную физическую память.
+- [ ] Начальный ring 256×8192 = 2 MiB (расчётно ~0.43 s), изменить по измерениям. Не перезаписывать непрочитанные страницы; остановка/явная ошибка при исчерпании ring; проверить fault даже если новых страниц нет.
+- [ ] Arm buffers → release reset → start; stop → terminate/synchronize → free; повторное открытие начинает новую согласованную эпоху, проверка версии firmware/profile. Согласовать циклический/descriptor DMA с реальными возможностями DMAC.
+- [ ] Cross-compile `arm/pmw_dma_extract.c` и драйвер совместимым toolchain, тесты на целевом ARM, supervisor без скрытых ошибок pipeline. Прямой вход `--input-format dma_pages`; C extractor как альтернативный проверенный этап.
+- [ ] Замер CPU/RAM/DDR, DMA IRQ/page rate, задержка, throughput, USB/Ethernet, потеря при нагрузке; номинал PMW2 4.863 MB/s, PMD1 ~4.877 MB/s расчётно; диагностический DMA32 сохранить. Тест > номинала и длительная работа с архивом/HTTP. При перегрузке пакетная/native обработка, не переносить AIS/DSC на ПК без согласования.
+
+## P0. Автономный сервис Pluto (производственная готовность)
+### 7. Надёжность и архив
+- [ ] Измерить Python на целевой платформе; пакетная обработка PCM/IQ/metrics 10–100 мс, оптимизировать per-sample dispatch, lock/SQLite transactions; при необходимости нативный демон при сохранении протокола. Не считать C extractor заменой всего Python.
+- [ ] Отделить ingest от медленного диска/HTTP ограниченными очередями; явный GAP и счётчики при перегрузке. Ошибка DMA/adapter завершает события как gap/incomplete, не как обычный shutdown; тест потери хвоста и нескольких каналов.
+- [ ] Перейти от логической record quota к bounded archive: eviction завершённых сегментов, лимит активного события, физический размер SQLite/WAL, free-space reserve, checkpoint/vacuum стратегия, power loss, read-only/full disk, USB storage disconnect. Не писать автоматически во внутреннюю flash; writable external storage явно задан.
+- [ ] Проверить pre-roll 1s, hang 0.5s, attack 30ms, адаптацию шума на реальных данных, split 60s, корректные sample indices и timestamps, replay/WAV incomplete flags, retention/expired cursor и архивную UUID. UTC/синхронизация отдельно, не подменять RF время временем обработки.
+- [ ] Исследовать диагностические исключения HTTP/SQLite в зелёном CI, lifecycle потоков и graceful shutdown (включая blocked FIFO), bounded request workers, slow clients, отказ внешнего ПК. Тест длительной работы и restart/power cut.
+### 8. Локальные цифровые декодеры (обязательны на Pluto)
+- [ ] AIS1 161.975 MHz и AIS2 162.025 MHz параллельно, GMSK 9600, timing/carrier recovery, NRZI/HDLC, unstuff, FCS, parse raw payload, AIVDM export; independent golden vectors, corrupt/offset/noise/near-far/overlap/gap.
+- [ ] DSC70 156.525 MHz FSK 1200, синхронизация, 10-bit symbols, time diversity, error check, MMSI, category distress/urgency/safety/routine, position/time когда передано, оригинальные символы; independent valid/invalid vectors. Не выдавать неподтверждённое событие за тревогу.
+- [ ] Сохранять локально валидированные DATA в PMW1, raw+parsed+integrity+source timestamps; invalid frames только bounded diagnostics; decoding не зависит от голосового squelch. Определить IQ scaling. UI AIS targets/DSC log, счётчики/статус декодера, replay и машинный поток.
+- [ ] Приёмник RX-only, не сертифицированное GMDSS/navigation equipment. Проверить локальный CPU budget; перенос узких bottlenecks в FPGA при необходимости после измерений.
+### 9. Web, конфигурация и безопасность
+- [ ] Сохранить независимые human UI :8090 и machine :8091, pins/reorder, last RX seconds/minutes, ручное прослушивание и автоматическая очередь следующих активных каналов, replay/download, громкость/stop; тест нескольких одновременных сообщений, queue overflow и reconnect без смешения событий.
+- [ ] Health: profile/build/boot/archive IDs, sync state, signal/noise, last reception, DMA/CDC/decoder errors, storage/RAM/CPU, counters. Настройки frequency/profile, squelch, recording только после валидации и явной команды оператора; не прерывать Marine неявно.
+- [ ] Loopback по умолчанию; auth/authorization, TLS или доверенный аутентифицированный gateway до открытия в сеть. Ограничения соединений/размера запроса, защиты от CSRF для control, bounded resources, журнал ошибок. Без CDN.
+### 10. Buildroot и install/recovery
+- [ ] Собрать board firmware с pinned dependencies, kernel driver/DT/bitstream, daemon/runtime, static UI, конфигурацией, init/autostart/stop/restart, log rotation и watchdog без бесконечной маскировки ошибок. Проверить RAM/flash budget.
+- [ ] Отдельный каталог installation: точные официальные ссылки, SHA/версия, Linux/Windows инструкции, SSH, backup, DFU/recovery, команды build/install/verify/rollback; проверка соответствия board ID.
+- [ ] Артефакты только после успешной сборки: checksums, manifest, release notes, known limitations, тестовый протокол. Никакой вымышленной ссылки на PMW firmware. Не прошивать чужое устройство автоматически.
+### 11. RF и итоговая приёмка первой версии
+- [ ] Проверить кандидатов частотного плана по доступным публичным таблицам, обе duplex legs, AIS/DSC, региональные/переходные назначения и отдельные широкополосные VDES/ASM режимы; отметить неопределённости. Не выдавать таблицу за нормативно подтверждённую без проверки.
+- [ ] Реальный RF на 156–162.05 MHz: вход за пределами штатной спецификации AD9363, чувствительность, gain/AGC, LO offset, DC/image, usable bandwidth, edge alias, перегрузка, adjacent near/far, динамический диапазон, температура/питание. Никакого обещания покрытия без измерений.
+- [ ] Непрерывный тест всех маршрутов и локального архива/декодеров, одновременные voice/AIS/DSC, многоклиентский HTTP, disconnect PC, reboot, длительность/допустимые потери задать до испытаний, сохранить сырые результаты. Standard — базовый, Compact — экспериментальный.
+- [ ] Gate первой устанавливаемой версии: pinned build + routed timing/resources + hardware DMA/CDC + RF + автономный сервис/локальные AIS/DSC + recovery проверены. Если железо/инструменты недоступны, честно указать блокер, не обозначать готовность.
+
+## P1. Windows/Linux — отдельный машинный канал, ASR и ситуационный экран
+- [ ] Dedicated machine stream PMW1: binary replay/live, bounded batches, cursor expiry 410, archive identity change 409, reconnection; no client ACK pins archive; медленный ПК не мешает Pluto. Host synthetic target >=6 MB/s, не обещание железа.
+- [ ] Durable inbox: atomic record+cursor, дедуп device/boot/event/sequence, explicit losses, quota/physical disk, checkpoints downstream, restart/resume, несколько независимых Pluto. Проверить задержки, разрыв/дубликаты/expired/archive reset.
+- [ ] Event assembler с partial/gap статусами, очередь ASR с ограничением CPU/GPU, pluggable local model (Whisper-compatible) и опциональный внешний provider только явно настроенный; partial/final transcript, language/confidence, оригинал и перевод раздельно, сохранение audio link, backpressure и loss logs.
+- [ ] AIS/DSC ingestion: raw+parsed, independent parse на ПК, merge AIS static/dynamic MMSI/freshness/source, dedup multi-receiver, хранение DSC calls. Не придумывать соответствие голоса MMSI.
+- [ ] Ситуационный экран: горизонтальный desktop/landscape tablet, три зоны примерно 20/50/30 (каналы/прослушивание, карта AIS, хронологический журнал voice/DSC/AIS); adjustable splitters, независимая прокрутка, persistence, portrait/smartphone stacked/tabbed. Общий status bar. Own vessel distinct symbol без постоянного текста OWN SHIP; при отсутствии реальной позиции не рисовать вымышленные данные. Карты offline-capable, CPA/TCPA только с валидной навигацией, явные неопределённости.
+- [ ] Сохранить pin/order/audio selection, keyboard/touch, тесты Windows/Linux и tablet/phone, startup packages, configuration/recovery, end-to-end demo явно помечен synthetic. Desktop ASR не блокирует первую автономную прошивку.
+
+## P2. Расширения после базовой приёмки
+- [ ] Marine+ 25.6 MS/s FFT1024/hop512 LO153.2 MHz только после resource/RF validation; не смешивать с работающим Standard.
+- [ ] Custom explicit retune (300/406/433/460 MHz и др.) вместо Marine на одном LO, пользовательские частоты/полосы/модуляции, bounded off-grid DDC, wideband VDES отдельный тракт. Не обещать одновременные далёкие диапазоны.
+- [ ] Multi-RX aggregation нескольких физических приёмников, time/source identity, loss isolation. Не предполагать второй RX на старом Pluto.
+- [ ] Расширение decoding, Signal K, настройки и долгосрочная аналитика после проверки базовой архитектуры.
+
+## Правила каждого прохода
+1. Прочитать актуальный TODO, git tree/HEAD, профильные исходники и CI. Не повторять выполненные задачи.
+2. Перед созданием/переименованием любого RTL/TB идентификатора проверить `fpga/systemverilog_keywords.txt` и `AGENTS.md`; без escaped names.
+3. Реализовать цельный небольшой шаг и тест (позитив/негатив/граничный), зарегистрировать его в CI; не считать тестированием простое наличие файла. Коммитить в рабочую ветку.
+4. Команды: `python -m unittest discover -s tests -v`; `python -m pip install -r fpga/reference/requirements.txt`; `python -m unittest discover -s fpga/reference -v`; `python fpga/testbench/run.py`. Native CI должен реально компилировать C, не молча skip; hardware tests отдельны.
+5. Проверить завершившийся CI и точные логи новых тестов; если run pending, отметить pending и проверить в следующем проходе. При ошибке исправить и перепроверить. Не подменять Vivado/ARM/RF симуляцией.
+6. Обновить checkbox, доказательство, известные ограничения и следующий конкретный шаг. Не менять main, согласованные функциональные требования и версию релиза без разрешения. Если нет hardware/Vivado, делать независимые задачи и сохранять список блокеров.
+
+**Следующий конкретный шаг:** пункт 1 — ADC async FIFO и его тесты; параллельно подготовить/найти доступный закреплённый Vivado/ADI build environment, затем пункты 2–3. 
