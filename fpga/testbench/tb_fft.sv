@@ -35,7 +35,7 @@ module tb_fft;
             rc=$fscanf(fd,"%d %d %d %d %d %d %d %d %d %d %d %d",
                        valid,aa,ab,ba,bb,cc,ss,e0,e1,e2,e3,es);
         end
-        if (rc!=-1) $fatal(1,"invalid FFT vector");
+        if (rc!=-1 && !(rc==0 && $feof(fd))) $fatal(1,"invalid FFT vector");
         in_valid=0;
         @(posedge clk); #1; check_previous;
         @(negedge clk); previous=0;
