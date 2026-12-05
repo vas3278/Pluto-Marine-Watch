@@ -24,7 +24,7 @@ class ChannelState:
 class AudioEvents:
     RATE = 16000
     def __init__(self, log, device_id, boot_id, frequencies, preroll_samples=16000,
-                 chunk_samples=1600, segment_samples=16000*60):
+                 chunk_samples=1600, segment_samples=16000*60, live=None):
         if not 0<=preroll_samples<=self.RATE*5 or not 1<=chunk_samples<=self.RATE:
             raise ValueError("invalid buffering")
         if not chunk_samples<=segment_samples<=self.RATE*600 or preroll_samples>=segment_samples:
@@ -35,6 +35,7 @@ class AudioEvents:
         self.preroll_samples=preroll_samples
         self.chunk_samples=chunk_samples
         self.segment_samples=segment_samples
+        self.live=live
 
     def _emit(self,ch,kind,index,payload=b"",**extra):
         st=self.states[ch]
@@ -116,6 +117,9 @@ class AudioEvents:
         pcm=bytes(pcm)
         if type(index) is not int or index<0 or len(pcm)%2 or type(active) is not bool:
             raise ValueError("invalid PCM block")
+        if self.live is not None:
+            for offset in range(0,max(1,len(pcm)),32000):
+                self.live.publish(self.frequencies[ch],pcm[offset:offset+32000],active)
         if st.next_sample is not None and index!=st.next_sample:
             if st.event_id is not None:
                 self._flush(ch)
