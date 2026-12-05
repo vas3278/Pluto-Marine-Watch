@@ -13,7 +13,7 @@ module tb_audio_fir_mac;
  integer actual_channel,actual_frame,actual_pcm,output_count=0,cycle_count=0;
  reg stalled=0;
  reg [82:0] held_data;
- always @(negedge clk) if(!rst) begin
+ always @(posedge clk) if(!rst) begin
  cycle_count=cycle_count+1;
  if(stalled&&(!out_valid||{out_channel,out_frame,audio_out}!==held_data)) $fatal(1,"unstable audio output");
  stalled=out_valid&&!out_ready;held_data={out_channel,out_frame,audio_out};
