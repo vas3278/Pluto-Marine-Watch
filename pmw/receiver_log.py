@@ -67,15 +67,24 @@ class ReceiverLog:
             latest=db.execute("SELECT COALESCE(MAX(cursor),?) FROM receiver_log",(floor,)).fetchone()[0]
             return dict(floor=floor,latest=latest,used_bytes=used,quota_bytes=self.quota_bytes)
 
-    def read(self, after=0, limit=100):
+    def read(self, after=0, limit=100, max_bytes=2*1024*1024):
         if type(after) is not int or after<0 or type(limit) is not int or not 1<=limit<=1000:
             raise ValueError("invalid cursor or limit")
+        if type(max_bytes) is not int or max_bytes<1:
+            raise ValueError("invalid byte budget")
         with closing(self.connect()) as db, db:
             db.execute("BEGIN")
             floor=db.execute("SELECT floor FROM receiver_state").fetchone()[0]
             if after<floor:
                 raise CursorExpired(floor)
-            return [(c,bytes(frame)) for c,frame in db.execute("SELECT cursor,record FROM receiver_log WHERE cursor>? ORDER BY cursor LIMIT ?",(after,limit))]
+            rows=[]
+            used=0
+            for c,frame in db.execute("SELECT cursor,record FROM receiver_log WHERE cursor>? ORDER BY cursor LIMIT ?",(after,limit)):
+                if rows and used+len(frame)>max_bytes:
+                    break
+                rows.append((c,bytes(frame)))
+                used+=len(frame)
+            return rows
 
     def channel_log(self, frequency_hz, limit=100):
         if type(frequency_hz) is not int or frequency_hz<=0 or type(limit) is not int or not 1<=limit<=1000:
