@@ -1,5 +1,6 @@
 """Integer reference for a scaled radix-2 PFB; not RTL or a hardware performance claim."""
 import numpy as np
+from scipy.signal import firwin
 from filter_design import FS,TAPS,primary_coefficients,quantize
 
 HOP=256
@@ -24,7 +25,7 @@ def adc_quantize(x,bits):
 
 class FixedFFT:
     def __init__(self,bins,data_bits=24,twiddle_bits=18):
-        if bins not in (512,1024) or not isinstance(data_bits,int) or not isinstance(twiddle_bits,int) or not 16<=data_bits<=30 or not 12<=twiddle_bits<=18:
+        if bins not in (256,512,1024) or not isinstance(data_bits,int) or not isinstance(twiddle_bits,int) or not 16<=data_bits<=30 or not 12<=twiddle_bits<=18:
             raise ValueError("invalid FFT configuration")
         self.bins=bins
         self.data_bits=data_bits
@@ -77,12 +78,18 @@ class FixedPFB:
     push normalizes to complex float for reference comparisons only.
     Caller must not concatenate IQ across a gap; reset creates a new epoch.
     """
-    def __init__(self,bins=512,adc_bits=12,coefficient_bits=16,data_bits=24,twiddle_bits=18,start_index=0):
+    def __init__(self,bins=512,adc_bits=12,coefficient_bits=16,data_bits=24,twiddle_bits=18,start_index=0, *, compact=False):
         self.fft=FixedFFT(bins,data_bits,twiddle_bits)
         if not isinstance(adc_bits,int) or not 2<=adc_bits<=16 or coefficient_bits not in (12,14,16,18):
             raise ValueError("invalid ADC or FIR width")
         self.bins=bins;self.adc_bits=adc_bits
-        self.h,self.gain=quantize(primary_coefficients(),coefficient_bits)
+        if compact != (bins == 256):
+            raise ValueError('256 bins require compact profile')
+        self.hop=128 if compact else HOP
+        self.taps=4096 if compact else TAPS
+        self.fs=6400000 if compact else FS
+        h=firwin(self.taps,10500,fs=self.fs,window=('kaiser',8)) if compact else primary_coefficients()
+        self.h,self.gain=quantize(h,coefficient_bits)
         self.adc_scale=(1<<(adc_bits-1))-1
         self.phase_bound=self.adc_scale*int(abs(self.h).reshape(-1,bins).sum(axis=0).max())
         self.phase_shift=max(0,self.phase_bound.bit_length()-(data_bits-2))
@@ -103,19 +110,19 @@ class FixedPFB:
         i,q,clipped=adc_quantize(iq,self.adc_bits)
         self.adc_clipped_components+=clipped
         i=np.r_[self.bi,i];q=np.r_[self.bq,q]
-        count=max(0,(len(i)-TAPS)//HOP+1)
-        starts=self.start+np.arange(count,dtype=np.int64)*HOP
+        count=max(0,(len(i)-self.taps)//self.hop+1)
+        starts=self.start+np.arange(count,dtype=np.int64)*self.hop
         yi=np.empty((count,self.bins),dtype=np.int64)
         yq=np.empty_like(yi)
         for j,s in enumerate(starts):
-            w=slice(j*HOP,j*HOP+TAPS)
+            w=slice(j*self.hop,j*self.hop+self.taps)
             a=(i[w]*self.h).reshape(-1,self.bins).sum(axis=0)
             b=(q[w]*self.h).reshape(-1,self.bins).sum(axis=0)
             yi[j],yq[j]=self.fft.transform(round_shift(a,self.phase_shift),round_shift(b,self.phase_shift),s)
-        consumed=count*HOP
+        consumed=count*self.hop
         self.bi=i[consumed:].copy();self.bq=q[consumed:].copy()
         self.start+=consumed;self.received=self.start+len(self.bi)
-        return starts+(TAPS-1)/2,yi,yq
+        return starts+(self.taps-1)/2,yi,yq
 
     def push(self,iq,start_index=None):
         t,i,q=self.push_integer(iq,start_index)
