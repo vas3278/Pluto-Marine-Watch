@@ -106,6 +106,21 @@ def fm_vectors(work):
             fo.write(f"{b} {f} {int(good)} {d} {c} {i*i+q*q}\n")
             prev[b]=(f,i,q)
 
+def phase_vectors(work):
+    rng=np.random.default_rng(50)
+    with (work/"phase_input.txt").open("w") as fi, (work/"phase_expected.txt").open("w") as fo:
+        for k in range(256):
+            theta=2*math.pi*k/256-math.pi
+            amplitude=int(rng.integers(1<<32,1<<46))
+            d,c=round(amplitude*math.cos(theta)),round(amplitude*math.sin(theta))
+            if k%29==0:
+                d=c=0
+            good=int(k%13!=0 and (d!=0 or c!=0))
+            phase=round(math.atan2(c,d)*(1<<22)/math.pi) if good else 0
+            power=amplitude
+            fi.write(f"{k%93} {k*128} {int(k%13!=0)} {d} {c} {power}\n")
+            fo.write(f"{k%93} {k*128} {good} {phase} {power}\n")
+
 def main():
     with tempfile.TemporaryDirectory() as work:
         work=Path(work)
@@ -120,9 +135,10 @@ def main():
         a,b=FixedFFT(256).transform(i.reshape(16,256).sum(axis=0),q.reshape(16,256).sum(axis=0))
         np.savetxt(work/"channelizer.txt",np.vstack((np.column_stack((i,q)),np.column_stack((a,b)))),fmt="%d")
         fm_vectors(work)
+        phase_vectors(work)
         fft_vectors(work/"fft_vectors.txt")
         fir_vectors(work/"fir_vectors.txt")
-        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("iq_axis","pmw_iq_axis"),("fm_products","pmw_fm_products"),("fft_banked_storage","pmw_fft_banked_storage"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend"),("channelizer_ref","pmw_channelizer_ref")):
+        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("iq_axis","pmw_iq_axis"),("fm_products","pmw_fm_products"),("fm_phase","pmw_fm_phase"),("fft_banked_storage","pmw_fft_banked_storage"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend"),("channelizer_ref","pmw_channelizer_ref")):
             out=work/(name+".vvp")
             subprocess.run(["iverilog","-g2012","-s","tb_"+name,"-o",str(out),
                             str(ROOT/"fpga/rtl"/(rtl+".sv")),
