@@ -1,0 +1,84 @@
+"""Bounded durable PMW1 receiver log, independent of HTTP clients.
+
+Reference implementation for host tests; storage must be explicitly configured.
+Quota counts encoded records, not filesystem allocation.
+"""
+import json
+import sqlite3
+from contextlib import closing
+from protocol.framing import encode, decode
+
+class CursorExpired(ValueError):
+    def __init__(self, floor):
+        super().__init__("receiver cursor expired")
+        self.floor = floor
+
+class ReceiverLog:
+    def __init__(self, path, quota_bytes):
+        if type(quota_bytes) is not int or quota_bytes <= 0:
+            raise ValueError("invalid quota")
+        self.path = str(path)
+        self.quota_bytes = quota_bytes
+        with closing(self.connect()) as db, db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("CREATE TABLE IF NOT EXISTS receiver_log (cursor INTEGER PRIMARY KEY AUTOINCREMENT, frequency_hz INTEGER NOT NULL, event_id TEXT NOT NULL, record BLOB NOT NULL, size INTEGER NOT NULL)")
+            db.execute("CREATE INDEX IF NOT EXISTS receiver_frequency ON receiver_log(frequency_hz,cursor)")
+            db.execute("CREATE TABLE IF NOT EXISTS receiver_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), floor INTEGER NOT NULL, used INTEGER NOT NULL)")
+            db.execute("INSERT OR IGNORE INTO receiver_state VALUES (1,0,0)")
+            db.execute("BEGIN IMMEDIATE") if not db.in_transaction else None
+            self._evict(db)
+
+    def connect(self):
+        return sqlite3.connect(self.path,timeout=5)
+
+    def _evict(self, db):
+        floor, used = db.execute("SELECT floor,used FROM receiver_state").fetchone()
+        while used > self.quota_bytes:
+            row = db.execute("SELECT cursor,size FROM receiver_log ORDER BY cursor LIMIT 1").fetchone()
+            if row is None:
+                raise RuntimeError("archive accounting mismatch")
+            cursor, size = row
+            db.execute("DELETE FROM receiver_log WHERE cursor=?",(cursor,))
+            floor, used = cursor, used-size
+        db.execute("UPDATE receiver_state SET floor=?,used=?",(floor,used))
+
+    def append(self, header, payload=b""):
+        frequency = header["frequency_hz"]
+        event_id = header["event_id"]
+        if type(frequency) is not int or frequency <= 0 or not isinstance(event_id,str) or not event_id:
+            raise ValueError("invalid channel or event")
+        if "cursor" in header:
+            raise ValueError("cursor is receiver assigned")
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            cursor = db.execute("INSERT INTO receiver_log(frequency_hz,event_id,record,size) VALUES(?,?,?,0)",(frequency,event_id,b"")).lastrowid
+            frame = encode(dict(header,cursor=cursor),payload)
+            if len(frame)>self.quota_bytes:
+                raise ValueError("record exceeds archive quota")
+            db.execute("UPDATE receiver_log SET record=?,size=? WHERE cursor=?",(frame,len(frame),cursor))
+            db.execute("UPDATE receiver_state SET used=used+?",(len(frame),))
+            self._evict(db)
+            return cursor
+
+    def bounds(self):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN")
+            floor,used=db.execute("SELECT floor,used FROM receiver_state").fetchone()
+            latest=db.execute("SELECT COALESCE(MAX(cursor),?) FROM receiver_log",(floor,)).fetchone()[0]
+            return dict(floor=floor,latest=latest,used_bytes=used,quota_bytes=self.quota_bytes)
+
+    def read(self, after=0, limit=100):
+        if type(after) is not int or after<0 or type(limit) is not int or not 1<=limit<=1000:
+            raise ValueError("invalid cursor or limit")
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN")
+            floor=db.execute("SELECT floor FROM receiver_state").fetchone()[0]
+            if after<floor:
+                raise CursorExpired(floor)
+            return [(c,bytes(frame)) for c,frame in db.execute("SELECT cursor,record FROM receiver_log WHERE cursor>? ORDER BY cursor LIMIT ?",(after,limit))]
+
+    def channel_log(self, frequency_hz, limit=100):
+        if type(frequency_hz) is not int or frequency_hz<=0 or type(limit) is not int or not 1<=limit<=1000:
+            raise ValueError("invalid channel or limit")
+        with closing(self.connect()) as db:
+            return [decode(bytes(frame))[0] for frame, in db.execute("SELECT record FROM receiver_log WHERE frequency_hz=? ORDER BY cursor DESC LIMIT ?",(frequency_hz,limit))]
