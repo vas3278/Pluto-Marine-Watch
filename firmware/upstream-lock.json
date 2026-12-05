@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/analogdevicesinc/plutosdr-fw.git",
+  "tag": "v0.38",
+  "commit": "0359a0b9a474567ab658619f3edf53ac65594f5a",
+  "vivado": "2022.2",
+  "target": "pluto",
+  "submodules": {
+    "buildroot": "f70f4aff40bcc16e3d9a920984d034ad108f4993",
+    "hdl": "1978df2985ce230f3a50b717accd7066609866ec",
+    "linux": "e14e351533f934047ba0473e836e561682ec67fe",
+    "u-boot-xlnx": "90401ce9ce029e5563f4dface63914d42badf5bc"
+  }
+}
