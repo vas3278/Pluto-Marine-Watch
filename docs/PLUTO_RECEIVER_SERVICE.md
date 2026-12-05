@@ -36,3 +36,6 @@ Consumers persist cursor only after durable processing, deduplicate by device/bo
 3. Build channel dashboard, archive browser, playback and controlled configuration.
 4. Implement external consumer with durable cursor and reconnection.
 5. Cross-compile/measure CPU, RAM, USB/network, storage write amplification, power-loss behavior and RF performance on original Pluto. Python prototype is a contract/reference, not proof Python is installed or fits production Pluto firmware. Prefer a small native daemon if measurements require it.
+
+## Desktop machine feed
+Use a separate machine HTTP listener and durable PMW1 event stream, independent of browser listening. See [desktop situation center](DESKTOP_SITUATION_CENTER.md).
