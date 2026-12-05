@@ -1,0 +1,72 @@
+// Two 32-sample slots per dense channel. Output remains stable under stalls.
+// Input indices are absolute sample ordinals (not raw ADC ticks).
+module pmw_dma_block_collect #(
+ parameter integer CHANNELS=90,SAMPLE_W=16,IDW=7
+)(
+ input wire clk,rst,sample_valid,
+ output wire sample_ready,
+ input wire [IDW-1:0] sample_channel,
+ input wire [63:0] sample_index,
+ input wire [SAMPLE_W-1:0] sample_data,
+ output reg block_valid,
+ input wire block_ready,
+ output reg [IDW-1:0] block_channel,
+ output reg [63:0] block_start,
+ output reg [32*SAMPLE_W-1:0] block_data,
+ output reg sticky_fault
+);
+ reg [32*SAMPLE_W-1:0] memory_store[0:2*CHANNELS-1];
+ reg [63:0] start_store[0:2*CHANNELS-1];
+ reg [63:0] next_index[0:CHANNELS-1];
+ reg [4:0] fill_count[0:CHANNELS-1];
+ reg [CHANNELS-1:0] fill_slot,read_slot,seen;
+ reg [2*CHANNELS-1:0] ready_slots;
+ integer scan_idx,reset_idx;
+ reg ready_pick;
+ reg [IDW-1:0] pick_channel;
+ reg [IDW-1:0] scan_start;
+ integer scan_channel;
+ wire channel_ok=sample_channel<CHANNELS;
+ wire [IDW:0] write_idx=2*sample_channel+fill_slot[sample_channel];
+ assign sample_ready=channel_ok&&!ready_slots[write_idx];
+ wire [IDW:0] read_idx=2*pick_channel+read_slot[pick_channel];
+ always @* begin
+ ready_pick=0;pick_channel=0;scan_channel=0;
+ for(scan_idx=0;scan_idx<CHANNELS;scan_idx=scan_idx+1) begin
+ scan_channel=scan_start+scan_idx;
+ if(scan_channel>=CHANNELS) scan_channel=scan_channel-CHANNELS;
+ if(!ready_pick&&ready_slots[2*scan_channel+read_slot[scan_channel]]) begin
+ ready_pick=1;pick_channel=scan_channel;
+ end
+ end
+ end
+ always @(posedge clk) begin
+ if(rst) begin
+ fill_slot<=0;read_slot<=0;seen<=0;ready_slots<=0;
+ block_valid<=0;sticky_fault<=0;scan_start<=0;
+ for(reset_idx=0;reset_idx<CHANNELS;reset_idx=reset_idx+1) fill_count[reset_idx]<=0;
+ end else begin
+ if(sample_valid&&!channel_ok) sticky_fault<=1;
+ if(sample_valid&&sample_ready) begin
+ if(sample_index!=(seen[sample_channel]?next_index[sample_channel]:64'd0)) sticky_fault<=1;
+ else begin
+ seen[sample_channel]<=1;next_index[sample_channel]<=sample_index+1'b1;
+ if(fill_count[sample_channel]==0) start_store[write_idx]<=sample_index;
+ memory_store[write_idx][fill_count[sample_channel]*SAMPLE_W+:SAMPLE_W]<=sample_data;
+ fill_count[sample_channel]<=fill_count[sample_channel]+1'b1;
+ if(fill_count[sample_channel]==31) begin
+ ready_slots[write_idx]<=1;
+ fill_slot[sample_channel]<=!fill_slot[sample_channel];
+ end
+ end
+ end
+ if(block_valid&&block_ready) block_valid<=0;
+ if((!block_valid||block_ready)&&ready_pick) begin
+ block_valid<=1;block_channel<=pick_channel;
+ block_start<=start_store[read_idx];block_data<=memory_store[read_idx];
+ ready_slots[read_idx]<=0;read_slot[pick_channel]<=!read_slot[pick_channel];
+ scan_start<=pick_channel==CHANNELS-1?0:pick_channel+1'b1;
+ end
+ end
+ end
+endmodule
