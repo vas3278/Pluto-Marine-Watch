@@ -22,3 +22,8 @@ python -m unittest discover -s fpga/reference -v
 python fpga/reference/filter_design.py
 python fpga/reference/dense_benchmark.py
 ```
+
+## Installation / Установка
+
+[Русскоязычная инструкция по подготовке Pluto, запуску стенда, сборке FPGA и загрузкам](installation/README.md).
+No deployable PMW firmware has been released yet.
