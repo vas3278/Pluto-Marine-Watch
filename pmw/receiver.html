@@ -11,6 +11,7 @@ progress{width:100%;accent-color:var(--accent);height:12px}
 button,input{font:inherit;background:#25343f;color:#eaf1f5;border:1px solid #536674;border-radius:5px;padding:9px}
 button,a{cursor:pointer}a{color:var(--accent)}label{display:inline-block;margin:4px 12px 4px 0}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-weight:500}audio{width:240px;max-width:100%}.ok{color:var(--accent)}.warn{color:#f5c27b}
+.pin-controls{display:flex;gap:4px}.pin-controls button{padding:5px 9px;min-width:34px}.pin-controls button:disabled{opacity:.35;cursor:default}.pinned-row{background:#203832}.pin-on{color:var(--accent)}
 </style></head><body><main>
 <header><div><h1>Pluto Marine Watch</h1><small>Локальный приёмник · журнал и архив</small></div><span id="connection" role="status">Подключение…</span></header>
 <section><h2>Состояние приёмника</h2><div class="stats">
@@ -19,6 +20,7 @@ button,a{cursor:pointer}a{color:var(--accent)}label{display:inline-block;margin:
 <div><small>Последний курсор</small><div class="stat" id="cursor">—</div></div>
 <div><small>Архив</small><div class="stat" id="usage">—</div></div></div>
 <progress id="quota" max="1" value="0"></progress><small id="floor"></small></section>
+<section><h2>Каналы приёмника</h2><p class="muted">Закреплённые каналы сверху, остальные — по последнему приёму.</p><p id="channel-message" role="status" class="muted"></p><div class="scroll"><table><thead><tr><th>Канал</th><th>Частота, МГц</th><th>Режим</th><th>Последний приём</th><th>Порядок</th></tr></thead><tbody id="channels"></tbody></table></div></section>
 <section><h2>Архив переговоров</h2><form id="filters"><label>Частота, МГц <input id="frequency" inputmode="decimal" placeholder="Все частоты"></label><button>Обновить</button></form>
 <p id="message" role="status" class="muted"></p><div class="scroll"><table><thead><tr><th>Канал</th><th>Частота, МГц</th><th>Время UTC / отсчёт</th><th>Длительность</th><th>Статус</th><th>Аудио</th></tr></thead><tbody id="events"></tbody></table></div></section>
 <footer class="muted">Режим просмотра. Радиоуправление и цифровые декодеры подключаются отдельно.</footer>
@@ -33,5 +35,29 @@ function cell(row,value){const td=row.insertCell();td.textContent=value??"—";r
 async function health(){try{const h=await json("/api/v1/health");put("connection","Связь установлена");by("connection").className="ok";put("device",h.device_id);put("radio",h.radio==="not_connected"?"Не подключён":h.radio);put("cursor",h.archive.latest);put("usage",bytes(h.archive.used_bytes)+" / "+bytes(h.archive.quota_bytes));by("quota").max=h.archive.quota_bytes;by("quota").value=h.archive.used_bytes;put("floor","Удалённые курсоры: до "+h.archive.floor)}catch(e){put("connection","Нет связи: "+e.message);by("connection").className="warn"}}
 let generation=0;
 async function archive(){const g=++generation;try{const raw=by("frequency").value.trim().replace(",",".");const f=Math.round(Number(raw)*1e6);if(raw&&(!Number.isSafeInteger(f)||f<=0))throw Error("Некорректная частота");const rows=await json("/api/v1/events?limit=100"+(raw?"&frequency_hz="+f:""));if(g!==generation)return;by("events").replaceChildren();for(const e of rows){const row=by("events").insertRow();cell(row,e.channel);cell(row,(e.frequency_hz/1e6).toFixed(3));cell(row,e.start_utc||("отсчёт "+e.start_sample));cell(row,(e.duration_ms/1000).toFixed(2)+" с");cell(row,statuses[e.status]||e.status);const td=cell(row,"");if(e.playable){const url="/api/v1/events/"+encodeURIComponent(e.event_id)+"/audio.wav";const audio=document.createElement("audio");audio.controls=true;audio.preload="none";audio.src=url;const a=document.createElement("a");a.href=url;a.download=e.event_id+".wav";a.textContent=" WAV";td.append(audio,a)}else td.textContent="—"}put("message",rows.length?"Записей: "+rows.length:"Записей пока нет")}catch(e){if(g===generation)put("message",e.message)}}
+let channelRows=[],pins=[],pinKey="",channelBusy=false;
+function loadPins(key){try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?[...new Set(v.filter(Number.isSafeInteger))]:[]}catch(e){return []}}
+function savePins(){try{localStorage.setItem(pinKey,JSON.stringify(pins))}catch(e){put("channel-message","Не удалось сохранить порядок в браузере")}}
+function movePin(f,delta){const i=pins.indexOf(f),j=i+delta;if(i<0||j<0||j>=pins.length)return;[pins[i],pins[j]]=[pins[j],pins[i]];savePins();renderChannels()}
+function togglePin(f){const i=pins.indexOf(f);if(i<0)pins.push(f);else pins.splice(i,1);savePins();renderChannels()}
+function ctl(parent,label,title,action,disabled=false){const b=document.createElement("button");b.type="button";b.textContent=label;b.title=title;b.setAttribute("aria-label",title);b.disabled=disabled;b.addEventListener("click",action);parent.append(b);return b}
+function renderChannels(){
+ const order=new Map(pins.map((f,i)=>[f,i]));
+ const rows=[...channelRows].sort((a,b)=>{
+ const ai=order.get(a.frequency_hz),bi=order.get(b.frequency_hz);
+ if(ai!==undefined||bi!==undefined)return (ai??Infinity)-(bi??Infinity);
+ return b.last_cursor-a.last_cursor||a.frequency_hz-b.frequency_hz;
+ });
+ const body=by("channels");body.replaceChildren();
+ for(const c of rows){const f=c.frequency_hz,i=order.get(f),pinned=i!==undefined;
+ const row=body.insertRow();if(pinned)row.className="pinned-row";
+ cell(row,c.channel);cell(row,(f/1e6).toFixed(3));cell(row,c.mode);
+ cell(row,c.received_utc?new Date(c.received_utc).toLocaleString():c.last_cursor?"Запись "+c.last_cursor:"—");
+ const td=cell(row,""),controls=document.createElement("div");controls.className="pin-controls";td.append(controls);
+ const b=ctl(controls,pinned?"📌":"📍",(pinned?"Открепить ":"Закрепить ")+c.channel,()=>togglePin(f));b.setAttribute("aria-pressed",String(pinned));if(pinned){b.className="pin-on";ctl(controls,"↑","Поднять "+c.channel,()=>movePin(f,-1),i===0);ctl(controls,"↓","Опустить "+c.channel,()=>movePin(f,1),i===pins.length-1)}
+ }
+}
+async function channels(){if(channelBusy)return;channelBusy=true;try{const h=await json("/api/v1/channels");const key="pmw-pins-v1:"+h.device_id;if(key!==pinKey){pinKey=key;pins=loadPins(key)}channelRows=h.channels;const available=new Set(channelRows.map(c=>c.frequency_hz));pins=pins.filter(f=>available.has(f));renderChannels();put("channel-message","Каналов: "+channelRows.length+" · план: "+(h.plan_status||"—"))}catch(e){put("channel-message","Не удалось обновить каналы: "+e.message)}finally{channelBusy=false}}
+channels();setInterval(channels,2000);
 by("filters").addEventListener("submit",e=>{e.preventDefault();archive()});health();archive();setInterval(health,3000);
 </script></body></html>
