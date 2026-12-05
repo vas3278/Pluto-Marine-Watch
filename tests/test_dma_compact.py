@@ -18,6 +18,9 @@ class CompactDMATest(unittest.TestCase):
         data=b"".join(v.to_bytes(3,"little",signed=True) for pair in values for v in pair)
         actual=list(compact_records(io.BytesIO(packet(2,7,32,0,data)),256))
         self.assertEqual(actual,[(2,7,k*256,i,q,0) for k,(i,q) in enumerate(values)])
+    def test_pcm_floor_timestamp(self):
+        actual=list(compact_records(io.BytesIO(packet(1,0,32,0,bytes(64))),128))
+        self.assertEqual([r[2]//128 for r in actual[:9]],[0,3,6,9,12,15,18,21,25])
     def test_bad_records(self):
         for raw in (b"PMW2",packet(1,0,31,0,bytes(64)),packet(1,0,32,0,bytes(63)),packet(3,0,1,0,struct.pack("<QQ",1<<58,0),16)):
             with self.subTest(raw=raw),self.assertRaises(ValueError):

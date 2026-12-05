@@ -17,7 +17,7 @@ def scenario(ch,hop):
     # Metric records precede PCM at the same timestamp as in the prioritized mux.
     rows=[]
     for k in range(480):
-        frame=((k*25+7)//8)*hop
+        frame=((k*25)//8)*hop
         rows.append((frame,1,wire(1,ch,frame,k&65535)))
     for tick,flags in [(499,16),(999,19),(1499,20)]:
         frame=tick*hop

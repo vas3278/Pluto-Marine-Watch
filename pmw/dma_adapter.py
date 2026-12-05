@@ -102,7 +102,7 @@ class DMAAdapter:
         st=self.states[ch]
         if kind==1:
             # Scheduler emits on input ticks ceil(index * 25/8).
-            expected=((st.next_index*25+7)//8)*self.hop
+            expected=((st.next_index*25)//8)*self.hop
             if frame!=expected:
                 raise ValueError("PCM discontinuity")
             st.pending.append((frame,st.next_index,a))

@@ -75,8 +75,8 @@ module pmw_dma_compact_transport #(
  if(pcm_valid&&pcm_ready) begin
  if(pcm_frame!=frame_now) timestamp_fault<=1;
  pcm_seen[pcm_channel]<=1;pcm_ordinal[pcm_channel]<=ordinal_now+1'b1;
- // ceil(n*25/8) has increments 4,3,3,3,3,3,3,3.
- expected_frame[pcm_channel]<=frame_now+(phase_now==0?4*HOP:3*HOP);
+ // floor(n*25/8) has increments 3,3,3,3,3,3,3,4.
+ expected_frame[pcm_channel]<=frame_now+(phase_now==7?4*HOP:3*HOP);
  pcm_phase[pcm_channel]<=phase_now==7?0:phase_now+1'b1;
  end
  end

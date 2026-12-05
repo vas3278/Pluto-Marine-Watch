@@ -46,7 +46,7 @@ def run(work,n):
         else:
             pcm=groups[1,ch]
             assert len(pcm)==(FRAMES*8+24)//25
-            assert [r[2] for r in pcm]==[((k*25+7)//8)*model.hop for k in range(len(pcm))]
+            assert [r[2] for r in pcm]==[((k*25)//8)*model.hop for k in range(len(pcm))]
             metrics=groups[3,ch]
             assert len(metrics)==1 and metrics[0][2]==499*model.hop
             power=sum(int(a[k,bidx])**2+int(b[k,bidx])**2 for k in range(500))

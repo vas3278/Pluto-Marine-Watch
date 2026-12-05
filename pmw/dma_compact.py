@@ -24,7 +24,7 @@ def compact_records(stream,hop):
         if kind==1 and count==32 and flags==0:
             pcm=exact(stream,64)
             for k,(sample,) in enumerate(struct.iter_unpack("<h",pcm)):
-                yield 1,ch,((start+k)*25+7)//8*hop,sample,0,0
+                yield 1,ch,((start+k)*25)//8*hop,sample,0,0
         elif kind==2 and count==32 and flags==0:
             iq=exact(stream,192)
             for k in range(32):

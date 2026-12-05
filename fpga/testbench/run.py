@@ -225,7 +225,7 @@ def main():
         with (work/"compact_rtl.bin").open("rb") as stream:
             actual=list(compact_records(stream,128))
         expected=[(3,12,128*499,10000,100,19)]
-        expected += [(1,12,((32+k)*25+7)//8*128,k-16,0,0) for k in range(32)]
+        expected += [(1,12,((32+k)*25)//8*128,k-16,0,0) for k in range(32)]
         expected += [(2,90,(64+k)*128,k-16,1000-k,0) for k in range(32)]
         assert actual==expected, "RTL/software compact DMA mismatch"
         print("PASS compact RTL-to-Python binary compatibility",flush=True)
@@ -234,7 +234,7 @@ def main():
             actual=list(compact_records(stream,128))
         expected=[]
         for ch in (0,2):
-            expected += [(1,ch,(k*25+7)//8*128,ch*1000+k-64,0,0) for k in range(128)]
+            expected += [(1,ch,(k*25)//8*128,ch*1000+k-64,0,0) for k in range(128)]
         for ch in (1,3):
             expected += [(2,ch,k*128,ch*1000+k,-ch*1000-k,0) for k in range(128)]
         expected += [(3,2*(k%2),(k//2*500+499)*128,1000+k,100,16 if k<2 else 19) for k in range(4)]

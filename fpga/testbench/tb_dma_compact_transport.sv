@@ -34,7 +34,7 @@ module tb_dma_compact_transport;
  repeat(3) @(negedge clk);rst=0;
  while(record_count<20&&cycle_idx<5000) begin
  pcm_valid=pcm_sent<256;pcm_channel=2*(pcm_sent%2);
- pcm_frame=((pcm_sent/2*25+7)/8)*128;pcm_data=pcm_channel*1000+pcm_sent/2-64;
+ pcm_frame=((pcm_sent/2*25)/8)*128;pcm_data=pcm_channel*1000+pcm_sent/2-64;
  digital_valid=iq_sent<256;digital_channel=1+2*(iq_sent%2);
  digital_frame=(iq_sent/2)*128;digital_i=digital_channel*1000+iq_sent/2;digital_q=-digital_i;
  metric_valid=metric_sent<4;metric_channel=2*(metric_sent%2);
