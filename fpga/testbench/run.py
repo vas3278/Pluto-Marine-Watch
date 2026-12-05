@@ -259,6 +259,8 @@ def main():
 
         for n in (256,512):
             marine_frames(work,n)
+            from e2e import run as run_e2e
+            run_e2e(work,n)
             profile="compact" if n==256 else "standard"
             generated=work/("synth_"+profile)
             subprocess.run([sys.executable,str(ROOT/"fpga/synthesis/prepare_channelizer.py"),str(generated),"--profile",profile],check=True)
