@@ -1,3 +1,32 @@
+# DSP architecture decision — 2026-12-05
+
+Status: agreed design direction; implementation and hardware acceptance pending.
+
+## Marine core
+Target original 2018 ADALM-Pluto (likely Rev.B, XC7Z010, AD9363, one usable ARM core assumed). Extended tuning to 70 MHz is reported by owner, not verified. Do not assume extended analog bandwidth or second RX/core.
+
+Use a fixed, deduplicated physical-frequency table from ITU Radio Regulations Appendix 18 (2024 edition, applicable amendments and notes to be checked). Include both duplex legs, AIS, DSC and applicable ASM/VDES allocations. Regional and transitional assignments must be explicit. Approximately 90 frequencies is a planning estimate, not a normative count. Generate FFT masks and decoder routing from integer-Hz table; verify every entry against official source before deployment. Wideband VDES needs separate appropriately wide routing. No scanning in Marine mode. The 485-point engineering grid is test-only.
+
+Baseline: 12.8 MS/s, LO 159025000 Hz, FFT 512, hop 256, 25 kHz spacing, 50 kS/s output. Select only configured bins before downstream demodulation/DMA. Retain Kaiser beta 8, 8192 taps, cutoff 10.5 kHz and 16-bit coefficients as reference; compare 4096 taps (512 x 8) against reference before reducing filter quality. Compare 6.4 MS/s / FFT 256 only after RF edge/alias tests. At 50k frames/s, 512 x 8 requires 204.8M complex-by-real products/s and 115.2M radix-2 butterflies/s; 512 x 16 requires 409.6M products/s. Counts are not synthesis utilization.
+
+## Profiles and user channels
+- Marine: fixed marine table, continuous reception; optional user channels only inside validated usable passband and available resource budget.
+- Marine+: experimental 25.6 MS/s, LO 153200000 Hz, FFT 1024, hop 512, 25 kHz grid, 50 kS/s, covering 144–162.05 MHz subject to RF and FPGA validation. No automatic fallback that interrupts marine reception.
+- Custom: explicit operator-selected alternative RF profile (e.g. river 300 MHz, 406 MHz beacon, 433 or 460 MHz); replaces Marine on a single RF chain. No promise of simultaneous distant bands.
+- Multi-RX: future server aggregation of independently tuned receivers; not a second physical RX on the 2018 Pluto.
+
+User channels specify integer frequency_hz, name, modulation/decoder, bandwidth_hz, enabled, squelch, recording and optional ASR. Validate full occupied bandwidth against measured usable passband, decoder support and resource limits. Exact-grid channels reuse PFB outputs; off-grid channels use optional bounded DDC from raw IQ or sufficiently wide intermediate signal. Never retune or displace Marine channels implicitly. Unsupported requests are rejected with reason. 406 MHz beacon decoding is specialized and not a certified distress alert system.
+
+## Next implementation gates
+1. Verify and encode official Appendix 18 table; tests for uniqueness, both duplex legs, special allocations, bin mapping and profile limits.
+2. Benchmark 512 x 8 vs 512 x 16 with realistic near/far FM, AIS/DSC, offsets, clipping and fixed-point quantization. Preserve prior measured reference until acceptance.
+3. Implement selected-bin routing, continuous timestamps, loss counters, per-channel noise/squelch and pre-roll.
+4. Synthesize full RTL including FFT, memory, DMA and demodulation; verify timing and resource reserve on XC7Z010.
+5. Measure actual 2018 Pluto RF sensitivity, usable bandwidth, overload and continuous operation; only then enable Marine+.
+6. Implement bounded auxiliary DDC and Custom profiles; multi-receiver support later.
+
+## Historical decision (superseded where conflicting)
+
 # DSP architecture decision — 2026-12-04
 
 Status: provisional baseline for further development, not hardware acceptance.
