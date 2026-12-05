@@ -70,6 +70,19 @@ def marine_frames(work,n):
     subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_marine_frames","-P",f"tb_marine_frames.N={n}","-o",str(out),*[str(ROOT/"fpga/rtl"/(m+".sv")) for m in modules],str(ROOT/"fpga/testbench/tb_marine_frames.sv")],check=True,cwd=work)
     subprocess.run(["vvp",str(out)],check=True,cwd=work)
 
+    stream_model=FixedPFB(n,compact=(n==256))
+    rng=np.random.default_rng(48)
+    i,q=rng.integers(-1000,1000,(2,stream_model.taps+39*stream_model.hop),dtype=np.int64)
+    _,a,b=stream_model.push_integer((i+1j*q)/stream_model.adc_scale)
+    np.savetxt(work/"stream_iq.txt",np.column_stack((i,q)),fmt="%d")
+    with (work/"stream_expected.txt").open("w") as f:
+        for frame in range(40):
+            np.savetxt(f,np.column_stack((np.full(len(bins),frame*stream_model.hop),bins,a[frame,bins],b[frame,bins])),fmt="%d")
+    stream_modules=modules+("pmw_channelizer_stream","pmw_fft_pipeline","pmw_fft_schedule")
+    out=work/"stream.vvp"
+    subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_marine_stream","-P",f"tb_marine_stream.N={n}","-o",str(out),*[str(ROOT/"fpga/rtl"/(m+".sv")) for m in stream_modules],str(ROOT/"fpga/testbench/tb_marine_stream.sv")],check=True,cwd=work)
+    subprocess.run(["vvp",str(out)],check=True,cwd=work)
+
 def main():
     with tempfile.TemporaryDirectory() as work:
         work=Path(work)
