@@ -11,7 +11,7 @@ module pmw_fm_products #(
  output reg out_valid,phase_valid,
  output reg [W-1:0] out_bin,
  output reg [63:0] out_frame,
- output reg signed [48:0] dot,cross,
+ output reg signed [48:0] dot,cross_product,
  output reg [48:0] power
 );
  reg [N-1:0] seen;
@@ -45,7 +45,7 @@ module pmw_fm_products #(
  if(v1) begin
  phase_valid<=good1;out_bin<=b1;out_frame<=f1;
  dot<=good1?($signed({ii[47],ii})+$signed({qq[47],qq})):49'sd0;
- cross<=good1?($signed({qi[47],qi})-$signed({iq[47],iq})):49'sd0;
+ cross_product<=good1?($signed({qi[47],qi})-$signed({iq[47],iq})):49'sd0;
  power<={1'b0,pp}+{1'b0,rr};
  end
  end
