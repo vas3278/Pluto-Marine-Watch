@@ -1,5 +1,4 @@
-// Integrated reference FIR frontend. Two-cycle request/consume handshake.
-// Not yet throughput-optimized: one read per two clocks.
+// Pipelined FIR frontend: independent read issue and MAC consume counters.
 module pmw_fir_frontend #(
     parameter integer BINS=256, LANES=4, TAPS=16,
     parameter integer DEPTH=2*BINS*TAPS,
@@ -21,8 +20,25 @@ module pmw_fir_frontend #(
     wire [AW-1:0] frame_base,write_pointer;
     wire [LANES*OW-1:0] offsets;
     wire [LANES*16-1:0] samples_i,samples_q,coefficients;
-    wire issue=request && !read_result && !overflow;
-    wire [AW-1:0] read_base=frame_base+offsets[0+:OW];
+    localparam integer GROUPS=BINS/LANES;
+    reg issuing;
+    reg [GW-1:0] issue_group;
+    reg [$clog2(TAPS)-1:0] issue_tap;
+    wire issue=issuing && !overflow;
+    wire [OW-1:0] issue_offset=issue_tap*BINS+issue_group*LANES;
+    wire [AW-1:0] read_base=frame_base+issue_offset;
+    always @(posedge clk) begin
+        if(rst) begin issuing<=0;issue_group<=0;issue_tap<=0;end
+        else if(overflow) issuing<=0;
+        else if(start) begin issuing<=1;issue_group<=0;issue_tap<=0;end
+        else if(issue) begin
+            if(issue_tap==TAPS-1) begin
+                issue_tap<=0;
+                if(issue_group==GROUPS-1) issuing<=0;
+                else issue_group<=issue_group+1'b1;
+            end else issue_tap<=issue_tap+1'b1;
+        end
+    end
     pmw_frame_control #(.TAPS(BINS*TAPS),.HOP(BINS/2),.DEPTH(DEPTH)) control(
         .clk(clk),.rst(rst),.write_valid(write_valid),.worker_busy(busy),
         .start(start),.frame_base(frame_base),.frame_index(frame_index),.overflow(overflow));
@@ -35,7 +51,7 @@ module pmw_fir_frontend #(
     genvar l;
     generate for(l=0;l<LANES;l=l+1) begin: coeff
         reg [15:0] value;
-        always @(posedge clk) if(issue) value<=rom[offsets[l*OW+:OW]];
+        always @(posedge clk) if(issue) value<=rom[issue_offset+l];
         assign coefficients[l*16+:16]=value;
     end endgenerate
     wire raw_valid,raw_done;
