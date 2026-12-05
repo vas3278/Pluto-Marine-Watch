@@ -31,7 +31,7 @@ Pluto hosts an independent receiver web UI, per-channel audio pre-roll,
 bounded local event archive and resumable live/replay API. The external
 server consumes the same record contract for higher-level processing.
 See [receiver service contract](../../docs/PLUTO_RECEIVER_SERVICE.md).
-Do not require the external server for reception or recording.
+Do not require the external server for reception or recording. AIS1/AIS2 and VHF DSC channel 70 are decoded on Pluto; route their complex samples before voice-only DSP. Local validated digital events share the durable receiver log and replay API with audio events.
 
 ## Historical decision (superseded where conflicting)
 
