@@ -32,7 +32,17 @@ module tb_receiver_e2e;
  end
  always @(posedge clk) if(!dut.rst) begin
    cycles=cycles+1;
-   if(fault) $fatal(1,"receiver fault at cycle %0d",cycles);
+   if(fault) begin
+     $display("FAULT cycle=%0d ADC=%b PFB=%b voice=%b timestamp=%b PCM=%b IQ=%b metric=%b page=%b",
+       cycles,adc_overflow,dut.receiver_inst.core_inst.pfb_fault,dut.receiver_inst.core_inst.voice_fault,
+       dut.receiver_inst.transport_inst.timestamp_fault,dut.receiver_inst.transport_inst.pcm_fault,
+       dut.receiver_inst.transport_inst.iq_fault,dut.receiver_inst.transport_inst.metric_overflow,dut.receiver_inst.page_fault);
+     $display("PFB overflow=%b overlap=%b backend=%b frame=%0d PCM frame=%0d channel=%0d IQ frame=%0d",
+       dut.receiver_inst.core_inst.core_inst.overflow,dut.receiver_inst.core_inst.core_inst.overlap,
+       dut.receiver_inst.core_inst.core_inst.backend_error,dut.receiver_inst.core_inst.sample_frame,
+       dut.receiver_inst.pcm_frame,dut.receiver_inst.pcm_channel,dut.receiver_inst.digital_frame);
+     $fatal(1,"receiver fault at cycle %0d",cycles);
+   end
    if(stalled&&(!m_axis_tvalid||m_axis_tdata!==held||m_axis_tlast!==held_last))
      $fatal(1,"DMA unstable under stall");
    stalled=m_axis_tvalid&&!m_axis_tready;held=m_axis_tdata;held_last=m_axis_tlast;
