@@ -1,0 +1,96 @@
+"""Read-only local receiver HTTP service. Host reference, not a radio driver."""
+import argparse
+import json
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit, parse_qs
+from .receiver_log import ReceiverLog, CursorExpired
+
+def handler(log, device_id="pluto", max_streams=4, tail_seconds=30):
+    slots=threading.BoundedSemaphore(max_streams)
+    class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(5)
+
+        def reply(self, body, status=200, kind="application/json", headers=None):
+            if isinstance(body,dict) or isinstance(body,list):
+                body=json.dumps(body,ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type",kind)
+            self.send_header("Content-Length",str(len(body)))
+            self.send_header("Cache-Control","no-store")
+            for key,value in (headers or {}).items():
+                self.send_header(key,str(value))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def expired(self, exc):
+            return self.reply({"error":"cursor_expired","resume_after":exc.floor},410)
+
+        def do_GET(self):
+            url=urlsplit(self.path)
+            query=parse_qs(url.query,keep_blank_values=True)
+            try:
+                if url.path=="/api/v1/health":
+                    return self.reply({"device_id":device_id,"radio":"not_connected","archive":log.bounds()})
+                if url.path=="/api/v1/channel-log":
+                    return self.reply(log.channel_log(int(query["frequency_hz"][0]),int(query.get("limit",["100"])[0])))
+                if url.path not in ("/api/v1/log","/api/v1/stream"):
+                    return self.reply({"error":"not found"},404)
+                after=int(query.get("after",["0"])[0])
+                limit=int(query.get("limit",["100"])[0])
+                if after>log.bounds()["latest"]:
+                    return self.reply({"error":"cursor_ahead"},409)
+                rows=log.read(after,limit)
+                if url.path=="/api/v1/log":
+                    return self.reply(b"".join(frame for _,frame in rows),kind="application/x-pmw1",
+                        headers={"X-PMW-Next-Cursor":rows[-1][0] if rows else after})
+                if not slots.acquire(blocking=False):
+                    return self.reply({"error":"stream_capacity"},503)
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type","application/x-pmw1")
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("Connection","close")
+                    self.end_headers()
+                    self.close_connection=True
+                    deadline=time.monotonic()+tail_seconds
+                    while time.monotonic()<deadline:
+                        for cursor,frame in rows:
+                            self.wfile.write(frame)
+                            after=cursor
+                        self.wfile.flush()
+                        if not rows:
+                            time.sleep(0.1)
+                        try:
+                            rows=log.read(after,limit)
+                        except CursorExpired:
+                            # HTTP status cannot change after streaming starts.
+                            # Reconnect with last durable cursor yields explicit 410.
+                            break
+                finally:
+                    slots.release()
+            except CursorExpired as exc:
+                return self.expired(exc)
+            except (ValueError,KeyError,IndexError):
+                return self.reply({"error":"invalid request"},400)
+            except (BrokenPipeError,ConnectionResetError,socket.timeout):
+                self.close_connection=True
+    return Handler
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--db",required=True)
+    parser.add_argument("--quota-bytes",type=int,required=True)
+    parser.add_argument("--port",type=int,default=8090)
+    parser.add_argument("--device-id",default="pluto")
+    args=parser.parse_args()
+    log=ReceiverLog(args.db,args.quota_bytes)
+    with ThreadingHTTPServer(("127.0.0.1",args.port),handler(log,args.device_id)) as server:
+        server.serve_forever()
+
+if __name__=="__main__":
+    main()
