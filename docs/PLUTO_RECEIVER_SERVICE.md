@@ -3,7 +3,17 @@
 Status: implementation contract; hardware integration and resource acceptance pending.
 
 ## Ownership
-FPGA performs channelization, voice DSP and signal metrics. Pluto ARM owns the receiver service, configuration, local browser UI, pre-roll and bounded archive. External consumers own ASR, translation, navigation fusion and long-term retention. The receiver continues to record when no client is connected. No TX functionality.
+FPGA performs channelization, voice DSP and signal metrics. Pluto ARM owns the receiver service, configuration, local browser UI, pre-roll and bounded archive. Pluto ARM also owns AIS and VHF DSC demodulation/decoding and local digital-message logging. External consumers own ASR, translation, navigation fusion and long-term retention. The receiver continues to record when no client is connected. No TX functionality.
+
+## Local digital reception
+
+- AIS1 161975000 Hz and AIS2 162025000 Hz: continuous parallel GMSK reception, 9600 bit/s, synchronization, NRZI/HDLC bit handling, bit unstuffing, FCS validation, message parsing and optional AIVDM export.
+- VHF DSC channel 70 at 156525000 Hz: continuous 1200 bit/s FSK reception, symbol recovery, ten-bit character validation, time-diversity recovery, error-check verification and message parsing. Preserve distress, urgency, safety and routine categories, MMSI, position/time when present and original symbols.
+- Route selected digital channel IQ before voice-specific clipping, resampling or squelch. Digital decoding must not depend on voice squelch. Start with ARM software decoders at 50 ksample/s per channel; move measured bottlenecks into FPGA if necessary.
+- Three complex int16 streams at 50 ksample/s require 600000 bytes/s excluding transport overhead. Preserve adequate precision and explicitly define fixed-point scaling before reducing 24-bit PFB output.
+- Archive validated digital messages as PMW1 DATA records, including frequency, receiver time, raw payload, integrity status and parsed fields. Keep invalid frames as bounded diagnostics, not confirmed alerts.
+- Local UI includes AIS target list and DSC call log. Online and replay consumers use the same persistent cursor. Receiver is RX-only and is not certified GMDSS safety equipment.
+- Test against independently sourced valid and corrupt AIS/DSC vectors, frequency offset, noise, adjacent-channel interference, gaps and overlapping AIS bursts. No hardware decoding claim before RF acceptance.
 
 ## Local user interface
 Serve static HTML/CSS/JS and a versioned HTTP API from Pluto, independently of the external PMW server. Show device identity, boot identity, RF profile, receiver health, dropped samples, storage capacity, clock state, per-frequency activity, power, last reception, and decoder status. Allow channel filtering, live audio, archive browsing/playback/download, recording/squelch settings and supported profile selection. Configuration changes require authenticated control, validation and explicit operator action; never silently interrupt Marine reception. The initial prototype is read-only and binds loopback.
