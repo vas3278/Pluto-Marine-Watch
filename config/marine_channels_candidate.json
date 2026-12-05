@@ -331,7 +331,7 @@
       "fft_bin": 445
     },
     {
-      "channel": "1087",
+      "channel": "87",
       "frequency_hz": 157375000,
       "mode": "NFM",
       "fft_bin": 446
@@ -343,7 +343,7 @@
       "fft_bin": 447
     },
     {
-      "channel": "1088",
+      "channel": "88",
       "frequency_hz": 157425000,
       "mode": "NFM",
       "fft_bin": 448
@@ -564,5 +564,6 @@
       "mode": "AIS",
       "fft_bin": 120
     }
-  ]
+  ],
+  "source_notes": "USCG international table based on WRC-19; its 1028 row has a typo, corrected using USCG US VHF Channel Information note c. Primary RR 2024 verification pending."
 }
