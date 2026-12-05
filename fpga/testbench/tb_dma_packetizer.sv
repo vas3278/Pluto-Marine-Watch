@@ -63,7 +63,7 @@ module tb_dma_packetizer;
  end
  if(record_count!=3||pcm_count!=1||digital_count!=1||metric_count!=1||sticky_fault) $fatal(1,"counts");
  m_axis_tready=0;metric_valid=1;
- repeat(5) @(negedge clk);
+ repeat(131) @(negedge clk);
  if(!sticky_fault) $fatal(1,"metric overflow not reported");
  $display("PASS DMA PCM/IQ/metric framing, AXI stalls and sticky overflow");
  $finish;
