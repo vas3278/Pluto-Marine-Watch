@@ -11,7 +11,7 @@ from .audio_archive import event_summaries, inspect_event, wav_bytes
 from .receiver_log import ReceiverLog, CursorExpired
 from protocol.framing import encode
 
-def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None, machine_only=False, status_provider=None):
+def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None, machine_only=False, status_provider=None, metric_provider=None):
     if channel_plan is None:
         channel_plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text(encoding="utf-8"))
     configured=tuple(channel_plan["channels"])
@@ -80,7 +80,8 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                     return
                 if url.path=="/api/v1/channels":
                     activity=log.channel_activity()
-                    return self.reply({"device_id":device_id,"plan_status":channel_plan.get("status"),"channels":[dict(ch,**activity.get(ch["frequency_hz"],dict(last_cursor=0,received_utc=None,last_event=None))) for ch in configured]})
+                    metrics=metric_provider() if metric_provider else {}
+                    return self.reply({"device_id":device_id,"plan_status":channel_plan.get("status"),"channels":[dict(ch,**activity.get(ch["frequency_hz"],dict(last_cursor=0,received_utc=None,last_event=None)),metrics=metrics.get(ch["frequency_hz"])) for ch in configured]})
                 if url.path=="/api/v1/events":
                     frequency=int(query["frequency_hz"][0]) if "frequency_hz" in query else None
                     return self.reply(event_summaries(log,frequency,int(query.get("limit",["50"])[0])))
