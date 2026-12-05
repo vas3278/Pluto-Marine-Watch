@@ -31,3 +31,23 @@ def decode(frame):
     if not isinstance(h, dict) or h.get("payload_crc32") != zlib.crc32(payload):
         raise ValueError("invalid header or CRC")
     return h, payload
+
+def read_frame(stream):
+    """Read one complete PMW1 record; clean EOF is distinct from truncation."""
+    def exact(size, allow_eof=False):
+        result = bytearray()
+        while len(result) < size:
+            block = stream.read(size-len(result))
+            if not block:
+                if allow_eof and not result:
+                    return None
+                raise ValueError("truncated stream")
+            result.extend(block)
+        return bytes(result)
+    prefix = exact(PREFIX.size, True)
+    if prefix is None:
+        return None
+    magic, nh, np = PREFIX.unpack(prefix)
+    if magic != b"PMW1" or not 0 < nh <= MAX_HEADER or np > MAX_PAYLOAD:
+        raise ValueError("invalid prefix")
+    return decode(prefix + exact(nh + np))
