@@ -86,6 +86,26 @@ def marine_frames(work,n):
     subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_marine_stream","-P",f"tb_marine_stream.N={n}","-o",str(out),*[str(ROOT/"fpga/rtl"/(m+".sv")) for m in stream_modules],str(ROOT/"fpga/testbench/tb_marine_stream.sv")],check=True,cwd=work)
     subprocess.run(["vvp",str(out)],check=True,cwd=work)
 
+def fm_vectors(work):
+    rng=np.random.default_rng(49)
+    prev={}
+    with (work/"fm_input.txt").open("w") as fi, (work/"fm_expected.txt").open("w") as fo:
+        for k in range(256):
+            b=k%8
+            f=(k//8)*4
+            if k%31==0:
+                f+=4
+            i,q=map(int,rng.integers(-(1<<23),1<<23,2))
+            if k%17==0:
+                i=q=-(1<<23)
+            good=b in prev and f-prev[b][0]==4
+            _,pi,pq=prev.get(b,(0,0,0))
+            d=i*pi+q*pq if good else 0
+            c=q*pi-i*pq if good else 0
+            fi.write(f"{b} {f} {i} {q}\n")
+            fo.write(f"{b} {f} {int(good)} {d} {c} {i*i+q*q}\n")
+            prev[b]=(f,i,q)
+
 def main():
     with tempfile.TemporaryDirectory() as work:
         work=Path(work)
@@ -99,9 +119,10 @@ def main():
         i,q=rng.integers(-1000,1000,(2,4096),dtype=np.int64)
         a,b=FixedFFT(256).transform(i.reshape(16,256).sum(axis=0),q.reshape(16,256).sum(axis=0))
         np.savetxt(work/"channelizer.txt",np.vstack((np.column_stack((i,q)),np.column_stack((a,b)))),fmt="%d")
+        fm_vectors(work)
         fft_vectors(work/"fft_vectors.txt")
         fir_vectors(work/"fir_vectors.txt")
-        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("iq_axis","pmw_iq_axis"),("fft_banked_storage","pmw_fft_banked_storage"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend"),("channelizer_ref","pmw_channelizer_ref")):
+        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("iq_axis","pmw_iq_axis"),("fm_products","pmw_fm_products"),("fft_banked_storage","pmw_fft_banked_storage"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend"),("channelizer_ref","pmw_channelizer_ref")):
             out=work/(name+".vvp")
             subprocess.run(["iverilog","-g2012","-s","tb_"+name,"-o",str(out),
                             str(ROOT/"fpga/rtl"/(rtl+".sv")),
