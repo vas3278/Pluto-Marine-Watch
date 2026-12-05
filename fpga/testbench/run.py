@@ -200,7 +200,7 @@ def main():
         demod_vectors(work)
         fft_vectors(work/"fft_vectors.txt")
         fir_vectors(work/"fir_vectors.txt")
-        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("iq_axis","pmw_iq_axis"),("dma_packetizer","pmw_dma_packetizer"),("dma_block_collect","pmw_dma_block_collect"),("dma_compact_axis","pmw_dma_compact_axis"),("dma_compact_transport","pmw_dma_compact_transport"),("fm_products","pmw_fm_products"),("fm_phase","pmw_fm_phase"),("fm_demod","pmw_fm_demod"),("audio_rate","pmw_audio_rate"),("audio_fir_ref","pmw_audio_fir_ref"),("audio_fir_mac","pmw_audio_fir_mac"),("channel_index","pmw_channel_index"),("voice_pipeline","pmw_voice_pipeline"),("power_squelch","pmw_power_squelch"),("fft_banked_storage","pmw_fft_banked_storage"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend"),("channelizer_ref","pmw_channelizer_ref")):
+        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("iq_axis","pmw_iq_axis"),("dma_packetizer","pmw_dma_packetizer"),("dma_block_collect","pmw_dma_block_collect"),("dma_compact_axis","pmw_dma_compact_axis"),("dma_compact_transport","pmw_dma_compact_transport"),("dma_page_axis","pmw_dma_page_axis"),("fm_products","pmw_fm_products"),("fm_phase","pmw_fm_phase"),("fm_demod","pmw_fm_demod"),("audio_rate","pmw_audio_rate"),("audio_fir_ref","pmw_audio_fir_ref"),("audio_fir_mac","pmw_audio_fir_mac"),("channel_index","pmw_channel_index"),("voice_pipeline","pmw_voice_pipeline"),("power_squelch","pmw_power_squelch"),("fft_banked_storage","pmw_fft_banked_storage"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend"),("channelizer_ref","pmw_channelizer_ref")):
             out=work/(name+".vvp")
             subprocess.run(["iverilog","-g2012","-s","tb_"+name,"-o",str(out),
                             str(ROOT/"fpga/rtl"/(rtl+".sv")),
@@ -239,6 +239,19 @@ def main():
             frames=[r[2] for r in actual if r[:2]==(kind,ch)]
             assert frames==sorted(set(frames)), "combined compact transport order"
         print("PASS compact transport RTL-to-Python 516 records",flush=True)
+
+        from pmw.dma_pages import DMAPageReader
+        import struct
+        with (work/"dma_pages_rtl.bin").open("rb") as stream:
+            reader=DMAPageReader(stream,page_bytes=64)
+            assert reader.read(80)==struct.pack("<10Q",*range(10))
+            try:
+                reader.read(1)
+            except ValueError:
+                assert reader.failed
+            else:
+                raise AssertionError("fault page accepted")
+        print("PASS DMA page RTL-to-Python fault rejection",flush=True)
 
         for n in (256,512):
             marine_frames(work,n)
