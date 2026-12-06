@@ -106,4 +106,6 @@
 5. Проверить завершившийся CI и точные логи новых тестов; если run pending, отметить pending и проверить в следующем проходе. При ошибке исправить и перепроверить. Не подменять Vivado/ARM/RF симуляцией.
 6. Обновить checkbox, доказательство, известные ограничения и следующий конкретный шаг. Не менять main, согласованные функциональные требования и версию релиза без разрешения. Если нет hardware/Vivado, делать независимые задачи и сохранять список блокеров.
 
-**Следующий конкретный шаг:** проверить UI CI и браузер, подключить durable inbox к desktop HTTP API и воспроизведению PMW1 WAV, затем живой клиент/тестовый поток. FPGA P0 временно отложен; его задачи сохраняются.
+- [ ] Desktop archive projection, PMW1 events/WAV HTTP API, shared player and optional reconnecting machine feed implemented in 5075a8a / 5d2f9b8 / 26e993e; verify new tests, browser behavior, improve projection read budgets and bounded retention.
+
+**Следующий конкретный шаг:** проверить CI новых archive/API тестов, добавить синтетический PMW1 поток с реальным PCM для сквозного теста, затем браузерную проверку и ASR worker. FPGA P0 временно отложен; его задачи сохраняются.
