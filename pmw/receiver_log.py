@@ -26,6 +26,14 @@ class ReceiverLog:
             db.execute("CREATE TABLE IF NOT EXISTS receiver_log (cursor INTEGER PRIMARY KEY AUTOINCREMENT, frequency_hz INTEGER NOT NULL, event_id TEXT NOT NULL, record BLOB NOT NULL, size INTEGER NOT NULL)")
             db.execute("CREATE INDEX IF NOT EXISTS receiver_frequency ON receiver_log(frequency_hz,cursor)")
             db.execute("CREATE INDEX IF NOT EXISTS receiver_event ON receiver_log(event_id,cursor)")
+            db.execute("CREATE TABLE IF NOT EXISTS receiver_starts (cursor INTEGER PRIMARY KEY, event_id TEXT NOT NULL, frequency_hz INTEGER NOT NULL)")
+            db.execute("CREATE INDEX IF NOT EXISTS receiver_starts_frequency ON receiver_starts(frequency_hz,cursor)")
+            db.execute("CREATE TABLE IF NOT EXISTS receiver_index_state (singleton INTEGER PRIMARY KEY, ready INTEGER NOT NULL)")
+            if not db.execute("SELECT ready FROM receiver_index_state WHERE singleton=1").fetchone():
+                for cursor,frame in db.execute("SELECT cursor,record FROM receiver_log ORDER BY cursor"):
+                    h,_=decode(frame)
+                    if h.get("type")=="EVENT_START":db.execute("INSERT OR IGNORE INTO receiver_starts VALUES (?,?,?)",(cursor,h["event_id"],h["frequency_hz"]))
+                db.execute("INSERT INTO receiver_index_state VALUES (1,1)")
             db.execute("CREATE TABLE IF NOT EXISTS receiver_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), floor INTEGER NOT NULL, used INTEGER NOT NULL)")
             db.execute("INSERT OR IGNORE INTO receiver_state VALUES (1,0,0)")
             db.execute("CREATE TABLE IF NOT EXISTS archive_identity (singleton INTEGER PRIMARY KEY CHECK(singleton=1), archive_id TEXT NOT NULL)")
@@ -46,6 +54,7 @@ class ReceiverLog:
                 raise RuntimeError("archive accounting mismatch")
             cursor, size = row
             db.execute("DELETE FROM receiver_log WHERE cursor=?",(cursor,))
+            db.execute("DELETE FROM receiver_starts WHERE cursor=?",(cursor,))
             floor, used = cursor, used-size
         db.execute("UPDATE receiver_state SET floor=?,used=?",(floor,used))
 
@@ -64,6 +73,8 @@ class ReceiverLog:
                 raise ValueError("record exceeds archive quota")
             db.execute("UPDATE receiver_log SET record=?,size=? WHERE cursor=?",(frame,len(frame),cursor))
             db.execute("UPDATE receiver_state SET used=used+?",(len(frame),))
+            if header.get("type")=="EVENT_START":
+                db.execute("INSERT INTO receiver_starts VALUES (?,?,?)",(cursor,event_id,frequency))
             if header.get("type") in ("EVENT_START","EVENT_END","DATA") and (header.get("type")!="DATA" or header.get("integrity_valid") is True):
                 db.execute("INSERT INTO channel_activity VALUES (?,?,?,?) ON CONFLICT(frequency_hz) DO UPDATE SET last_cursor=excluded.last_cursor,received_utc=excluded.received_utc,last_event=excluded.last_event", (frequency,cursor,datetime.now(timezone.utc).isoformat(),event_id))
             self._evict(db)
@@ -94,6 +105,18 @@ class ReceiverLog:
                 rows.append((c,bytes(frame)))
                 used+=len(frame)
             return rows
+
+    def event_starts(self,after,limit=100):
+        if type(after) is not int or after<0 or not 1<=limit<=100:
+            raise ValueError("invalid start cursor")
+        with closing(self.connect()) as db,db:
+            db.execute("BEGIN")
+            floor=db.execute("SELECT floor FROM receiver_state").fetchone()[0]
+            if after<floor:raise CursorExpired(floor)
+            latest=db.execute("SELECT COALESCE(MAX(cursor),?) FROM receiver_log",(floor,)).fetchone()[0]
+            if after>latest:raise ValueError("cursor ahead")
+            rows=db.execute("SELECT cursor,event_id,frequency_hz FROM receiver_starts WHERE cursor>? ORDER BY cursor LIMIT ?",(after,limit)).fetchall()
+            return rows,rows[-1][0] if len(rows)==limit else latest
 
     def channel_log(self, frequency_hz, limit=100):
         if type(frequency_hz) is not int or frequency_hz<=0 or type(limit) is not int or not 1<=limit<=1000:
