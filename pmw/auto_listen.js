@@ -7,12 +7,13 @@
  const label=x=>{const c=plan.get(x.frequency_hz);return (c?'CH '+c.channel:'CH ?')+' · '+(x.frequency_hz/1e6).toFixed(3)+' MHz · '+x.source};
  const get=async path=>{const r=await fetch('/api/v1/desktop/'+path,{signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json()};
  function silence(){for(const n of nodes){try{n.stop()}catch{}}nodes.clear();tail=ctx?.currentTime||0}
+ let lastPlayed=null;
  function stop(){generation++;enabled=false;silence();queue.reset();notice='';el('autoStart').setAttribute('aria-pressed','false');render()}
  function render(){
   const item=queue.current,wait=queue.remaining(),next=queue.items[0];
   el('autoStatus').textContent=!enabled?'Авто выключено':item?label(item)+' · '+(item.delayed?'ИЗ ЗАПИСИ':'ПО МЕРЕ ПРИЁМА')+(terminal?' · завершение':''):wait?'Пауза '+(wait/1000).toFixed(1)+' с'+(next?' → '+label(next):''):'Ожидание нового сообщения';
   el('autoCount').textContent='Очередь: '+queue.items.length+' | Пропущено: '+queue.dropped+(notice?' | '+notice:'');
-  el('autoList').replaceChildren();for(const item of queue.items.slice(0,20)){const p=document.createElement('div');p.textContent=label(item);el('autoList').append(p)}
+  el('autoReplay').disabled=!(lastPlayed||queue.last);el('autoList').replaceChildren();for(const item of queue.items.slice(0,20)){const p=document.createElement('div');p.textContent=label(item);el('autoList').append(p)}
  }
  function schedule(hex){
   if(typeof hex!=='string'||hex.length%4||hex.length>131072||!/^[0-9a-f]*$/i.test(hex))throw Error('PCM format');
@@ -42,7 +43,7 @@
     const c=plan.get(a.frequency_hz);if(!c||!c.mode.includes('NFM'))continue;
     a.delayed=Boolean(queue.current||queue.items.length||queue.remaining());queue.add(a);
    }
-   if(queue.current&&terminal&&!nodes.size&&ctx.currentTime>=tail){queue.finish();terminal=false}
+   if(queue.current&&terminal&&!nodes.size&&ctx.currentTime>=tail){lastPlayed=queue.current;queue.finish();terminal=false}
    if(!queue.current){const item=queue.next();if(item){offset=0;tail=ctx.currentTime;terminal=false;lastProgress=performance.now()}}
    const item=queue.current;
    if(item&&!terminal&&ctx.currentTime+1.5>=tail){
@@ -56,6 +57,7 @@
   }catch(e){if(token===generation){notice=e.message;if(queue.current&&performance.now()-lastProgress>15000){silence();queue.finish();terminal=false}}}
   finally{busy=false;render()}
  }
+ el('autoReplay').onclick=()=>{const item=lastPlayed||queue.last;if(!item)return;stop();const player=el('player');player.src='/api/v1/desktop/events/'+item.id+'/audio.wav';el('playing').textContent=label(item)+' · Повтор';player.play().catch(()=>{el('playing').textContent='Повтор недоступен'});};
  el('autoStart').onclick=()=>start();window.listenFrequency=f=>start(Number(f));el('autoStop').onclick=stop;el('autoSkip').onclick=skip;
  el('autoVolume').oninput=()=>{if(gain)gain.gain.value=Number(el('autoVolume').value)};
  el('player').addEventListener('play',()=>{if(enabled)stop()});
