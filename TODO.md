@@ -83,6 +83,7 @@
 - [ ] Gate первой устанавливаемой версии: pinned build + routed timing/resources + hardware DMA/CDC + RF + автономный сервис/локальные AIS/DSC + recovery проверены. Если железо/инструменты недоступны, честно указать блокер, не обозначать готовность.
 
 ## P1. Windows/Linux — отдельный машинный канал, ASR и ситуационный экран (текущий фокус разработки)
+- [ ] Первый рабочий UI commit 2c08f58: Marine 20/50/30 и Geek (8 общих панелей), move/resize/hide/collapse, localStorage, JSON import/export, mobile CSS. Проверить CI и браузерные взаимодействия; остаются named presets, Marine splitters, keyboard resize, real PMW1 events/audio. Спектр/DSC — честные placeholders.
 - [ ] Два режима Marine/Geek: переключение без остановки ingestion/аудио; свободно перемещаемые и масштабируемые виджеты, независимое сохранение раскладок, presets, import/export, адаптация к экрану, общая модель данных. Подробности: [DESKTOP_SITUATION_CENTER.md](docs/DESKTOP_SITUATION_CENTER.md#two-workspace-modes-marine-and-geek).
 - [ ] Dedicated machine stream PMW1: binary replay/live, bounded batches, cursor expiry 410, archive identity change 409, reconnection; no client ACK pins archive; медленный ПК не мешает Pluto. Host synthetic target >=6 MB/s, не обещание железа.
 - [ ] Durable inbox: atomic record+cursor, дедуп device/boot/event/sequence, explicit losses, quota/physical disk, checkpoints downstream, restart/resume, несколько независимых Pluto. Проверить задержки, разрыв/дубликаты/expired/archive reset.
@@ -105,4 +106,4 @@
 5. Проверить завершившийся CI и точные логи новых тестов; если run pending, отметить pending и проверить в следующем проходе. При ошибке исправить и перепроверить. Не подменять Vivado/ARM/RF симуляцией.
 6. Обновить checkbox, доказательство, известные ограничения и следующий конкретный шаг. Не менять main, согласованные функциональные требования и версию релиза без разрешения. Если нет hardware/Vivado, делать независимые задачи и сохранять список блокеров.
 
-**Следующий конкретный шаг:** компьютерная версия — рабочий Marine/Geek интерфейс, общий durable inbox и воспроизведение событий, подключение существующего PMW1 клиента, тестовый поток с явной маркировкой. FPGA P0 временно отложен; его задачи сохраняются.
+**Следующий конкретный шаг:** проверить UI CI и браузер, подключить durable inbox к desktop HTTP API и воспроизведению PMW1 WAV, затем живой клиент/тестовый поток. FPGA P0 временно отложен; его задачи сохраняются.
