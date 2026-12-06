@@ -66,6 +66,32 @@ class DesktopArchive:
             summary.update(id=ident,kind=kind,simulated=any(h.get("simulated") is True for h,p in records))
             result.append(summary)
         return result
+    def history(self,frequency,anchor=None,direction="latest"):
+        """Navigate playable voice events by stable identity, not a sliding recent list."""
+        if type(frequency) is not int or frequency<=0 or direction not in ("latest","older","newer","current"):
+            raise ValueError("invalid history query")
+        if direction!="latest" and not anchor:
+            raise ValueError("anchor required")
+        self.refresh()
+        with closing(self.inbox.connect()) as db:
+            if direction=="latest":
+                rows=db.execute("SELECT id FROM desktop_events WHERE frequency=? AND kind='VOICE' ORDER BY rowid DESC",(frequency,)).fetchall()
+            else:
+                row=db.execute("SELECT rowid FROM desktop_events WHERE id=? AND frequency=? AND kind='VOICE'",(anchor,frequency)).fetchone()
+                if not row:
+                    raise ValueError("unknown history anchor")
+                op,order={"older":("<","DESC"),"newer":(">","ASC"),"current":("=","ASC")}[direction]
+                rows=db.execute(f"SELECT id FROM desktop_events WHERE frequency=? AND kind='VOICE' AND rowid {op} ? ORDER BY rowid {order}",(frequency,row[0])).fetchall()
+        for ident, in rows:
+            try:
+                records=self.records(ident)
+                summary,_=inspect_event(records)
+            except ValueError:
+                continue
+            if summary and summary["playable"]:
+                return dict(summary,id=ident,simulated=any(h.get("simulated") is True for h,p in records))
+        return None
+
     def activity(self):
         """Latest received event per source/frequency; not a calibrated RF metric."""
         self.refresh()
