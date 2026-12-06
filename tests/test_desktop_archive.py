@@ -99,3 +99,30 @@ class DesktopArchiveTest(unittest.TestCase):
         self.assertIsNone(rows[0]["utc"])
         self.voice()
         self.assertEqual(self.archive.activity()[0]["state"],"recorded")
+
+    def test_channel_history(self):
+        def event(name,frequency=156800000,complete=True):
+            cursor=self.inbox.cursor("rx","history")
+            base=dict(device_id="rx",boot_id="boot",event_id=name,frequency_hz=frequency,channel=16)
+            records=[(dict(base,cursor=cursor+1,sequence=0,type="EVENT_START",monotonic_sample_index=0),b""),
+                     (dict(base,cursor=cursor+2,sequence=1,type="AUDIO",monotonic_sample_index=0,codec="pcm_s16le",sample_rate_hz=16000,channels=1),b"\x00\x00")]
+            if complete:
+                records.append((dict(base,cursor=cursor+3,sequence=2,type="EVENT_END",monotonic_sample_index=1,sample_count=1),b""))
+            self.inbox.commit("rx","history",records)
+        f=156800000
+        event("first")
+        event("other",156650000)
+        event("second")
+        event("open",complete=False)
+        last=self.archive.history(f)
+        self.assertEqual(last["event_id"],"second")
+        older=self.archive.history(f,last["id"],"older")
+        self.assertEqual(older["event_id"],"first")
+        self.assertIsNone(self.archive.history(f,older["id"],"older"))
+        self.assertIsNone(self.archive.history(f,last["id"],"newer"))
+        event("third")
+        self.assertEqual(self.archive.history(f,last["id"],"current")["id"],last["id"])
+        self.assertEqual(self.archive.history(f,last["id"],"newer")["event_id"],"third")
+        self.assertEqual(self.archive.history(f,older["id"],"newer")["id"],last["id"])
+        self.assertRaises(ValueError,self.archive.history,156650000,last["id"],"older")
+        self.assertIsNone(self.archive.history(156625000))
