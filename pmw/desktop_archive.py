@@ -66,6 +66,27 @@ class DesktopArchive:
             summary.update(id=ident,kind=kind,simulated=any(h.get("simulated") is True for h,p in records))
             result.append(summary)
         return result
+    def activity(self):
+        """Latest received event per source/frequency; not a calibrated RF metric."""
+        self.refresh()
+        with closing(self.inbox.connect()) as db:
+            rows=db.execute("""SELECT e.id,e.source,e.frequency,e.kind,r.frame
+                FROM desktop_events e JOIN records r ON r.source=e.source
+                AND r.archive=e.archive AND r.cursor=e.last_cursor
+                WHERE e.rowid=(SELECT MAX(x.rowid) FROM desktop_events x
+                  WHERE x.source=e.source AND x.frequency=e.frequency)
+                ORDER BY e.frequency,e.source""").fetchall()
+        result=[]
+        for ident,source,freq,kind,frame in rows:
+            h,_=decode(frame)
+            result.append(dict(id=ident,source=source,frequency_hz=freq,
+                state="receiving" if h.get("type") in ("EVENT_START","AUDIO") else
+                    "gap" if h.get("type")=="GAP" or h.get("reason")=="gap" else "recorded",
+                utc=h.get("start_utc"),simulated=h.get("simulated") is True,
+                signal_dbfs=h.get("signal_dbfs"),noise_dbfs=h.get("noise_dbfs"),
+                snr_db=h.get("snr_db")))
+        return result
+
     def boundary(self):
         # Exclude all records already durably present, even if projection lags.
         with closing(self.inbox.connect()) as db:
