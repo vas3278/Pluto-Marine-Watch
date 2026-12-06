@@ -113,4 +113,7 @@
 - [x] AutoQueue timing, overlap, overflow and growing PCM API tested on Windows/Linux: CI 47703302892 (57 app + 38 DSP tests, RTL PASS). Browser audio output not measured.
 - [ ] Synthetic audio bench (pmw.audio_bench), manual frequency listening and persistent pins implemented; verify CI and actual browser audio; test reception activity, pin reorder, replay and reconnect. Bench uses separate inbox; never mix synthetic and live data.
 
-**Следующий конкретный шаг:** проверить CI стенда и новых UI изменений, выполнить браузерный тест реального аудиовыхода, затем активность каналов, ручная сортировка pins, повтор последнего сообщения, диагностика задержек. ASR отложен.
+- [x] Audio bench byte-exact PCM, channel activity and archive navigation tests PASS Windows/Linux in CI 47707705766 (60 app + 38 DSP tests; RTL pending at inspection).
+- [ ] Marine adjustable splitters and independent persisted widths, Geek named presets, archive play/pause and progress implemented (3db4370, de82eb3, fa34803); verify current CI and browser layout interactions.
+
+**Следующий конкретный шаг:** проверить новый CI, браузерный тест интерфейса и реального аудиовыхода, устранить stale activity и измерить задержки, продолжить наполнение AIS/DSC и диагностики только реальными данными. ASR отложен.
