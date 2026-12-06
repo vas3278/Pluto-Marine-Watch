@@ -1,0 +1,73 @@
+import io
+import json
+import tempfile
+import threading
+import unittest
+import wave
+from pathlib import Path
+from http.server import ThreadingHTTPServer
+from urllib.request import urlopen
+from urllib.error import HTTPError
+from pmw.desktop_inbox import Inbox
+from pmw.desktop_archive import DesktopArchive
+from pmw.server import Store,handler
+
+class DesktopArchiveTest(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root=Path(self.temp.name)
+        self.inbox=Inbox(root/"inbox.sqlite")
+        self.archive=DesktopArchive(self.inbox)
+        self.store=Store(root/"ui.sqlite")
+    def voice(self,source="rx",archive="a",boot="b",event="e",finish=True):
+        base=dict(device_id=source,boot_id=boot,event_id=event,frequency_hz=156800000,channel=16)
+        pcm=b"\x01\x00\xff\xff"*800
+        records=[(dict(base,cursor=1,sequence=0,type="EVENT_START",monotonic_sample_index=0),b""),
+                 (dict(base,cursor=2,sequence=1,type="AUDIO",monotonic_sample_index=0,codec="pcm_s16le",sample_rate_hz=16000,channels=1),pcm)]
+        if finish:
+            records.append((dict(base,cursor=3,sequence=2,type="EVENT_END",monotonic_sample_index=1600,sample_count=1600),b""))
+        self.inbox.commit(source,archive,records)
+        return pcm
+    def test_namespace_replay_and_wav(self):
+        pcm=self.voice()
+        self.voice(archive="b",finish=False)
+        rows=self.archive.list()
+        self.assertEqual(len(rows),2)
+        good=next(x for x in rows if x["playable"])
+        bad=next(x for x in rows if not x["playable"])
+        self.assertNotEqual(good["id"],bad["id"])
+        self.assertEqual(good["duration_ms"],100)
+        self.assertEqual(bad["status"],"open")
+        with wave.open(io.BytesIO(self.archive.audio(good["id"])),"rb") as w:
+            self.assertEqual(w.getframerate(),16000)
+            self.assertEqual(w.readframes(1600),pcm)
+        with self.assertRaises(ValueError):self.archive.audio(bad["id"])
+        self.assertEqual(len(DesktopArchive(self.inbox).list()),2)
+        self.assertEqual(self.archive.list(156650000),[])
+    def test_http_and_loss(self):
+        self.voice()
+        self.inbox.mark_loss("rx","a",5)
+        server=ThreadingHTTPServer(("127.0.0.1",0),handler(self.store,archive=self.archive))
+        thread=threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            base="http://127.0.0.1:"+str(server.server_port)
+            with urlopen(base+"/api/v1/desktop/events") as r:row=json.load(r)[0]
+            with urlopen(base+"/api/v1/desktop/events/"+row["id"]+"/audio.wav") as r:
+                self.assertEqual(r.headers.get_content_type(),"audio/wav")
+                self.assertTrue(r.read().startswith(b"RIFF"))
+            with urlopen(base+"/api/v1/desktop/health") as r:
+                self.assertEqual(json.load(r)["archive"]["lost_records"],2)
+            with self.assertRaises(HTTPError) as err:urlopen(base+"/api/v1/desktop/events/"+("0"*64)+"/audio.wav")
+            self.assertEqual(err.exception.code,404)
+            err.exception.close()
+        finally:
+            server.shutdown();thread.join();server.server_close()
+    def test_data_not_audio(self):
+        self.inbox.commit("rx","a",[(dict(cursor=1,device_id="rx",boot_id="b",event_id="d",type="DATA",frequency_hz=161975000,format="AIS",integrity_valid=True),b"raw")])
+        row=self.archive.list()[0]
+        self.assertEqual(row["kind"],"DATA")
+        self.assertEqual(row["status"],"validated")
+        self.assertFalse(row["playable"])
+        with self.assertRaises(ValueError):self.archive.audio(row["id"])
