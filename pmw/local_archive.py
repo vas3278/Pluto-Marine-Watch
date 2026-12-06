@@ -10,7 +10,7 @@ class LocalArchive:
         self.channels=channels
         self.metrics=metrics or (lambda:{})
     def boundary(self):
-        return [dict(source=self.device,archive=self.log.archive_id,cursor=self.log.bounds()["latest"])]
+        return [dict(source=self.device,archive=self.log.archive_id,cursor=self.log.bounds()["latest"],local_cursor=True)]
     def health(self):
         b=self.log.bounds()
         return dict(sources=self.boundary(),lost_records=0,evicted_through=b["floor"],**b)
@@ -18,7 +18,8 @@ class LocalArchive:
         if after<0:raise ValueError("invalid cursor")
         # Scan bounded raw records; starts alone enter playback queue.
         b=self.log.bounds()
-        if after<b["floor"]:after=b["floor"]
+        if after<b["floor"]:
+            return [dict(ordinal=b["floor"],kind="LOSS",lost=b["floor"]-after)]
         rows=self.log.read(after,limit=limit,max_bytes=512*1024)
         result=[]
         for cursor,frame in rows:
