@@ -110,4 +110,7 @@
 
 - [ ] Desktop archive projection, PMW1 events/WAV HTTP API, shared player and optional reconnecting machine feed implemented in 5075a8a / 5d2f9b8 / 26e993e; verify new tests, browser behavior, improve projection read budgets and bounded retention.
 
-**Следующий конкретный шаг:** проверить CI новых archive/API тестов, добавить синтетический PMW1 поток с реальным PCM для сквозного теста, затем ручное/автоматическое live-прослушивание, очередь, pin/order и браузерную проверку; ASR только после аппаратного стенда. FPGA P0 временно отложен; его задачи сохраняются.
+- [x] AutoQueue timing, overlap, overflow and growing PCM API tested on Windows/Linux: CI 47703302892 (57 app + 38 DSP tests, RTL PASS). Browser audio output not measured.
+- [ ] Synthetic audio bench (pmw.audio_bench), manual frequency listening and persistent pins implemented; verify CI and actual browser audio; test reception activity, pin reorder, replay and reconnect. Bench uses separate inbox; never mix synthetic and live data.
+
+**Следующий конкретный шаг:** проверить CI стенда и новых UI изменений, выполнить браузерный тест реального аудиовыхода, затем активность каналов, ручная сортировка pins, повтор последнего сообщения, диагностика задержек. ASR отложен.
