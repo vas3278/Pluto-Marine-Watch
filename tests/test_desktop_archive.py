@@ -89,3 +89,13 @@ class DesktopArchiveTest(unittest.TestCase):
         self.assertEqual(end["state"],"end")
         self.assertEqual(end["pcm_hex"],"")
         self.assertEqual(self.archive.arrivals(arrivals[0]["ordinal"]),[])
+
+    def test_activity_independent_of_playback(self):
+        self.voice(finish=False)
+        rows=self.archive.activity()
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]["state"],"receiving")
+        self.assertIsNone(rows[0]["signal_dbfs"])
+        self.assertIsNone(rows[0]["utc"])
+        self.voice()
+        self.assertEqual(self.archive.activity()[0]["state"],"recorded")
