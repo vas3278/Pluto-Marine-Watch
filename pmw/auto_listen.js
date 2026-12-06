@@ -24,7 +24,7 @@
   const start=Math.max(ctx.currentTime+.04,tail);n.start(start);tail=start+buffer.duration;
  }
  async function start(frequency=0){
-  stop();selectedFrequency=frequency;const token=generation;el('player').pause();
+  stop();window.clearChannelHistory?.();selectedFrequency=frequency;const token=generation;el('player').pause();
   try{
    if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();gain=ctx.createGain();gain.connect(ctx.destination)}
    await ctx.resume();gain.gain.value=Number(el('autoVolume').value);
@@ -57,8 +57,8 @@
   }catch(e){if(token===generation){notice=e.message;if(queue.current&&performance.now()-lastProgress>15000){silence();queue.finish();terminal=false}}}
   finally{busy=false;render()}
  }
- el('autoReplay').onclick=()=>{const item=lastPlayed||queue.last;if(!item)return;stop();const player=el('player');player.src='/api/v1/desktop/events/'+item.id+'/audio.wav';el('playing').textContent=label(item)+' · Повтор';player.play().catch(()=>{el('playing').textContent='Повтор недоступен'});};
- el('autoStart').onclick=()=>start();window.listenFrequency=f=>start(Number(f));el('autoStop').onclick=stop;el('autoSkip').onclick=skip;
+ el('autoReplay').onclick=()=>{const item=lastPlayed||queue.last;if(!item)return;window.openChannelHistory?.(item.frequency_hz,plan.get(item.frequency_hz)?.channel,item.id);};
+ el('autoStart').onclick=()=>start();window.listenFrequency=f=>start(Number(f));el('autoStop').onclick=()=>{stop();el('player').pause()};el('autoSkip').onclick=skip;
  el('autoVolume').oninput=()=>{if(gain)gain.gain.value=Number(el('autoVolume').value)};
  el('player').addEventListener('play',()=>{if(enabled)stop()});
  window.stopAutoListening=stop;
