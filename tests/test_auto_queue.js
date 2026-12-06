@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict');
+const {AutoQueue}=require('../pmw/auto_queue.js');
+let t=0;
+const q=new AutoQueue(()=>t,3);
+const a={id:'a',frequency_hz:156800000},b={id:'b',frequency_hz:156650000},c={id:'c',frequency_hz:156800000},d={id:'d',frequency_hz:156625000};
+q.add(a);assert.equal(q.next(),a);
+t=3000;q.add(b);t=5000;q.add(c);assert.equal(q.next(),null);
+t=8000;q.finish();assert.equal(q.remaining(),2000);
+t=9000;q.add(d);assert.equal(q.next(),null);
+t=9999;assert.equal(q.next(),null);
+t=10000;assert.equal(q.next(),b);
+t=16000;q.finish();t=17999;assert.equal(q.next(),null);
+t=18000;assert.equal(q.next(),c);
+t=25000;q.finish();t=27000;assert.equal(q.next(),d);
+q.reset();assert.equal(q.current,null);assert.equal(q.items.length,0);
+for(const x of [a,b,c])assert.equal(q.add(x),true);
+assert.equal(q.add(d),false);assert.equal(q.dropped,1);
+console.log('PASS chronological queue, same-frequency separate messages, arrivals during pause, 2000 ms silence, overflow');
