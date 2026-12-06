@@ -2,7 +2,7 @@
 (() => {
  const el=id=>document.getElementById(id);
  const queue=new AutoQueue();
- let generation=0,enabled=false,ctx=null,gain=null,nodes=new Set(),cursor=0,boundary=new Map(),plan=new Map(),busy=false,offset=0,tail=0,terminal=false,lastProgress=0,notice='';
+ let selectedFrequency=0,generation=0,enabled=false,ctx=null,gain=null,nodes=new Set(),cursor=0,boundary=new Map(),plan=new Map(),busy=false,offset=0,tail=0,terminal=false,lastProgress=0,notice='';
  const key=x=>JSON.stringify([x.source,x.archive]);
  const label=x=>{const c=plan.get(x.frequency_hz);return (c?'CH '+c.channel:'CH ?')+' · '+(x.frequency_hz/1e6).toFixed(3)+' MHz · '+x.source};
  const get=async path=>{const r=await fetch('/api/v1/desktop/'+path,{signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json()};
@@ -22,8 +22,8 @@
   const n=ctx.createBufferSource();n.buffer=buffer;n.connect(gain);nodes.add(n);n.onended=()=>{nodes.delete(n);n.disconnect()};
   const start=Math.max(ctx.currentTime+.04,tail);n.start(start);tail=start+buffer.duration;
  }
- async function start(){
-  stop();const token=generation;el('player').pause();
+ async function start(frequency=0){
+  stop();selectedFrequency=frequency;const token=generation;el('player').pause();
   try{
    if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();gain=ctx.createGain();gain.connect(ctx.destination)}
    await ctx.resume();gain.gain.value=Number(el('autoVolume').value);
@@ -38,7 +38,7 @@
   if(!enabled||busy)return;busy=true;const token=generation;
   try{
    const arrivals=await get('auto/arrivals?after='+cursor);if(token!==generation)return;
-   for(const a of arrivals){cursor=a.ordinal;if(a.kind!=='VOICE'||a.first_cursor<=(boundary.get(key(a))||0))continue;
+   for(const a of arrivals){cursor=a.ordinal;if((selectedFrequency&&a.frequency_hz!==selectedFrequency)||a.kind!=='VOICE'||a.first_cursor<=(boundary.get(key(a))||0))continue;
     const c=plan.get(a.frequency_hz);if(!c||!c.mode.includes('NFM'))continue;
     a.delayed=Boolean(queue.current||queue.items.length||queue.remaining());queue.add(a);
    }
@@ -56,7 +56,7 @@
   }catch(e){if(token===generation){notice=e.message;if(queue.current&&performance.now()-lastProgress>15000){silence();queue.finish();terminal=false}}}
   finally{busy=false;render()}
  }
- el('autoStart').onclick=start;el('autoStop').onclick=stop;el('autoSkip').onclick=skip;
+ el('autoStart').onclick=()=>start();window.listenFrequency=f=>start(Number(f));el('autoStop').onclick=stop;el('autoSkip').onclick=skip;
  el('autoVolume').oninput=()=>{if(gain)gain.gain.value=Number(el('autoVolume').value)};
  el('player').addEventListener('play',()=>{if(enabled)stop()});
  window.stopAutoListening=stop;
