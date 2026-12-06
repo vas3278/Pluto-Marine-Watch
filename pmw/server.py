@@ -47,6 +47,14 @@ def handler(store, simulator=None, receiver=None, archive=None, feed_status=None
                     return self.send(archive.arrivals(int(q.get("after",["0"])[0])) if archive else [])
                 except ValueError:
                     return self.send({"error":"invalid cursor"},400)
+            if p.path=='/api/v1/desktop/history':
+                try:
+                    frequency=int(q["frequency_hz"][0])
+                    direction=q.get("direction",["latest"])[0]
+                    anchor=q.get("anchor",[None])[0]
+                    return self.send(archive.history(frequency,anchor,direction) if archive else None)
+                except (ValueError,KeyError,IndexError):
+                    return self.send({"error":"invalid history query"},400)
             if p.path=='/api/v1/desktop/activity':
                 return self.send(archive.activity() if archive else [])
             if p.path=='/api/v1/desktop/channels':
