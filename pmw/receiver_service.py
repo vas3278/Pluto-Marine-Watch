@@ -111,6 +111,7 @@ def main():
     p.add_argument("--device-id",default="pluto")
     p.add_argument("--profile",choices=("standard","compact"),default="standard")
     p.add_argument("--port",type=int,default=8090)
+    p.add_argument("--ui-bind",default="127.0.0.1",help="Explicit trusted USB/LAN interface address; no authentication yet")
     p.add_argument("--machine-port",type=int,default=8091)
     p.add_argument("--plan",type=Path,help="Explicit plan request; restart required")
     p.add_argument("--allow-extended-tuning",action="store_true")
@@ -126,7 +127,7 @@ def main():
             with service.lock:
                 service.last_error=str(exc)
                 service.state="adapter_error"
-    with ThreadingHTTPServer(("127.0.0.1",args.port),handler(log,args.device_id,channel_plan=dict(plan,channels=service.routes),live=service.live,status_provider=service.snapshot,metric_provider=service.metric_snapshot)) as ui, ThreadingHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=service.snapshot)) as machine:
+    with ThreadingHTTPServer((args.ui_bind,args.port),handler(log,args.device_id,channel_plan=dict(plan,channels=service.routes),live=service.live,status_provider=service.snapshot,metric_provider=service.metric_snapshot)) as ui, ThreadingHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=service.snapshot)) as machine:
         worker=threading.Thread(target=machine.serve_forever,daemon=True)
         worker.start()
         threading.Thread(target=ingest,daemon=True).start()
