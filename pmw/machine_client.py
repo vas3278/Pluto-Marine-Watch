@@ -63,7 +63,7 @@ class MachineClient:
                 pending.append(record)
                 size+=len(payload)
                 count+=1
-                if len(pending)>=64 or size>=512*1024 or header.get("type") in ("EVENT_END","DATA"):
+                if len(pending)>=64 or size>=512*1024 or header.get("type") in ("EVENT_START","AUDIO","EVENT_END","GAP","DATA"):
                     self.inbox.commit(self.source,archive,pending)
                     pending=[]
                     size=0
