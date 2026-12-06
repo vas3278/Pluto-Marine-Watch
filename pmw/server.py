@@ -39,6 +39,23 @@ def handler(store, simulator=None, receiver=None, archive=None, feed_status=None
             if p.path=='/api/v1/health': return self.send({'version':'0.0.5','mode':'simulation' if simulator else ('network' if receiver else 'offline'),'radio':'not_connected','navigation':'simulated' if simulator else (receiver.snapshot()['connection'] if receiver else 'not_connected'),'ais':'simulated' if simulator else 'not_connected','asr':'not_connected'})
             if p.path=='/api/v1/desktop/health':
                 return self.send(dict(archive=archive.health() if archive else None,feed=feed_status() if feed_status else {"state":"not_configured"}))
+            if p.path=='/api/v1/desktop/auto/boundary':
+                return self.send(archive.boundary() if archive else [])
+            if p.path=='/api/v1/desktop/auto/arrivals':
+                try:
+                    return self.send(archive.arrivals(int(q.get("after",["0"])[0])) if archive else [])
+                except ValueError:
+                    return self.send({"error":"invalid cursor"},400)
+            if p.path=='/api/v1/desktop/channels':
+                plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text(encoding="utf-8"))
+                return self.send(plan["channels"])
+            if p.path.startswith('/api/v1/desktop/auto/') and p.path.endswith('/pcm'):
+                ident=p.path.split('/')[-2]
+                try:
+                    data=archive.playback(ident,int(q.get("after",["0"])[0])) if archive else None
+                    return self.send(data) if data is not None else self.send({"error":"not found"},404)
+                except ValueError:
+                    return self.send({"error":"invalid playback"},400)
             if p.path=='/api/v1/desktop/events':
                 try:
                     return self.send(archive.list(int(q["frequency_hz"][0]) if "frequency_hz" in q else None) if archive else [])
