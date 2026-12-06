@@ -31,7 +31,7 @@
    const [bounds,channels]=await Promise.all([get('auto/boundary'),get('channels')]);
    if(token!==generation)return;
    boundary=new Map(bounds.map(x=>[key(x),x.cursor]));plan=new Map(channels.map(x=>[x.frequency_hz,x]));
-   cursor=0;enabled=true;el('autoStart').setAttribute('aria-pressed','true');render();
+   cursor=bounds.length===1&&bounds[0].local_cursor===true?bounds[0].cursor:0;enabled=true;el('autoStart').setAttribute('aria-pressed','true');render();
   }catch(e){if(token===generation){stop();notice='Ошибка запуска: '+e.message;el('autoCount').textContent=notice}}
  }
  function skip(){if(!enabled||!queue.current)return;generation++;silence();queue.finish();terminal=false;render()}
