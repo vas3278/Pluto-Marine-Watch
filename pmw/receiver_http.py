@@ -10,6 +10,7 @@ from pathlib import Path
 from .audio_archive import event_summaries, inspect_event, wav_bytes
 from .receiver_log import ReceiverLog, CursorExpired
 from protocol.framing import encode
+from .local_archive import LocalArchive
 
 def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None, machine_only=False, status_provider=None, metric_provider=None):
     if channel_plan is None:
@@ -17,6 +18,8 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
     configured=tuple(channel_plan["channels"])
     voice_frequencies={c["frequency_hz"] for c in configured if "NFM" in c["mode"]}
     slots=threading.BoundedSemaphore(max_streams)
+    workspace=LocalArchive(log,device_id,configured,metric_provider)
+    ui_slots=threading.BoundedSemaphore(2)
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -43,8 +46,43 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
             try:
                 if machine_only and url.path not in ("/api/v1/health","/api/v1/log","/api/v1/stream"):
                     return self.reply({"error":"machine endpoint only"},404)
-                if url.path=="/":
-                    return self.reply(Path(__file__).with_name("receiver.html").read_bytes(),kind="text/html; charset=utf-8")
+                if url.path in ("/","/classic"):
+                    return self.reply(Path(__file__).with_name("index.html" if url.path=="/" else "receiver.html").read_bytes(),kind="text/html; charset=utf-8")
+                if url.path in ("/auto_queue.js","/auto_listen.js","/channel_history.js"):
+                    return self.reply(Path(__file__).with_name(url.path[1:]).read_bytes(),kind="application/javascript")
+                if url.path=="/api/v1/simulation":
+                    return self.reply({"simulated":False})
+                if url.path=="/api/v1/navigation":
+                    return self.reply({"valid":False})
+                if url.path in ("/api/v1/ais/targets","/api/v1/radio/events"):
+                    return self.reply([])
+                if url.path.startswith("/api/v1/desktop/"):
+                    if not ui_slots.acquire(blocking=False):
+                        return self.reply({"error":"workspace_busy"},503)
+                    try:
+                        path=url.path[len("/api/v1/desktop/"):]
+                        frequency=int(query["frequency_hz"][0]) if "frequency_hz" in query else None
+                        if path=="channels":return self.reply(list(configured))
+                        if path=="activity":return self.reply(workspace.activity())
+                        if path=="health":
+                            return self.reply(dict(archive=workspace.health(),feed=dict(state="local"),receiver=status_provider() if status_provider else {}))
+                        if path=="auto/boundary":return self.reply(workspace.boundary())
+                        if path=="auto/arrivals":return self.reply(workspace.arrivals(int(query.get("after",["0"])[0])))
+                        if path=="events":return self.reply(workspace.list(frequency))
+                        if path=="history":
+                            if frequency is None:raise ValueError("frequency required")
+                            item=workspace.history(frequency,query.get("anchor",[None])[0],query.get("direction",["latest"])[0])
+                            return self.reply(item if item is not None else b"null")
+                        if path.startswith("auto/") and path.endswith("/pcm"):
+                            item=workspace.playback(unquote(path.split("/")[1]),int(query.get("after",["0"])[0]))
+                            return self.reply(item if item is not None else {"error":"expired"},200 if item is not None else 404)
+                        if path.startswith("events/") and path.endswith("/audio.wav"):
+                            try:data=workspace.audio(unquote(path.split("/")[1]))
+                            except ValueError:return self.reply({"error":"recording unavailable"},409)
+                            return self.reply(data,kind="audio/wav") if data is not None else self.reply({"error":"expired"},404)
+                        return self.reply({"error":"not found"},404)
+                    finally:
+                        ui_slots.release()
                 if url.path=="/api/v1/listen":
                     if live is None:
                         return self.reply({"error":"live source not connected"},503)
@@ -94,7 +132,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                         return self.reply({"error":"recording unavailable","status":summary["status"]},409)
                     return self.reply(wav_bytes(pcm),kind="audio/wav",headers={"X-PMW-Event-Status":summary["status"]})
                 if url.path=="/api/v1/health":
-                    return self.reply({"device_id":device_id,"archive_id":log.archive_id,"archive":log.bounds(),**(status_provider() if status_provider else {"radio":"not_connected"})})
+                    return self.reply({"device_id":device_id,"archive_id":log.archive_id,"archive":log.bounds(),"mode":"local","navigation":"not_connected","ais":"not_connected",**(status_provider() if status_provider else {"radio":"not_connected"})})
                 if url.path=="/api/v1/channel-log":
                     return self.reply(log.channel_log(int(query["frequency_hz"][0]),int(query.get("limit",["100"])[0])))
                 if url.path not in ("/api/v1/log","/api/v1/stream"):
