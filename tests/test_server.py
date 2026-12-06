@@ -29,3 +29,6 @@ class Test(unittest.TestCase):
   self.assertEqual(len(p.widgets),8)
   for key in ('marine','geek','workspace','player','exportLayout','importLayout','resetLayout','widgetSelect'):
    self.assertIn(key,p.ids)
+
+  for key in ('splitLeft','splitRight','resetMarine','presetName','savePreset','presetSelect','loadPreset','deletePreset','historyOlder','historyNewer','historyLatest','historyRestart','historyLive','historyToggle','historyPlayback'):
+   self.assertIn(key,p.ids)
