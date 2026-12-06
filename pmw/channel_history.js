@@ -1,7 +1,7 @@
 /* Shared archive transport controls; stable event identity across refreshes. */
 (() => {
  const el=id=>document.getElementById(id),player=el('player');
- let selected=null,frequency=0,channel='',generation=0,busy=false;
+ let selected=null,frequency=0,channel='',generation=0,busy=false,checking=false;
  const query=async(direction,anchor=null)=>{
   const p=new URLSearchParams({frequency_hz:String(frequency),direction});
   if(anchor)p.set('anchor',anchor);
@@ -59,7 +59,7 @@
  el('historyLatest').onclick=()=>navigate('latest');
  el('historyRestart').onclick=()=>{if(selected){player.currentTime=0;player.play().catch(()=>{})}};
  el('historyLive').onclick=()=>{const f=frequency;player.pause();clear();if(f)window.listenFrequency?.(f)};
- player.addEventListener('ended',()=>{if(selected){const token=generation;neighbors(token).catch(()=>{})}});
+ setInterval(async()=>{if(!selected||busy||checking)return;checking=true;const token=generation;try{await neighbors(token)}catch{}finally{checking=false}},2000);
  player.addEventListener('error',()=>{if(selected)el('historyMessage').textContent='Запись не воспроизводится'});
  clear();
 })();
