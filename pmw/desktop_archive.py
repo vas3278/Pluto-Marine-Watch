@@ -66,6 +66,45 @@ class DesktopArchive:
             summary.update(id=ident,kind=kind,simulated=any(h.get("simulated") is True for h,p in records))
             result.append(summary)
         return result
+    def boundary(self):
+        # Exclude all records already durably present, even if projection lags.
+        with closing(self.inbox.connect()) as db:
+            return [dict(source=s,archive=a,cursor=c) for s,a,c in db.execute("SELECT source,archive,cursor FROM sources")]
+
+    def arrivals(self,after=0,limit=100):
+        if not 0<=after or not 1<=limit<=100:
+            raise ValueError("invalid arrival cursor")
+        self.refresh()
+        with closing(self.inbox.connect()) as db:
+            rows=db.execute("SELECT rowid,id,source,archive,frequency,kind FROM desktop_events WHERE rowid>? ORDER BY rowid LIMIT ?",(after,limit)).fetchall()
+            result=[]
+            for ordinal,ident,source,archive,frequency,kind in rows:
+                first=db.execute("SELECT MIN(cursor) FROM desktop_event_records WHERE id=?",(ident,)).fetchone()[0]
+                result.append(dict(ordinal=ordinal,id=ident,source=source,archive=archive,frequency_hz=frequency,kind=kind,first_cursor=first))
+            return result
+
+    def playback(self,ident,after=0):
+        # Sequence-addressed growing recording, bounded response per poll.
+        if not 0<=after<=10000:
+            raise ValueError("invalid sequence")
+        self.refresh()
+        records=self.records(ident)
+        if not records:return None
+        summary,_=inspect_event(records)
+        if summary["status"]=="incomplete":
+            return dict(state="error",reason="incomplete recording",next=after,pcm_hex="")
+        if records[0][0].get("type")!="EVENT_START":
+            return dict(state="error",reason="not voice",next=after,pcm_hex="")
+        parts=[];size=0;pos=after
+        for h,p in records[after:]:
+            if h["type"]=="AUDIO":
+                if size+len(p)>65536:break
+                parts.append(p);size+=len(p)
+            pos+=1
+        return dict(state="end" if pos==len(records) and summary["status"] in ("complete","gap") else "open",
+                    gap=summary["status"]=="gap",next=pos,pcm_hex=b"".join(parts).hex(),
+                    summary=summary)
+
     def audio(self,ident):
         records=self.records(ident)
         if not records:return None
