@@ -71,3 +71,21 @@ class DesktopArchiveTest(unittest.TestCase):
         self.assertEqual(row["status"],"validated")
         self.assertFalse(row["playable"])
         with self.assertRaises(ValueError):self.archive.audio(row["id"])
+
+    def test_growing_playback_and_boundary(self):
+        pcm=self.voice(finish=False)
+        self.assertEqual(self.archive.boundary(),[dict(source="rx",archive="a",cursor=2)])
+        arrivals=self.archive.arrivals()
+        self.assertEqual(len(arrivals),1)
+        ident=arrivals[0]["id"]
+        self.assertEqual(arrivals[0]["first_cursor"],1)
+        part=self.archive.playback(ident)
+        self.assertEqual(part["state"],"open")
+        self.assertEqual(bytes.fromhex(part["pcm_hex"]),pcm)
+        self.assertEqual(part["next"],2)
+        base=dict(device_id="rx",boot_id="b",event_id="e",frequency_hz=156800000,channel=16)
+        self.inbox.commit("rx","a",[(dict(base,cursor=3,sequence=2,type="EVENT_END",monotonic_sample_index=1600,sample_count=1600),b"")])
+        end=self.archive.playback(ident,part["next"])
+        self.assertEqual(end["state"],"end")
+        self.assertEqual(end["pcm_hex"],"")
+        self.assertEqual(self.archive.arrivals(arrivals[0]["ordinal"]),[])
