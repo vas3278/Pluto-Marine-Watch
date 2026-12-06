@@ -2,6 +2,7 @@
 from contextlib import closing
 from .audio_archive import inspect_event, wav_bytes
 from protocol.framing import decode
+from .receiver_log import CursorExpired
 
 class LocalArchive:
     def __init__(self,log,device,channels,metrics=None):
@@ -16,18 +17,14 @@ class LocalArchive:
         return dict(sources=self.boundary(),lost_records=0,evicted_through=b["floor"],**b)
     def arrivals(self,after=0,limit=100):
         if after<0:raise ValueError("invalid cursor")
-        # Scan bounded raw records; starts alone enter playback queue.
-        b=self.log.bounds()
-        if after<b["floor"]:
-            return [dict(ordinal=b["floor"],kind="LOSS",lost=b["floor"]-after)]
-        rows=self.log.read(after,limit=limit,max_bytes=512*1024)
-        result=[]
-        for cursor,frame in rows:
-            h,_=decode(frame)
-            kind=h.get("type")
-            result.append(dict(ordinal=cursor,first_cursor=cursor,id=h.get("event_id"),
-                source=self.device,archive=self.log.archive_id,frequency_hz=h.get("frequency_hz"),
-                kind="VOICE" if kind=="EVENT_START" else "OTHER"))
+        try:
+            rows,watermark=self.log.event_starts(after,limit)
+        except CursorExpired as exc:
+            return [dict(ordinal=exc.floor,kind="LOSS",lost=exc.floor-after)]
+        result=[dict(ordinal=c,first_cursor=c,id=e,source=self.device,archive=self.log.archive_id,
+                     frequency_hz=f,kind="VOICE") for c,e,f in rows]
+        if watermark>(rows[-1][0] if rows else after):
+            result.append(dict(ordinal=watermark,kind="CURSOR"))
         return result
     def records(self,ident):
         return self.log.event_records(ident,max_bytes=4*1024*1024)
