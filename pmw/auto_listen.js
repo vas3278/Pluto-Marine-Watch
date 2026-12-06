@@ -39,7 +39,7 @@
   if(!enabled||busy)return;busy=true;const token=generation;
   try{
    const arrivals=await get('auto/arrivals?after='+cursor);if(token!==generation)return;
-   for(const a of arrivals){cursor=a.ordinal;if((selectedFrequency&&a.frequency_hz!==selectedFrequency)||a.kind!=='VOICE'||a.first_cursor<=(boundary.get(key(a))||0))continue;
+   for(const a of arrivals){cursor=a.ordinal;if(a.kind==='LOSS'){notice='Архив вытеснил '+a.lost+' блоков';continue}if((selectedFrequency&&a.frequency_hz!==selectedFrequency)||a.kind!=='VOICE'||a.first_cursor<=(boundary.get(key(a))||0))continue;
     const c=plan.get(a.frequency_hz);if(!c||!c.mode.includes('NFM'))continue;
     a.delayed=Boolean(queue.current||queue.items.length||queue.remaining());queue.add(a);
    }
