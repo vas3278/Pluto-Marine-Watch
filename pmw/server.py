@@ -36,7 +36,7 @@ def handler(store, simulator=None, receiver=None, archive=None, feed_status=None
         def do_GET(self):
             p=urlsplit(self.path); q=parse_qs(p.query)
             if p.path=='/': return self.send(Path(__file__).with_name('index.html').read_text(encoding='utf-8'),kind='text/html')
-            if p.path in ('/auto_queue.js','/auto_listen.js'): return self.send(Path(__file__).with_name(p.path[1:]).read_text(encoding='utf-8'),kind='application/javascript')
+            if p.path in ('/auto_queue.js','/auto_listen.js','/channel_history.js'): return self.send(Path(__file__).with_name(p.path[1:]).read_text(encoding='utf-8'),kind='application/javascript')
             if p.path=='/api/v1/health': return self.send({'version':'0.0.5','mode':'simulation' if simulator else ('network' if receiver else 'offline'),'radio':'not_connected','navigation':'simulated' if simulator else (receiver.snapshot()['connection'] if receiver else 'not_connected'),'ais':'simulated' if simulator else 'not_connected','asr':'not_connected'})
             if p.path=='/api/v1/desktop/health':
                 return self.send(dict(archive=archive.health() if archive else None,feed=feed_status() if feed_status else {"state":"not_configured"}))
