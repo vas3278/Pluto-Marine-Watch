@@ -15,6 +15,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --check pmw/auto_listen.js
+      - run: node --check pmw/channel_history.js
       - run: node tests/test_auto_queue.js
       - run: python -m unittest discover -s tests -v
       - run: python -m pip install -r fpga/reference/requirements.txt
