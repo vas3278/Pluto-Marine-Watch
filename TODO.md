@@ -116,4 +116,6 @@
 - [x] Audio bench byte-exact PCM, channel activity and archive navigation tests PASS Windows/Linux in CI 47707705766 (60 app + 38 DSP tests; RTL pending at inspection).
 - [ ] Marine adjustable splitters and independent persisted widths, Geek named presets, archive play/pause and progress implemented (3db4370, de82eb3, fa34803); verify current CI and browser layout interactions.
 
-**Следующий конкретный шаг:** проверить новый CI, браузерный тест интерфейса и реального аудиовыхода, устранить stale activity и измерить задержки, продолжить наполнение AIS/DSC и диагностики только реальными данными. ASR отложен.
+- [ ] Autonomous Pluto workspace: shared Marine/Geek UI served directly by receiver HTTP, LocalArchive reads existing ring, no inbox duplication; local cursor, explicit eviction warning, history and PCM API. Test CI, ARM memory/CPU/HTTP load, physical storage quota, trusted USB binding and deployment. Browser owns presentation and audio; ASR deferred.
+
+**Следующий конкретный шаг:** проверить CI локального интерфейса Pluto, нагрузку и ограничение запросов/памяти, подготовить установку и автономный стенд, затем AIS/DSC и аппаратная приёмка. ASR отложен.
