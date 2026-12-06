@@ -15,10 +15,11 @@
   el('historyRestart').disabled=busy||!selected;
   el('historyLive').disabled=!frequency;
  }
+ function updatePlayer(){el('historyPlayback').textContent=selected?(player.ended?'Конец записи':player.paused?'Пауза':'Воспроизведение')+' · '+Math.floor(player.currentTime||0)+' / '+Math.floor(Number.isFinite(player.duration)?player.duration:selected.duration_ms/1000)+' с':'';el('historyToggle').disabled=!selected;el('historyToggle').textContent=player.paused?'▶ Слушать':'Ⅱ Пауза'}
  function clear(){
   generation++;busy=false;selected=null;frequency=0;channel='';
   el('historyTitle').textContent='Архив канала не выбран';el('historyMessage').textContent='';
-  controls();
+  controls();updatePlayer();
  }
  async function neighbors(token){
   const [older,newer]=await Promise.all([query('older',selected.id),query('newer',selected.id)]);
@@ -43,7 +44,7 @@
    const details=[row.simulated?'СИМУЛЯЦИЯ':'АРХИВ',row.device_id,row.start_utc||'UTC неизвестно',(row.duration_ms/1000).toFixed(1)+' с',row.status==='gap'?'РАЗРЫВ':''].filter(Boolean).join(' | ');
    el('historyTitle').textContent=title;el('historyMessage').textContent=details;
    el('playing').textContent=title+' · Архив';el('audioSelection').textContent=title+' | '+details;
-   player.src='/api/v1/desktop/events/'+row.id+'/audio.wav';
+   player.src='/api/v1/desktop/events/'+row.id+'/audio.wav';updatePlayer();
    player.play().catch(()=>{if(token===generation)el('historyMessage').textContent=details+' | Нажмите ▶ для воспроизведения'});
    await neighbors(token);
   }catch(e){if(token===generation){busy=false;controls();el('historyMessage').textContent='Архив недоступен: '+e.message}}
@@ -54,6 +55,8 @@
   navigate(id?'current':'latest',id);
  };
  window.clearChannelHistory=clear;
+ el('historyToggle').onclick=()=>{if(!selected)return;if(player.paused)player.play().catch(()=>{});else player.pause()};
+ for(const name of ['play','pause','timeupdate','ended','loadedmetadata'])player.addEventListener(name,updatePlayer);
  el('historyOlder').onclick=()=>navigate('older',selected?.id);
  el('historyNewer').onclick=()=>navigate('newer',selected?.id);
  el('historyLatest').onclick=()=>navigate('latest');
