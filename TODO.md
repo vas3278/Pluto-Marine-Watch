@@ -169,3 +169,7 @@ Vivado and physical Pluto unavailable in current environment; CI compilation and
 - [x] Standard/Compact input ZIPs and Windows/Linux reference tests PASS, CI [47772417008](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47772417008#artifacts). RTL pending at inspection.
 - [ ] Result inspector 74b510e, UTF-8 logs 4625f81, synthetic result fixtures 69aa8b5 and Linux launcher success/failure regression 91d8c97 added; verify new CI. No hardware signoff inferred from exit code or presence of reports.
 - [ ] Linux input hash verification, Windows mock launcher test, output artifact checksums, robust report formats/DRC/clock coverage review, actual Vivado execution and board-stage exchange remain open. Next: verify current CI, finalize validated input archive and review first external Standard RESULT ZIP.
+
+### Vivado exchange — launcher integrity checkpoint
+- [ ] Portable INPUT_SHA256SUMS (4afb557), Linux checksum gate (c768793), Windows error archive on tamper (71b988e), Windows/Linux launcher regression (aa96e53), updated instructions (b6e7ea0). Verify CI success/failure/tamper logs before selecting first input artifact. CI 47773408630 for previous result inspector was queued at inspection; recheck.
+- [ ] Verify fresh input artifact from latest tested commit, actual external Vivado run, returned result report review. No hardware signoff yet.
