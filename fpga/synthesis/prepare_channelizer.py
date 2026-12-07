@@ -48,6 +48,10 @@ def prepare(directory, profile, plan_path=None, allow_extended_tuning=False):
         h=model.h[phase::8]
         coeff[phase,:len(h)]=np.rint(h*32768).astype(np.int64)
     (directory/"audio.mem").write_text("".join(f"{int(x)&65535:04x}\n" for x in coeff.flat))
+    # Canonical LF bytes regardless of host text-mode newline conversion.
+    for name in ("fir.mem","twiddle.mem","audio.mem"):
+        path=directory/name
+        path.write_bytes(path.read_text(encoding="ascii").encode("ascii"))
     digest,profile_id=fingerprint(config,directory)
     with (directory/"receiver_profile.vh").open("a") as stream:
         stream.write(f"localparam [31:0] PMW_PROFILE_ID=32'h{profile_id:08x};\n")
