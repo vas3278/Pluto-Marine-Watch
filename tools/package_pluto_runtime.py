@@ -10,7 +10,7 @@ def build(output):
     files=[]
     for directory,extensions in (("pmw",{".py",".html",".js"}),("protocol",{".py"}),("config",{".json"})):
         files.extend(p for p in (ROOT/directory).iterdir() if p.is_file() and p.suffix in extensions)
-    files.extend(ROOT/p for p in ("tools/pluto_ui_probe.py","tools/pluto_runtime.py","installation/07_AUTONOMOUS_RUNTIME.md"))
+    files.extend(ROOT/p for p in ("tools/pluto_ui_probe.py","tools/pluto_runtime.py","installation/07_AUTONOMOUS_RUNTIME.md","installation/06_AUTONOMOUS_UI_BENCH.md"))
     manifest={}
     output=Path(output)
     with zipfile.ZipFile(output,"x",compression=zipfile.ZIP_DEFLATED) as z:
