@@ -29,6 +29,7 @@ def package(output,profile):
         manifest={"format":1,"scope":"standalone_receiver_not_board","revision":revision,"vivado":"2022.2",
                   "part":"xc7z010clg225-1","profile":profile,"profile_id":config["profile_id"],
                   "profile_sha256":config["profile_sha256"],"files":{k:hashlib.sha256(v).hexdigest() for k,v in sorted(files.items())}}
+        files["INPUT_SHA256SUMS"]=("".join(f"{digest}  {name}\n" for name,digest in sorted(manifest["files"].items()))).encode("ascii")
         files["INPUT_MANIFEST.json"]=(json.dumps(manifest,indent=2)+"\n").encode()
         with zipfile.ZipFile(output,"x",compression=zipfile.ZIP_DEFLATED) as z:
             for name,data in sorted(files.items()):
