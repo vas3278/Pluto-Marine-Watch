@@ -4,6 +4,8 @@ Reference implementation for host tests; storage must be explicitly configured.
 Quota counts encoded records, not filesystem allocation.
 """
 import json
+import os
+import shutil
 from datetime import datetime, timezone
 import sqlite3
 import uuid
@@ -16,9 +18,15 @@ class CursorExpired(ValueError):
         self.floor = floor
 
 class ReceiverLog:
-    def __init__(self, path, quota_bytes):
+    def __init__(self, path, quota_bytes, physical_limit=None, reserve_bytes=0):
         if type(quota_bytes) is not int or quota_bytes <= 0:
             raise ValueError("invalid quota")
+        if physical_limit is not None and (type(physical_limit) is not int or physical_limit<1024*1024):
+            raise ValueError('physical limit must be at least 1 MiB')
+        if type(reserve_bytes) is not int or reserve_bytes<0:
+            raise ValueError('invalid storage reserve')
+        self.physical_limit=physical_limit
+        self.reserve_bytes=reserve_bytes
         self.path = str(path)
         self.quota_bytes = quota_bytes
         with closing(self.connect()) as db, db:
@@ -44,7 +52,35 @@ class ReceiverLog:
             self._evict(db)
 
     def connect(self):
-        return sqlite3.connect(self.path,timeout=5)
+        db=sqlite3.connect(self.path,timeout=5)
+        if self.physical_limit is not None:
+            page=db.execute("PRAGMA page_size").fetchone()[0]
+            # Bound main database allocation; WAL remains a separate budget.
+            db.execute("PRAGMA max_page_count="+str(self.physical_limit//page))
+            db.execute("PRAGMA wal_autocheckpoint=64")
+            db.execute("PRAGMA journal_size_limit=262144")
+        return db
+
+    def storage(self):
+        sizes={}
+        for name,suffix in (("database_bytes",""),("wal_bytes","-wal"),("shm_bytes","-shm")):
+            try:sizes[name]=os.path.getsize(self.path+suffix)
+            except FileNotFoundError:sizes[name]=0
+        total=sum(sizes.values())
+        free=shutil.disk_usage(os.path.dirname(os.path.abspath(self.path))).free
+        return dict(**sizes,total_bytes=total,filesystem_free_bytes=free,
+                    physical_limit_bytes=self.physical_limit,reserve_bytes=self.reserve_bytes,
+                    pressure=(self.physical_limit is not None and total>=self.physical_limit) or free<self.reserve_bytes)
+
+    def _storage_guard(self):
+        if self.physical_limit is None and not self.reserve_bytes:return
+        state=self.storage()
+        if state["pressure"]:
+            with closing(self.connect()) as db:
+                db.execute("PRAGMA wal_checkpoint(PASSIVE)")
+            state=self.storage()
+        if state["pressure"]:
+            raise OSError("receiver archive storage budget exhausted; recording stopped")
 
     def _evict(self, db):
         floor, used = db.execute("SELECT floor,used FROM receiver_state").fetchone()
@@ -65,6 +101,7 @@ class ReceiverLog:
             raise ValueError("invalid channel or event")
         if "cursor" in header:
             raise ValueError("cursor is receiver assigned")
+        self._storage_guard()
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             cursor = db.execute("INSERT INTO receiver_log(frequency_hz,event_id,record,size) VALUES(?,?,?,0)",(frequency,event_id,b"")).lastrowid
