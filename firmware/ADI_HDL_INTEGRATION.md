@@ -7,3 +7,5 @@ New axi_dmac: source type 1 (AXIS), destination type 0 (memory), source 64-bit, 
 Proposed addresses (not assigned): PMW control 0x43c10000, DMA 0x7c450000, PS IRQ index 10. Pinned stock BD already uses 0x41600000, 0x79020000, 0x7c400000, 0x7c420000, 0x7c430000, 0x7c440000; Linux also reserves 0x43c00000..0x43c0ffff for MathWorks. Verify actual map and IRQ mapping in Vivado before generating DT.
 Profile ID currently N (256/512); provisional, must be strengthened to fingerprint actual route/configuration before deployment.
 No TX behavior change. No device binding or flashing. Stock + PMW may exceed XC7Z010 resources: synthesis is mandatory before selecting retention of stock RX.
+
+Draft extension: `firmware/pmw_pluto_bd.tcl` (cda86f0). It assumes the module-reference sources are loaded before stock BD creation, and Vivado infers named s_axi/m_axis interfaces. Verify metadata, address segment, reset polarity and interrupt map before DT. The script has not run in Vivado. Next: reproducible pinned source preparation, profile fingerprint and elaboration; then physical resource/timing checks.
