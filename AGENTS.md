@@ -19,3 +19,6 @@ names rather than case changes or escaped identifiers.
 Reference: IEEE Std 1800-2017 Annex B; cross-check against the keyword tables
 in sv2v and universal-ctags. The project currently compiles in Icarus -g2012
 mode; this is a conservative identifier blacklist, not a syntax parser.
+
+## Required development record
+Every implementation or fix must include relevant executable regression tests and CI registration, or an explicit reason why a test requires hardware. Update TODO.md in the same work pass with commit, actual test evidence, pending/failure status and next action. Update README and affected architecture docs when behavior or architecture changes. Never mark pending CI as PASS. Preserve main and release version.
