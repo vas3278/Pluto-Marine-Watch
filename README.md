@@ -57,3 +57,5 @@ RTL requires Icarus; physical FPGA checks require Vivado. Architecture reference
 Main and release version remain untouched; new code is reviewed and tested in the development branch. No flashable PMW firmware or download is available yet.
 
 Pinned HDL source staging: see [integration guide](firmware/ADI_HDL_INTEGRATION.md). Staging is not a build or flashable image.
+
+External Vivado workflow: CI job vivado-input generates standalone Standard/Compact ZIPs. Extract a single input ZIP, run RUN_VIVADO.cmd from Vivado 2022.2 command prompt (Linux: bash RUN_VIVADO.sh with zip installed), return PMW_Vivado_RESULT.zip even on failure. No board bitstream in this first stage. Generator: firmware/package_vivado.py. Archive tests added; CI and external launcher execution pending. Linux input verification and result validation still open.
