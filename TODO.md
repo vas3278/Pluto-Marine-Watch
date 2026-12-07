@@ -1,15 +1,15 @@
 # TODO — Pluto Marine Watch
-Актуализация: 2026-12-05. Рабочая ветка: `architecture-marine-profiles`. Это единый рабочий план; архитектурные документы остаются источником требований. Не менять main и номер релиза без согласования. Выполнять задачи самостоятельно в порядке зависимостей, коммитить небольшими проверяемыми порциями, исправлять красный CI до перехода дальше. Не ждать отдельного разрешения на очередной шаг в пределах согласованной архитектуры.
+Актуализация: 2026-12-07. Рабочая ветка: `architecture-marine-profiles`. Это единый рабочий план; архитектурные документы остаются источником требований. Не менять main и номер релиза без согласования. Выполнять задачи самостоятельно в порядке зависимостей, коммитить небольшими проверяемыми порциями, исправлять красный CI до перехода дальше. Не ждать отдельного разрешения на очередной шаг в пределах согласованной архитектуры.
 
 ## 0. Исходная точка и критерии статуса
-- [x] Кандидатный частотный план: 93 физических частоты, включая обе стороны дуплекса и три цифровых канала; не нормативно верифицирован.
+- [x] Кандидатный частотный план: 93 физических частоты, включая обе стороны дуплекса: 87 NFM + 6 цифровых маршрутов; не нормативно верифицирован.
 - [x] PFB, FIR/FFT fixed-point, выбранные бины, FM, шумоподавитель, PCM 16 кГц, цифровые IQ24+24; функциональные RTL-тесты.
 - [x] DMA32 для диагностики, PMW2 компактный транспорт, PMD1 страницы 8192 байта, Python-декодеры и нативный C-распаковщик.
 - [x] Полное ядро `pmw_receiver_dma`, генератор конфигураций, сценарии Vivado, elaboration Standard и Compact в Icarus.
 - [x] Прототип автономного сервиса Pluto: архив SQLite, pre-roll, события, WAV, браузер, отдельный машинный HTTP, durable cursor, desktop inbox.
 - [x] CI [47561648625](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47561648625): Linux/Windows, native extractor, RTL; [47549638248](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47549638248): elaboration обеих конфигураций.
 - [x] Контракт интеграции ADI/DMA: [installation/05_ADI_DMA_INTEGRATION.md](installation/05_ADI_DMA_INTEGRATION.md).
-- [ ] **Не выполнены:** реальный Vivado synth/place/route, CDC, физический DMA, ARM cross-build, работа на Pluto, AIS/DSC декодеры, production storage, готовая прошивка. Не маркировать эти этапы PASS по результатам симуляции.
+- [ ] **Не выполнены:** реальный Vivado synth/place/route и физический CDC signoff, физический DMA, полное ядро/FIT, работа на Pluto, AIS/DSC декодеры, production storage, готовая прошивка. Не маркировать эти этапы PASS по результатам симуляции.
 Статусы: checkbox означает выполненный конкретный критерий; код без тестов — реализован, но не закрыт; отдельные статусы simulation / elaboration / synth / routed / hardware. Для каждого закрытия сохранять commit, CI run, команду, результаты и ограничения. Отрицательный результат аппаратного испытания тоже фиксировать.
 
 ## P0. Универсальные рабочие планы (новое согласованное требование)
@@ -82,7 +82,7 @@
 - [ ] Непрерывный тест всех маршрутов и локального архива/декодеров, одновременные voice/AIS/DSC, многоклиентский HTTP, disconnect PC, reboot, длительность/допустимые потери задать до испытаний, сохранить сырые результаты. Standard — базовый, Compact — экспериментальный.
 - [ ] Gate первой устанавливаемой версии: pinned build + routed timing/resources + hardware DMA/CDC + RF + автономный сервис/локальные AIS/DSC + recovery проверены. Если железо/инструменты недоступны, честно указать блокер, не обозначать готовность.
 
-## P1. Windows/Linux — прослушивание, машинный канал и ситуационный экран (текущий фокус разработки)
+## P1. Общий интерфейс Pluto и опциональный Windows/Linux клиент
 - [ ] **Auto listening:** first new transmission live, overlapping transmissions queued by event identity/start order and replayed from beginning, exactly 2 s pause after audible end, channel label/frequency/source/live-or-delayed/queue/countdown display, no duplicate playback; test overlapping and still-growing events, arrival during pause, reconnect and archive expiry. See desktop architecture automatic listening section.
 - [ ] **Listening-first gate:** ручное прослушивание всех голосовых частот, автоочередь одновременных сообщений без смешивания, pin/order, активность/метрики, громкость/mute/stop/skip/replay/seek, независимая запись, live/queued/archive distinction, loss counters, bench PCM/WAV, проверка Windows/Linux и аппаратный стенд. ASR/перевод отложены до аппаратной проверки. См. [Listening-first milestone](docs/DESKTOP_SITUATION_CENTER.md#listening-first-milestone-current-priority).
 - [ ] Первый рабочий UI commit 2c08f58: Marine 20/50/30 и Geek (8 общих панелей), move/resize/hide/collapse, localStorage, JSON import/export, mobile CSS. Проверить CI и браузерные взаимодействия; остаются named presets, Marine splitters, keyboard resize, real PMW1 events/audio. Спектр/DSC — честные placeholders.
@@ -122,9 +122,37 @@
 - [x] Bounded PCM suffix and corrupt sequence tests: Linux CI 47757121760 PASS; subsequent Windows/Linux CI 47757343183 PASS.
 - [ ] Physical storage guard, cached telemetry and Geek resource display; new tests and read-only probe tools/pluto_ui_probe.py; installation/06_AUTONOMOUS_UI_BENCH.md. Strict filesystem total quota and actual Pluto measurements remain open.
 
-**Следующий конкретный шаг:** проверить CI панели ресурсов и защиты хранилища, подготовить установочный комплект с проверкой Python/SQLite/носителя, провести автономный стенд Pluto, затем аппаратный DMA и AIS/DSC. ASR отложен.
+**Следующий конкретный шаг:** интеграция HDL/Device Tree и проверка Vivado; параллельно тестирование runtime/UI на ARM. См. актуальную очередь P0 ниже. ASR отложен.
 
-- [ ] Buildroot external PMW runtime package and pinned standalone rootfs build script implemented; verify Kconfig, cross-build, compressed image size and board boot before FIT/FRM integration. Python 3.11.5 recipe verified in pinned ADI Buildroot; no actual ARM build yet.
+- [x] Buildroot external PMW runtime, Python 3.11.5, SQLite and zlib: Kconfig and standalone cross-build verified. Board boot and FIT/FRM remain open.
 
 - [x] Standalone ARM userspace cross-build PASS, CI 47762362153; compressed 16793621 bytes, remaining 14663659 bytes in nominal 30 MiB partition. Board post-build omitted; final FIT/FRM not validated.
-- [ ] Epoch control AXI-Lite and ADC reset CDC tests registered; verify exact test logs. DMA ring MMIO implementation and ARM kernel object compile CI added; verify compilation, then board integration and real throughput. No Device Tree binding yet.
+- [x] AXI-Lite, reset CDC, controlled receiver start/fault/restart/stop: CI 47767914846 PASS. DMA ring MMIO driver ARM object compile: CI 47767278136 PASS. Neither constitutes hardware signoff.
+
+## P0 — актуальная очередь после контрольной точки 2026-12-07
+
+Подтверждённые результаты:
+- [x] ARM rootfs size probe: 16,793,621 bytes compressed; 14,663,659 bytes theoretical remainder of 30 MiB partition. CI [47762362153](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47762362153). No ADI post-build, no boot test.
+- [x] Kernel object ARM EABI5: [47767278136](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47767278136); Kbuild + ARMv7-A. Full linked kernel still pending.
+- [x] RTL full regression including AXI-Lite, reset CDC, controlled receiver functional scenario and Windows/Linux: [47767914846](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47767914846). Test sample order, fault and restart; not physical timing.
+
+### A. Ближайшая интеграция (в порядке зависимостей)
+- [x] Pin ADI HDL, identify raw ADC I/Q tap, HP0 candidate; create profile wrapper and draft Tcl extension (573dbb2, cda86f0). See firmware/ADI_HDL_INTEGRATION.md.
+- [ ] Verify module reference elaboration for generated Standard/Compact profiles; explicit AXI interface metadata/address aperture, memory files, reset polarity, pin widths. Add automated source preparation script checking exact upstream SHA and clean tree; no edits to user's checkout outside dedicated integration copy.
+- [ ] Strengthen profile ID to deterministic hash of routes, coefficients and format ABI, export same value to DT/runtime; verify mismatch refusal.
+- [ ] Review ADC pair validity and AD9361 reset/clock loss, FIFO Gray constraints, AXIS valid withdrawal on abort and DMAC reset/terminate sequencing; simulate fault during stalled transfer and pending page, then physical CDC report.
+- [ ] Run Vivado 2022.2 standalone Standard/Compact then stock+PMW BD validate, synth/place/route; inspect actual LUT/FF/BRAM/DSP and timing. If exceeds XC7Z010, quantify and optimize; preserve stock RX when feasible. No fabricated utilization.
+- [ ] Verify candidate 0x43c10000 control / 0x7c450000 DMA / PS-10 IRQ against generated map and DT; derive IRQ number from validated hardware. Check AXIS DMAC source width 64, TLAST/residue handling and reset; no stock channel rebinding.
+- [ ] Generate DT fragment initially disabled; exact compatible/dmas/dma-names/reg/profile; add driver Kconfig/Makefile, full linked ARM kernel and dtc checks. Keep bench property opt-in until board verification.
+- [ ] Verify DMA lifetime, terminate failures, callback ordering, read/poll/cancellation, stop under blocked read, no stale descriptor on reopen, partial pages and fault propagation. Synthetic counter >256 pages, repeated open/close, stalls/overflow/short pages; measure IRQ and throughput.
+
+### B. Автономное ПО и загрузочный образ
+- [ ] Run target Python imports and SQLite WAL test on ARM (QEMU or Pluto); verify exact launcher CLI health endpoint, real storage and clean shutdown. Reject output inside PMW source tree; no recursive local source rsync.
+- [ ] Restore ADI board post-build and generated legal/versions assets without fabricated licensing; preserve recovery and network configuration. Measure stock vs PMW rootfs and full FIT/FRM including kernel/FPGA; enforce partition limit with margin. No flash until verified.
+- [ ] External storage: quota/WAL/reserve, fault when USB disconnects; quantify CPU/RSS and per-sample dispatch, optimize bounded ingestion/native code if needed. No writes to flash by default.
+- [ ] Local Marine/Geek browser tests: pins sorted by latest RX, unpin/reorder, splitters/presets, playback previous/next, empty channel clears audio, auto overlap 2s pause, current active listening, expiry/gap and reconnect. Real headless browser + bench audio; no ASR.
+- [ ] AIS/DSC local decode with independent vectors, FCS/error rejection, raw + parsed events and local UI; retain six digital routes, do not claim decoded ASM/AMRD without implementation.
+- [ ] Hardware acceptance: early Pluto revision, out-of-spec VHF sensitivity, near/far, 93 routes simultaneous, external archive, browser and machine stream, reboot/recovery; save raw evidence and duration. ASR/translation only after listening/hardware gate.
+
+### Блокеры и правила
+Vivado and physical Pluto unavailable in current environment; CI compilation and RTL are not board tests. No flashable firmware, no version bump, main untouched. Every small commit gets verified in CI; failed or pending checks explicitly recorded. Current next task: make HDL preparation reproducible and validate profile wrapper; then resolve actual BD addresses and compile full kernel.
