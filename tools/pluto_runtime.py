@@ -1,0 +1,67 @@
+"""Preflight and foreground launch of autonomous Pluto runtime. No rootfs or flash changes."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+ROOT=Path(__file__).resolve().parents[1]
+def preflight(storage,quota,physical,reserve):
+    if sys.version_info<(3,10):raise RuntimeError("Python >=3.10 required")
+    import sqlite3
+    if not 0<quota<physical or physical<1048576 or reserve<0:raise ValueError("invalid budgets")
+    storage=Path(storage).resolve(strict=True)
+    if not storage.is_dir():raise ValueError("storage must be an existing directory")
+    # Require explicit separate filesystem, not the root filesystem or /tmp.
+    if storage.stat().st_dev==Path("/").stat().st_dev or storage==Path("/tmp") or Path("/tmp") in storage.parents:
+        raise ValueError("use a dedicated external storage filesystem")
+    if shutil.disk_usage(storage).free<physical+reserve:raise OSError("insufficient free storage for budgets")
+    with tempfile.TemporaryDirectory(dir=storage,prefix=".pmw-check-") as d:
+        db=sqlite3.connect(str(Path(d)/"probe.sqlite"))
+        try:
+            if db.execute("PRAGMA journal_mode=WAL").fetchone()[0]!="wal":raise RuntimeError("WAL unsupported")
+            db.execute("CREATE TABLE probe (x INTEGER)")
+            db.execute("INSERT INTO probe VALUES (1)")
+            db.commit()
+            if db.execute("SELECT x FROM probe").fetchone()[0]!=1:raise RuntimeError("SQLite write check failed")
+        finally:db.close()
+    manifest=ROOT/"MANIFEST.json"
+    if manifest.exists():
+        for name,digest in json.loads(manifest.read_text())["sha256"].items():
+            file=(ROOT/name).resolve()
+            if ROOT not in file.parents or hashlib.sha256(file.read_bytes()).hexdigest()!=digest:
+                raise RuntimeError("bundle integrity failure: "+name)
+    return dict(python=sys.version.split()[0],sqlite=sqlite3.sqlite_version,storage=str(storage),
+                free_bytes=shutil.disk_usage(storage).free,quota_bytes=quota,physical_limit_bytes=physical,reserve_bytes=reserve)
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("action",choices=("check","start"))
+    p.add_argument("--storage",type=Path,required=True)
+    p.add_argument("--quota-bytes",type=int,required=True)
+    p.add_argument("--physical-limit",type=int,required=True)
+    p.add_argument("--reserve-bytes",type=int,required=True)
+    p.add_argument("--input",type=Path)
+    p.add_argument("--input-format",choices=("pmw1","dma32","dma_compact","dma_pages"),default="pmw1")
+    p.add_argument("--ui-bind",default="127.0.0.1")
+    p.add_argument("--port",type=int,default=8090)
+    p.add_argument("--machine-port",type=int,default=8091)
+    a=p.parse_args()
+    try:
+        report=preflight(a.storage,a.quota_bytes,a.physical_limit,a.reserve_bytes)
+        print(json.dumps(report,indent=2),flush=True)
+        if a.action=="check":return 0
+        args=[sys.executable,"-m","pmw.receiver_service" if a.input else "pmw.receiver_http",
+              "--db",str(Path(report["storage"])/"ring.sqlite"),"--quota-bytes",str(a.quota_bytes),
+              "--physical-limit",str(a.physical_limit),"--reserve-bytes",str(a.reserve_bytes),
+              "--port",str(a.port),"--machine-port",str(a.machine_port)]
+        if a.input:args+=["--input",str(a.input.resolve(strict=True)),"--input-format",a.input_format,"--ui-bind",a.ui_bind]
+        elif a.ui_bind!="127.0.0.1":raise ValueError("archive-only bench uses SSH forwarding")
+        os.chdir(ROOT)
+        os.execv(sys.executable,args)
+    except (OSError,ValueError,RuntimeError,ImportError) as exc:
+        print("PMW preflight failed: "+str(exc),file=sys.stderr)
+        return 2
+if __name__=="__main__":raise SystemExit(main())
