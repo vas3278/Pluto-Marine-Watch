@@ -186,6 +186,8 @@ def audio_vectors(work):
 def main():
     with tempfile.TemporaryDirectory() as work:
         work=Path(work)
+        subprocess.run(["iverilog","-g2012","-s","tb_epoch_axil","-o",str(work/"epoch.vvp"),str(ROOT/"fpga/rtl/pmw_epoch_control.sv"),str(ROOT/"fpga/rtl/pmw_epoch_axil.sv"),str(ROOT/"fpga/testbench/tb_epoch_axil.sv")],check=True,cwd=work)
+        subprocess.run(["vvp",str(work/"epoch.vvp")],check=True,cwd=work)
         (work/"frontend.mem").write_text("0001\n"*64)
         export_twiddles(work/"twiddle.mem",256)
         rng=np.random.default_rng(45)
