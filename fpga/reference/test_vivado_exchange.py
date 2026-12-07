@@ -1,4 +1,7 @@
 import hashlib
+import os
+import shutil
+import subprocess
 import json
 from pathlib import Path
 import tempfile
@@ -25,3 +28,21 @@ class VivadoExchangeTests(unittest.TestCase):
                     self.assertIn(name,m["files"])
                 self.assertEqual(m["profile_id"],json.loads(z.read("generated/profile.json"))["profile_id"])
             with self.assertRaises(FileExistsError):package(output,"standard")
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("zip"),"Linux zip required")
+    def test_linux_launcher_failure_and_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);archive=root/"input.zip";package(archive,"compact")
+            for code in (0,7):
+                work=root/str(code);work.mkdir()
+                with zipfile.ZipFile(archive) as z:z.extractall(work)
+                fake=work/"fake_vivado"
+                fake.write_text('#!/bin/sh\nif [ "$1" = "-version" ]; then echo "Vivado v2022.2"; exit 0; fi\necho mock > generated/utilization_synth.rpt\nexit '+str(code)+'\n')
+                fake.chmod(0o755)
+                env=dict(os.environ,PMW_VIVADO=str(fake))
+                run=subprocess.run(["bash","RUN_VIVADO.sh"],cwd=work,env=env,timeout=30)
+                self.assertEqual(run.returncode,code)
+                with zipfile.ZipFile(work/"PMW_Vivado_RESULT.zip") as z:
+                    self.assertEqual(json.loads(z.read("status.json"))["exit_code"],code)
+                    self.assertIn("utilization_synth.rpt",z.namelist())
+                    self.assertIn("INPUT_MANIFEST.json",z.namelist())
