@@ -35,16 +35,18 @@ def main():
     run(*make,"zynq_pluto_defconfig")
     cfg=out/".config"
     lines=cfg.read_text().splitlines()
-    symbols=("BR2_PACKAGE_PMW_RUNTIME",)
+    symbols=("BR2_PACKAGE_PMW_RUNTIME","BR2_ROOTFS_POST_BUILD_SCRIPT")
     lines=[line for line in lines if not any(line.startswith(sym+"=") or line=="# "+sym+" is not set" for sym in symbols)]
-    cfg.write_text("\n".join(lines+[sym+"=y" for sym in symbols])+"\n")
+    cfg.write_text("\n".join(lines+["BR2_PACKAGE_PMW_RUNTIME=y",'BR2_ROOTFS_POST_BUILD_SCRIPT=""'])+"\n")
     run(*make,"olddefconfig")
     configured=set(cfg.read_text().splitlines())
     for sym in ("BR2_PACKAGE_PMW_RUNTIME","BR2_PACKAGE_PYTHON3","BR2_PACKAGE_PYTHON3_SQLITE","BR2_PACKAGE_SQLITE","BR2_PACKAGE_PYTHON3_ZLIB"):
         if sym+"=y" not in configured:raise RuntimeError("required configuration not enabled: "+sym)
-    print("PMW runtime configuration verified")
+    if 'BR2_ROOTFS_POST_BUILD_SCRIPT=""' not in configured:raise RuntimeError("standalone rootfs must omit ADI board packaging")
+    print("PMW runtime configuration verified; board post-build intentionally disabled")
     if a.configure_only:return
     run(*make,"-j"+str(a.jobs),"BUSYBOX_CONFIG_FILE="+str(br/"board/pluto/busybox-1.25.0.config"),"all")
+    run(*make,"legal-info")
     target=out/"target"
     for path in ("usr/bin/python3","usr/bin/pmw-runtime","opt/pmw/pmw/index.html","opt/pmw/pmw/receiver_service.py"):
         if not (target/path).exists():raise RuntimeError("missing target file: "+path)
@@ -54,7 +56,7 @@ def main():
     with gzip.open(image,"rb") as stream:
         for chunk in iter(lambda:stream.read(1024*1024),b""):unpacked+=len(chunk)
     partition=30*1024*1024
-    report=dict(kind="PMW_USERSPACE_ONLY_NOT_FLASHABLE",rootfs=str(image),
+    report=dict(kind="PMW_USERSPACE_ONLY_NOT_FLASHABLE",board_post_build=False,rootfs=str(image),
                 compressed_bytes=image.stat().st_size,uncompressed_cpio_bytes=unpacked,
                 sha256=hashlib.sha256(image.read_bytes()).hexdigest(),
                 firmware_partition_bytes=partition,
