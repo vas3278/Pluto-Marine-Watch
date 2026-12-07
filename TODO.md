@@ -139,7 +139,7 @@
 ### A. Ближайшая интеграция (в порядке зависимостей)
 - [x] Pin ADI HDL, identify raw ADC I/Q tap, HP0 candidate; create profile wrapper and draft Tcl extension (573dbb2, cda86f0). See firmware/ADI_HDL_INTEGRATION.md.
 - [ ] Verify module reference elaboration for generated Standard/Compact profiles; explicit AXI interface metadata/address aperture, memory files, reset polarity, pin widths. Add automated source preparation script checking exact upstream SHA and clean tree; no edits to user's checkout outside dedicated integration copy.
-- [ ] Strengthen profile ID to deterministic hash of routes, coefficients and format ABI, export same value to DT/runtime; verify mismatch refusal.
+- [ ] Profile fingerprint implemented (a35f13c, ea27a1f), regression added (f47a602), wrapper elaboration added (a9d47a9); verify CI, cross-platform canonical coefficient bytes, export same value to DT/runtime and test mismatch refusal.
 - [ ] Review ADC pair validity and AD9361 reset/clock loss, FIFO Gray constraints, AXIS valid withdrawal on abort and DMAC reset/terminate sequencing; simulate fault during stalled transfer and pending page, then physical CDC report.
 - [ ] Run Vivado 2022.2 standalone Standard/Compact then stock+PMW BD validate, synth/place/route; inspect actual LUT/FF/BRAM/DSP and timing. If exceeds XC7Z010, quantify and optimize; preserve stock RX when feasible. No fabricated utilization.
 - [ ] Verify candidate 0x43c10000 control / 0x7c450000 DMA / PS-10 IRQ against generated map and DT; derive IRQ number from validated hardware. Check AXIS DMAC source width 64, TLAST/residue handling and reset; no stock channel rebinding.
@@ -155,4 +155,4 @@
 - [ ] Hardware acceptance: early Pluto revision, out-of-spec VHF sensitivity, near/far, 93 routes simultaneous, external archive, browser and machine stream, reboot/recovery; save raw evidence and duration. ASR/translation only after listening/hardware gate.
 
 ### Блокеры и правила
-Vivado and physical Pluto unavailable in current environment; CI compilation and RTL are not board tests. No flashable firmware, no version bump, main untouched. Every small commit gets verified in CI; failed or pending checks explicitly recorded. Current next task: make HDL preparation reproducible and validate profile wrapper; then resolve actual BD addresses and compile full kernel.
+Vivado and physical Pluto unavailable in current environment; CI compilation and RTL are not board tests. No flashable firmware, no version bump, main untouched. Every small commit gets verified in CI; failed or pending checks explicitly recorded. Current next task: check fingerprint and wrapper CI, then make pinned HDL source preparation reproducible, resolve actual BD addresses and compile full kernel.
