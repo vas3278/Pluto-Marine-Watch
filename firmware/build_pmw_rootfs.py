@@ -4,6 +4,8 @@ Does not build, flash or publish a complete firmware image.
 """
 import argparse
 import json
+import gzip
+import hashlib
 from pathlib import Path
 import subprocess
 
@@ -48,5 +50,18 @@ def main():
         if not (target/path).exists():raise RuntimeError("missing target file: "+path)
     image=out/"images/rootfs.cpio.gz"
     if not image.is_file():raise RuntimeError("missing rootfs image")
-    print(json.dumps(dict(kind="PMW_USERSPACE_ONLY_NOT_FLASHABLE",rootfs=str(image),bytes=image.stat().st_size),indent=2))
+    unpacked=0
+    with gzip.open(image,"rb") as stream:
+        for chunk in iter(lambda:stream.read(1024*1024),b""):unpacked+=len(chunk)
+    partition=30*1024*1024
+    report=dict(kind="PMW_USERSPACE_ONLY_NOT_FLASHABLE",rootfs=str(image),
+                compressed_bytes=image.stat().st_size,uncompressed_cpio_bytes=unpacked,
+                sha256=hashlib.sha256(image.read_bytes()).hexdigest(),
+                firmware_partition_bytes=partition,
+                remaining_for_kernel_fpga_fit_bytes=partition-image.stat().st_size,
+                ram_nominal_bytes=512*1024*1024,
+                full_image_fit_verified=False)
+    (out/"pmw-rootfs-report.json").write_text(json.dumps(report,indent=2)+"\n")
+    print(json.dumps(report,indent=2))
+    if image.stat().st_size>=partition:raise RuntimeError("rootfs alone exceeds firmware partition")
 if __name__=="__main__":main()
