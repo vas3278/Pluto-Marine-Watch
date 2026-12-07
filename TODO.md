@@ -118,4 +118,8 @@
 
 - [ ] Autonomous Pluto workspace: shared Marine/Geek UI served directly by receiver HTTP, LocalArchive reads existing ring, no inbox duplication; local cursor, explicit eviction warning, history and PCM API. Test CI, ARM memory/CPU/HTTP load, physical storage quota, trusted USB binding and deployment. Browser owns presentation and audio; ASR deferred.
 
-**Следующий конкретный шаг:** проверить CI локального интерфейса Pluto, нагрузку и ограничение запросов/памяти, подготовить установку и автономный стенд, затем AIS/DSC и аппаратная приёмка. ASR отложен.
+- [x] Local receiver ring UI and indexed starts: CI 47708692303, Windows/Linux 61 app + 38 DSP, RTL PASS.
+- [x] Bounded PCM suffix and corrupt sequence tests: Linux CI 47757121760 PASS; subsequent Windows/Linux CI 47757343183 PASS.
+- [ ] Physical storage guard, cached telemetry and Geek resource display; new tests and read-only probe tools/pluto_ui_probe.py; installation/06_AUTONOMOUS_UI_BENCH.md. Strict filesystem total quota and actual Pluto measurements remain open.
+
+**Следующий конкретный шаг:** проверить CI панели ресурсов и защиты хранилища, подготовить установочный комплект с проверкой Python/SQLite/носителя, провести автономный стенд Pluto, затем аппаратный DMA и AIS/DSC. ASR отложен.
