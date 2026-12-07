@@ -159,3 +159,8 @@ Vivado and physical Pluto unavailable in current environment; CI compilation and
 
 - [ ] Pinned HDL staging export e79ded8, fixture regression test_hdl_staging.py added; validate CI, real pinned tree export, then install BD hook and Vivado sources. Export alone does not apply hook or build FPGA.
 - [ ] CI 47770916460 logs show sqlite3.OperationalError unable to open database file and Windows connection abort despite green application tests; reproduce and fix HTTP worker lifecycle, add regression and assert clean shutdown.
+
+### External Vivado exchange (agreed workflow)
+- [ ] Standalone Standard/Compact input ZIP generator, Windows/Linux launchers and manifest tests added; verify CI and download artifact. User runs Vivado 2022.2 on separate PC and returns one RESULT ZIP per run, even on failure. No board bitstream yet.
+- [ ] Test launchers with mock Vivado success/failure, Linux input hash verification, result manifest validator, report parsing; verify actual external run and hold/setup/DRC before accepting.
+- [ ] Extend same exchange to pinned full ADI board HDL after standalone resource gate. Include source revision, profile, logs, timing/CDC/utilization, address map, bitstream only after validated board build. Update tests/TODO at each step.
