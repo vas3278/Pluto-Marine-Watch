@@ -1,0 +1,32 @@
+name: PMW ARM kernel compile
+on:
+  push:
+    paths:
+      - 'arm/kernel/**'
+      - '.github/workflows/kernel.yml'
+      - 'firmware/upstream-lock.json'
+  workflow_dispatch:
+jobs:
+  compile:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-linux-gnueabihf binutils-arm-linux-gnueabihf bc bison flex libssl-dev libelf-dev
+      - name: Fetch exact kernel revision
+        run: |
+          git init "$RUNNER_TEMP/linux"
+          git -C "$RUNNER_TEMP/linux" remote add origin https://github.com/analogdevicesinc/linux.git
+          revision=$(python3 -c 'import json;print(json.load(open("firmware/upstream-lock.json"))["submodules"]["linux"])')
+          git -C "$RUNNER_TEMP/linux" fetch --depth 1 origin "$revision"
+          git -C "$RUNNER_TEMP/linux" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/linux" rev-parse HEAD)" = "$revision"
+      - name: Compile driver object for ARM (no device binding)
+        run: |
+          kernel="$RUNNER_TEMP/linux"
+          cp arm/kernel/pmw_rx_ring_bench.c "$kernel/drivers/dma/"
+          make -C "$kernel" ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- zynq_pluto_defconfig
+          make -C "$kernel" ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- -j2 prepare
+          make -C "$kernel" ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- -j2 drivers/dma/pmw_rx_ring_bench.o
+          file "$kernel/drivers/dma/pmw_rx_ring_bench.o"
+          arm-linux-gnueabihf-readelf -h "$kernel/drivers/dma/pmw_rx_ring_bench.o" | grep -E 'Machine:.*ARM'
