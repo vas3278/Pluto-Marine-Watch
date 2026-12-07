@@ -1,6 +1,7 @@
 """Prepare reproducible standalone channelizer synthesis inputs."""
 import argparse
 import json
+import hashlib
 from pathlib import Path
 import sys
 ROOT=Path(__file__).resolve().parents[2]
@@ -11,6 +12,14 @@ from export_twiddles import export_twiddles
 from pmw.plan_builder import build
 from resampler import AudioResampler
 import numpy as np
+
+def fingerprint(config, directory):
+    """Canonical configuration and exact generated coefficient bytes, ABI v1."""
+    manifest={"abi":1,"config":config,"coefficients":{
+        name:hashlib.sha256((directory/name).read_bytes()).hexdigest()
+        for name in ("fir.mem","twiddle.mem","audio.mem")}}
+    digest=hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")).hexdigest()
+    return digest,int(digest[:8],16)
 
 def prepare(directory, profile, plan_path=None, allow_extended_tuning=False):
     directory=Path(directory).resolve()
@@ -39,6 +48,10 @@ def prepare(directory, profile, plan_path=None, allow_extended_tuning=False):
         h=model.h[phase::8]
         coeff[phase,:len(h)]=np.rint(h*32768).astype(np.int64)
     (directory/"audio.mem").write_text("".join(f"{int(x)&65535:04x}\n" for x in coeff.flat))
+    digest,profile_id=fingerprint(config,directory)
+    with (directory/"receiver_profile.vh").open("a") as stream:
+        stream.write(f"localparam [31:0] PMW_PROFILE_ID=32'h{profile_id:08x};\n")
+    config.update(profile_sha256=digest,profile_id=profile_id,profile_abi=1)
     (directory/"profile.json").write_text(json.dumps(config,indent=2)+"\n")
     return directory
 
