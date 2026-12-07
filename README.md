@@ -9,7 +9,7 @@
 ## Архитектура разработки
 
 - Standard: 12.8 MS/s, FFT512/hop256, 25 kHz, LO159.025 MHz. Compact: 6.4 MS/s FFT256/hop128, экспериментальный.
-- FPGA: ADC CDC, PFB/FFT, NFM, squelch, PCM16 at 16 kHz, digital IQ, compact PMW2 and 8192-byte PMD1 pages, AXI-Lite epoch control.
+- FPGA: generated profile SHA-256 fingerprint (32-bit hardware compatibility ID; new regression pending), ADC CDC, PFB/FFT, NFM, squelch, PCM16 at 16 kHz, digital IQ, compact PMW2 and 8192-byte PMD1 pages, AXI-Lite epoch control.
 - ARM: dedicated DMAengine ring 256 pages (2 MiB), Python runtime/SQLite, local archive and HTTP UI/machine stream. Driver compiled, not tested on hardware.
 - Browser: shared Marine/Geek, history/playback, pins, layouts, diagnostics; actual browser/Pluto performance acceptance pending.
 - ADI v0.38, Vivado 2022.2, exact submodule pins in [upstream lock](firmware/upstream-lock.json).
