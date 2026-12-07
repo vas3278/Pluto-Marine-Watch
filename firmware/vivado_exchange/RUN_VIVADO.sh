@@ -6,7 +6,9 @@ mkdir RESULT
 cp INPUT_MANIFEST.json RESULT/
 code=1
 vivado="${PMW_VIVADO:-vivado}"
-if "$vivado" -version >RESULT/version.txt 2>&1 && grep -Eq 'Vivado v2022\.2([^0-9]|$)' RESULT/version.txt; then
+if ! sha256sum --strict -c INPUT_SHA256SUMS >RESULT/input_check.txt 2>&1; then
+  echo "Input checksum verification failed" >RESULT/launcher_error.txt
+elif "$vivado" -version >RESULT/version.txt 2>&1 && grep -Eq 'Vivado v2022\.2([^0-9]|$)' RESULT/version.txt; then
   set +e
   "$vivado" -mode batch -source fpga/synthesis/synth_receiver.tcl -log "$PWD/RESULT/vivado.log" -journal "$PWD/RESULT/vivado.jou" -tclargs generated >RESULT/console.txt 2>&1
   code=$?
