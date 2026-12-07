@@ -209,6 +209,8 @@ def main():
         subprocess.run(["vvp",str(work/"cdc.vvp")],check=True,cwd=work)
         subprocess.run(["iverilog","-g2012","-s","tb_receiver_cdc","-o",str(work/"receiver_cdc.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],str(ROOT/"fpga/testbench/tb_receiver_cdc.sv")],check=True,cwd=work)
         subprocess.run(["vvp",str(work/"receiver_cdc.vvp")],check=True,cwd=work)
+        subprocess.run(["iverilog","-g2012","-s","tb_receiver_controlled","-o",str(work/"controlled_test.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],str(ROOT/"fpga/testbench/tb_receiver_controlled.sv")],check=True,cwd=work)
+        subprocess.run(["vvp",str(work/"controlled_test.vvp")],check=True,cwd=work)
         fm_vectors(work)
         phase_vectors(work)
         demod_vectors(work)
