@@ -1,5 +1,7 @@
 """Shared browser API backed directly by the receiver ring, without a desktop inbox."""
 from contextlib import closing
+from collections import OrderedDict
+from threading import RLock
 from .audio_archive import inspect_event, wav_bytes
 from protocol.framing import decode
 from .receiver_log import CursorExpired
@@ -10,6 +12,8 @@ class LocalArchive:
         self.device=device
         self.channels=channels
         self.metrics=metrics or (lambda:{})
+        self._cache=OrderedDict()
+        self._cache_lock=RLock()
     def boundary(self):
         return [dict(source=self.device,archive=self.log.archive_id,cursor=self.log.bounds()["latest"],local_cursor=True)]
     def health(self):
@@ -29,6 +33,17 @@ class LocalArchive:
     def records(self,ident):
         return self.log.event_records(ident,max_bytes=4*1024*1024)
     def summary(self,ident):
+        # Cache only validated closed events, never open recordings. Cache holds
+        # metadata, not audio. Check retention before reusing a cached summary.
+        with closing(self.log.connect()) as db,db:
+            db.execute("BEGIN")
+            row=db.execute("SELECT MIN(cursor),MAX(cursor) FROM receiver_log WHERE event_id=?",(ident,)).fetchone()
+        if row[0] is None:return None
+        key=(ident,row[0],row[1])
+        with self._cache_lock:
+            if key in self._cache:
+                self._cache.move_to_end(key)
+                return dict(self._cache[key])
         records=self.records(ident)
         if not records:return None
         h=records[0][0]
@@ -36,8 +51,14 @@ class LocalArchive:
             return dict(id=ident,kind="DATA",frequency_hz=h.get("frequency_hz"),device_id=h.get("device_id"),
                 format=h.get("format"),start_utc=h.get("start_utc"),status="validated" if h.get("integrity_valid") is True else "unverified",
                 playable=False,simulated=h.get("simulated") is True,duration_ms=None)
-        s,_=inspect_event(records)
-        return dict(s,id=ident,kind="VOICE",simulated=h.get("simulated") is True)
+        summary,_=inspect_event(records)
+        result=dict(summary,id=ident,kind="VOICE",simulated=h.get("simulated") is True)
+        if summary["playable"] and h.get("cursor")==row[0] and records[-1][0].get("cursor")==row[1]:
+            with self._cache_lock:
+                self._cache[key]=dict(result)
+                self._cache.move_to_end(key)
+                while len(self._cache)>256:self._cache.popitem(last=False)
+        return result
     def list(self,frequency=None,limit=30):
         result=[]
         for ident in self.log.recent_event_ids(frequency,limit):
