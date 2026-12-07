@@ -14,6 +14,7 @@ class LocalArchive:
         self.metrics=metrics or (lambda:{})
         self._cache=OrderedDict()
         self._cache_lock=RLock()
+        self._playback_cache=OrderedDict()
     def boundary(self):
         return [dict(source=self.device,archive=self.log.archive_id,cursor=self.log.bounds()["latest"],local_cursor=True)]
     def health(self):
@@ -87,20 +88,58 @@ class LocalArchive:
             if s and s["playable"]:return s
         return None
     def playback(self,ident,after=0):
-        if not 0<=after<=10000:raise ValueError("invalid sequence")
-        records=self.records(ident)
-        if not records:return None
-        s,_=inspect_event(records)
-        if s["status"]=="incomplete" or after>len(records):
-            return dict(state="error",reason="incomplete or evicted recording",next=after,pcm_hex="")
-        pos=after;parts=[];size=0
-        for h,p in records[after:]:
-            if h["type"]=="AUDIO":
-                if size+len(p)>65536:break
-                parts.append(p);size+=len(p)
-            pos+=1
-        return dict(state="end" if pos==len(records) and s["status"] in ("complete","gap") else "open",
-                    gap=s["status"]=="gap",next=pos,pcm_hex=b"".join(parts).hex(),summary=s)
+        """Read a bounded suffix. Keep only validated prefix metadata, not PCM."""
+        if not isinstance(ident,str) or not 1<=len(ident)<=128 or not 0<=after<=10000:
+            raise ValueError("invalid playback query")
+        def error(reason):
+            return dict(state="error",reason=reason,next=after,pcm_hex="")
+        with closing(self.log.connect()) as db,db:
+            db.execute("BEGIN")
+            row=db.execute("SELECT cursor,record FROM receiver_log WHERE event_id=? ORDER BY cursor LIMIT 1",(ident,)).fetchone()
+            if row is None:return None
+            first_cursor,frame=row
+            first,_=decode(frame)
+            if first.get("type")!="EVENT_START" or first.get("sequence")!=0 or type(first.get("monotonic_sample_index")) is not int:
+                return error("incomplete or evicted recording")
+            key=(ident,first_cursor,after)
+            with self._cache_lock:
+                prefix=self._playback_cache.get(key)
+            if after==0:
+                cursor=first_cursor;pos=1;expected=first["monotonic_sample_index"];count=0;gap=False;ended=False
+            elif prefix is not None:
+                cursor,pos,expected,count,gap,ended=prefix
+            else:
+                # A retry may miss the bounded metadata cache. Restart explicitly;
+                # do not deliver an unvalidated suffix.
+                return error("playback checkpoint expired; restart recording")
+            parts=[];size=0;reason=None
+            for c,frame in db.execute("SELECT cursor,record FROM receiver_log WHERE event_id=? AND cursor>? ORDER BY cursor LIMIT 128",(ident,cursor)):
+                h,p=decode(frame)
+                if ended or h.get("sequence")!=pos or any(h.get(k)!=first.get(k) for k in ("device_id","boot_id","event_id","frequency_hz","channel")):
+                    return error("invalid event sequence")
+                kind=h.get("type")
+                if kind=="AUDIO":
+                    if (h.get("codec")!="pcm_s16le" or h.get("sample_rate_hz")!=16000 or h.get("channels")!=1 or len(p)%2 or h.get("monotonic_sample_index")!=expected):
+                        return error("invalid PCM block")
+                    if len(p)>65536:return error("PCM block exceeds budget")
+                    if size+len(p)>65536:break
+                    parts.append(p);size+=len(p);count+=len(p)//2;expected+=len(p)//2
+                elif kind=="GAP":gap=True
+                elif kind=="EVENT_END":
+                    if h.get("sample_count")!=count or h.get("monotonic_sample_index")!=expected:return error("invalid event end")
+                    ended=True;reason=h.get("reason")
+                else:return error("unexpected event record")
+                cursor=c;pos+=1
+            if ended and db.execute("SELECT 1 FROM receiver_log WHERE event_id=? AND cursor>? LIMIT 1",(ident,cursor)).fetchone():
+                return error("records after event end")
+        with self._cache_lock:
+            checkpoint=(ident,first_cursor,pos)
+            self._playback_cache[checkpoint]=(cursor,pos,expected,count,gap,ended)
+            self._playback_cache.move_to_end(checkpoint)
+            while len(self._playback_cache)>512:self._playback_cache.popitem(last=False)
+        return dict(state="end" if ended else "open",gap=gap,next=pos,pcm_hex=b"".join(parts).hex(),
+                    summary=dict(event_id=ident,frequency_hz=first.get("frequency_hz"),duration_ms=count/16,
+                                 status="gap" if ended and gap else "complete" if ended else "open",reason=reason))
     def audio(self,ident):
         records=self.records(ident)
         if not records:return None
