@@ -1,0 +1,48 @@
+name: PMW Buildroot configuration
+on:
+  push:
+    paths:
+      - 'firmware/**'
+      - '.github/workflows/buildroot.yml'
+  workflow_dispatch:
+    inputs:
+      build_rootfs:
+        description: Cross-build complete userspace rootfs (no flash image)
+        type: boolean
+        default: false
+jobs:
+  configure:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y build-essential bc bison flex rsync unzip cpio file libncurses-dev
+      - name: Fetch pinned ADI and Buildroot
+        run: |
+          git clone --depth 1 --branch v0.38 https://github.com/analogdevicesinc/plutosdr-fw.git "$RUNNER_TEMP/adi"
+          git -C "$RUNNER_TEMP/adi" submodule update --init --depth 1 buildroot
+      - name: Verify Kconfig
+        run: python3 firmware/build_pmw_rootfs.py --adi "$RUNNER_TEMP/adi" --output "$RUNNER_TEMP/pmw-config" --configure-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pmw-buildroot-config
+          path: ${{ runner.temp }}/pmw-config/.config
+          include-hidden-files: true
+          if-no-files-found: error
+  userspace:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_rootfs
+    needs: configure
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y build-essential bc bison flex rsync unzip cpio file libncurses-dev wget python3
+      - run: |
+          git clone --depth 1 --branch v0.38 https://github.com/analogdevicesinc/plutosdr-fw.git "$RUNNER_TEMP/adi"
+          git -C "$RUNNER_TEMP/adi" submodule update --init --depth 1 buildroot
+      - run: python3 firmware/build_pmw_rootfs.py --adi "$RUNNER_TEMP/adi" --output "$RUNNER_TEMP/pmw-build" --jobs 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pmw-userspace-size-report
+          path: ${{ runner.temp }}/pmw-build/pmw-rootfs-report.json
+          if-no-files-found: error
