@@ -190,6 +190,8 @@ def main():
         subprocess.run(["vvp",str(work/"epoch.vvp")],check=True,cwd=work)
         subprocess.run(["iverilog","-g2012","-s","tb_epoch_reset_cdc","-o",str(work/"epoch_cdc.vvp"),str(ROOT/"fpga/rtl/pmw_epoch_reset_cdc.sv"),str(ROOT/"fpga/testbench/tb_epoch_reset_cdc.sv")],check=True,cwd=work)
         subprocess.run(["vvp",str(work/"epoch_cdc.vvp")],check=True,cwd=work)
+        subprocess.run(["iverilog","-g2012","-s","pmw_receiver_controlled","-o",str(work/"controlled.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))]],check=True,cwd=work)
+        print("PASS controlled receiver elaboration",flush=True)
         (work/"frontend.mem").write_text("0001\n"*64)
         export_twiddles(work/"twiddle.mem",256)
         rng=np.random.default_rng(45)
