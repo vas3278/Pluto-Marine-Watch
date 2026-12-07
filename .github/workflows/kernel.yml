@@ -28,6 +28,6 @@ jobs:
           printf '\nobj-y += pmw_rx_ring_bench.o\n' >> "$kernel/drivers/dma/Makefile"
           make -C "$kernel" ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- zynq_pluto_defconfig
           make -C "$kernel" ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- -j2 prepare
-          make -C "$kernel" ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- -j2 drivers/dma/pmw_rx_ring_bench.o
+          make -C "$kernel" ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- -j2 KCFLAGS=-march=armv7-a drivers/dma/pmw_rx_ring_bench.o
           file "$kernel/drivers/dma/pmw_rx_ring_bench.o"
           arm-linux-gnueabihf-readelf -h "$kernel/drivers/dma/pmw_rx_ring_bench.o" | grep -E 'Machine:.*ARM'
