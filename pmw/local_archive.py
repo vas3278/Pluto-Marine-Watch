@@ -152,7 +152,7 @@ class LocalArchive:
             f=c["frequency_hz"];a=activity.get(f,{});m=metrics.get(f)
             if not a and m is None:continue
             snr=None
-            if m and m.get("power_sum",0)>0 and m.get("noise_sum",0)>0:
+            if m and not m.get("stale") and m.get("power_sum",0)>0 and m.get("noise_sum",0)>0:
                 import math
                 snr=10*math.log10(m["power_sum"]/m["noise_sum"])
             result.append(dict(frequency_hz=f,source=self.device,id=a.get("last_event"),
