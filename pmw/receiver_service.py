@@ -97,7 +97,13 @@ class ReceiverService:
                 self.metrics.clear()
             raise
         finally:
-            self.audio.close(fault=failed)
+            try:
+                self.audio.close(fault=failed)
+            except Exception as exc:
+                with self.lock:
+                    self.last_error=str(exc)
+                    self.state="adapter_error"
+                raise
             with self.lock:
                 if self.state!="adapter_error":
                     self.state="adapter_eof"
@@ -106,6 +112,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--db",required=True)
     p.add_argument("--quota-bytes",type=int,required=True)
+    p.add_argument("--physical-limit",type=int)
+    p.add_argument("--reserve-bytes",type=int,default=0)
     p.add_argument("--input",required=True,help="Adapter file or named pipe")
     p.add_argument("--input-format",choices=("pmw1","dma32","dma_compact","dma_pages"),default="pmw1")
     p.add_argument("--device-id",default="pluto")
@@ -117,7 +125,7 @@ def main():
     p.add_argument("--allow-extended-tuning",action="store_true")
     args=p.parse_args()
     plan=json.loads((args.plan or Path(__file__).resolve().parents[1]/"config/marine_default.json").read_text())
-    log=ReceiverLog(args.db,args.quota_bytes)
+    log=ReceiverLog(args.db,args.quota_bytes,args.physical_limit,args.reserve_bytes)
     service=ReceiverService(log,plan,args.device_id,args.profile,allow_extended_tuning=args.plan is None or args.allow_extended_tuning)
     def ingest():
         try:
