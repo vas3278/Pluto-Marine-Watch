@@ -1,0 +1,27 @@
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+$manifest = Get-Content INPUT_MANIFEST.json -Raw | ConvertFrom-Json
+foreach ($p in $manifest.files.PSObject.Properties) {
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $p.Name).Hash.ToLowerInvariant() -ne $p.Value) { throw "Input hash mismatch: $($p.Name)" }
+}
+$vivado = if ($env:PMW_VIVADO) { $env:PMW_VIVADO } else { 'vivado.bat' }
+$result = Join-Path $PSScriptRoot 'RESULT'
+$zip = Join-Path $PSScriptRoot 'PMW_Vivado_RESULT.zip'
+if ((Test-Path $result) -or (Test-Path $zip)) { throw 'Use a fresh extraction directory' }
+New-Item -ItemType Directory $result | Out-Null
+Copy-Item INPUT_MANIFEST.json $result
+$code = 1
+try {
+    & $vivado -version *> "$result/version.txt"
+    if ($LASTEXITCODE -ne 0 -or -not (Select-String -Quiet -Path "$result/version.txt" -Pattern 'Vivado v2022\.2\b')) { throw 'Expected Vivado 2022.2' }
+    & $vivado -mode batch -source fpga/synthesis/synth_receiver.tcl -log "$result/vivado.log" -journal "$result/vivado.jou" -tclargs generated *> "$result/console.txt"
+    $code = $LASTEXITCODE
+} catch {
+    $_ | Out-String | Set-Content "$result/launcher_error.txt"
+} finally {
+    Get-ChildItem generated -File | Where-Object { $_.Extension -in '.rpt','.dcp' } | Copy-Item -Destination $result
+    @{exit_code=$code;scope='standalone_receiver_not_board';revision=$manifest.revision;profile_id=$manifest.profile_id} | ConvertTo-Json | Set-Content "$result/status.json"
+    Compress-Archive -Path "$result/*" -DestinationPath $zip
+}
+Write-Host "Return $zip (exit $code)"
+exit $code
