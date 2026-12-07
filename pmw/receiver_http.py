@@ -11,6 +11,7 @@ from .audio_archive import event_summaries, inspect_event, wav_bytes
 from .receiver_log import ReceiverLog, CursorExpired
 from protocol.framing import encode
 from .local_archive import LocalArchive
+from .resource_monitor import ResourceMonitor
 
 def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None, machine_only=False, status_provider=None, metric_provider=None):
     if channel_plan is None:
@@ -20,6 +21,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
     slots=threading.BoundedSemaphore(max_streams)
     workspace=LocalArchive(log,device_id,configured,metric_provider)
     ui_slots=threading.BoundedSemaphore(2)
+    resources=ResourceMonitor(log)
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -65,7 +67,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                         if path=="channels":return self.reply(list(configured))
                         if path=="activity":return self.reply(workspace.activity())
                         if path=="health":
-                            return self.reply(dict(archive=workspace.health(),feed=dict(state="local"),receiver=status_provider() if status_provider else {}))
+                            return self.reply(dict(archive=workspace.health(),feed=dict(state="local"),receiver=status_provider() if status_provider else {},resources=resources.snapshot()))
                         if path=="auto/boundary":return self.reply(workspace.boundary())
                         if path=="auto/arrivals":return self.reply(workspace.arrivals(int(query.get("after",["0"])[0])))
                         if path=="events":return self.reply(workspace.list(frequency))
@@ -185,11 +187,13 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--db",required=True)
     parser.add_argument("--quota-bytes",type=int,required=True)
+    parser.add_argument("--physical-limit",type=int)
+    parser.add_argument("--reserve-bytes",type=int,default=0)
     parser.add_argument("--port",type=int,default=8090)
     parser.add_argument("--device-id",default="pluto")
     parser.add_argument("--machine-port",type=int,default=8091)
     args=parser.parse_args()
-    log=ReceiverLog(args.db,args.quota_bytes)
+    log=ReceiverLog(args.db,args.quota_bytes,args.physical_limit,args.reserve_bytes)
     with ThreadingHTTPServer(("127.0.0.1",args.port),handler(log,args.device_id)) as server, \
          ThreadingHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True)) as machine:
         worker=threading.Thread(target=machine.serve_forever,daemon=True)
