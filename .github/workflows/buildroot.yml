@@ -30,7 +30,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
   userspace:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_rootfs
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_rootfs)
     needs: configure
     runs-on: ubuntu-22.04
     timeout-minutes: 180
