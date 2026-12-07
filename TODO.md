@@ -125,3 +125,6 @@
 **Следующий конкретный шаг:** проверить CI панели ресурсов и защиты хранилища, подготовить установочный комплект с проверкой Python/SQLite/носителя, провести автономный стенд Pluto, затем аппаратный DMA и AIS/DSC. ASR отложен.
 
 - [ ] Buildroot external PMW runtime package and pinned standalone rootfs build script implemented; verify Kconfig, cross-build, compressed image size and board boot before FIT/FRM integration. Python 3.11.5 recipe verified in pinned ADI Buildroot; no actual ARM build yet.
+
+- [x] Standalone ARM userspace cross-build PASS, CI 47762362153; compressed 16793621 bytes, remaining 14663659 bytes in nominal 30 MiB partition. Board post-build omitted; final FIT/FRM not validated.
+- [ ] Epoch control AXI-Lite and ADC reset CDC tests registered; verify exact test logs. DMA ring MMIO implementation and ARM kernel object compile CI added; verify compilation, then board integration and real throughput. No Device Tree binding yet.
