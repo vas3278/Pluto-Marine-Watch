@@ -38,5 +38,33 @@ class ReceiverLogTest(unittest.TestCase):
                 log.append(dict(event_id="b",frequency_hz=156800000),b"x"*1000)
             self.assertEqual(log.bounds(),before)
 
+    def test_storage_reserve_guard(self):
+        from unittest.mock import patch
+        from collections import namedtuple
+        with tempfile.TemporaryDirectory() as d:
+            log=ReceiverLog(Path(d)/"ring.sqlite",100000,physical_limit=2*1024*1024,reserve_bytes=1024)
+            before=log.bounds()
+            usage=namedtuple("Usage","total used free")
+            with patch("pmw.receiver_log.shutil.disk_usage",return_value=usage(10000,9999,1)):
+                self.assertTrue(log.storage()["pressure"])
+                with self.assertRaises(OSError):
+                    log.append(dict(event_id="a",frequency_hz=156800000),b"audio")
+            self.assertEqual(log.bounds(),before)
+            log.append(dict(event_id="a",frequency_hz=156800000),b"audio")
+            self.assertGreater(log.storage()["total_bytes"],0)
+
+    def test_resource_snapshot(self):
+        from pmw.resource_monitor import ResourceMonitor
+        with tempfile.TemporaryDirectory() as d:
+            log=ReceiverLog(Path(d)/"ring.sqlite",100000)
+            monitor=ResourceMonitor(log,interval=0)
+            first=monitor.snapshot()
+            self.assertIsNone(first["process_cpu_percent"])
+            log.append(dict(event_id="a",frequency_hz=156800000),b"audio")
+            second=monitor.snapshot()
+            self.assertGreaterEqual(second["process_cpu_percent"],0)
+            self.assertGreater(second["archive_records_per_second"],0)
+            self.assertEqual(second["archive"]["latest"],1)
+
 if __name__=="__main__":
     unittest.main()
