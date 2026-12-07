@@ -112,7 +112,9 @@ class ReceiverService:
             with self.lock:
                 if self.state!="adapter_error":
                     self.state="stopped" if self.stop_requested.is_set() else "adapter_eof"
-                self.metrics.clear()
+                for metric in self.metrics.values():
+                    metric["rx_active"]=False
+                    metric["stale"]=True
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
