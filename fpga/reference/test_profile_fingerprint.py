@@ -16,6 +16,9 @@ class ProfileFingerprintTests(unittest.TestCase):
             b=prepare(root/"b","standard")
             c=prepare(root/"c","compact")
             ma,mb,mc=[json.loads((d/"profile.json").read_text()) for d in (a,b,c)]
+            for directory in (a,b,c):
+                for name in ("fir.mem","twiddle.mem","audio.mem"):
+                    self.assertNotIn(b"\r",(directory/name).read_bytes())
             self.assertEqual(ma["profile_sha256"],mb["profile_sha256"])
             self.assertNotEqual(ma["profile_sha256"],mc["profile_sha256"])
             self.assertNotEqual(ma["profile_id"],mc["profile_id"])
