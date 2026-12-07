@@ -6,6 +6,7 @@ PCM blocks must have aligned per-channel sample indexes and squelch state.
 import argparse
 import json
 import threading
+import signal
 import uuid
 from pathlib import Path
 from http.server import ThreadingHTTPServer
@@ -35,6 +36,7 @@ class ReceiverService:
         self.metrics={}
         self.state="waiting_adapter"
         self.last_error=None
+        self.stop_requested=threading.Event()
 
     def snapshot(self):
         with self.lock:
@@ -71,12 +73,15 @@ class ReceiverService:
                     stream=DMAPageReader(stream)
                 source=records(stream) if input_format=="dma32" else compact_records(stream,self.config["hop"])
                 for record in source:
+                    if self.stop_requested.is_set():
+                        failed=True
+                        return
                     adapter.accept(record)
                 adapter.finish()
                 return
             if input_format!="pmw1":
                 raise ValueError("unsupported input format")
-            while True:
+            while not self.stop_requested.is_set():
                 rec=read_frame(stream)
                 if rec is None:
                     break
@@ -98,7 +103,7 @@ class ReceiverService:
             raise
         finally:
             try:
-                self.audio.close(fault=failed)
+                self.audio.close(fault=failed or self.stop_requested.is_set())
             except Exception as exc:
                 with self.lock:
                     self.last_error=str(exc)
@@ -106,7 +111,8 @@ class ReceiverService:
                 raise
             with self.lock:
                 if self.state!="adapter_error":
-                    self.state="adapter_eof"
+                    self.state="stopped" if self.stop_requested.is_set() else "adapter_eof"
+                self.metrics.clear()
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -138,10 +144,20 @@ def main():
     with ThreadingHTTPServer((args.ui_bind,args.port),handler(log,args.device_id,channel_plan=dict(plan,channels=service.routes),live=service.live,status_provider=service.snapshot,metric_provider=service.metric_snapshot)) as ui, ThreadingHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=service.snapshot)) as machine:
         worker=threading.Thread(target=machine.serve_forever,daemon=True)
         worker.start()
-        threading.Thread(target=ingest,daemon=True).start()
+        ingestion=threading.Thread(target=ingest,daemon=True)
+        ingestion.start()
+        def stop_signal(signum,frame):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGTERM,stop_signal)
         try:
             ui.serve_forever()
+        except KeyboardInterrupt:
+            pass
         finally:
+            service.stop_requested.set()
+            ingestion.join(timeout=3)
+            if ingestion.is_alive():
+                print('PMW: adapter blocked; incomplete recording remains unplayable',flush=True)
             machine.shutdown()
             worker.join()
 
