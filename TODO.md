@@ -164,3 +164,8 @@ Vivado and physical Pluto unavailable in current environment; CI compilation and
 - [ ] Standalone Standard/Compact input ZIP generator, Windows/Linux launchers and manifest tests added; verify CI and download artifact. User runs Vivado 2022.2 on separate PC and returns one RESULT ZIP per run, even on failure. No board bitstream yet.
 - [ ] Test launchers with mock Vivado success/failure, Linux input hash verification, result manifest validator, report parsing; verify actual external run and hold/setup/DRC before accepting.
 - [ ] Extend same exchange to pinned full ADI board HDL after standalone resource gate. Include source revision, profile, logs, timing/CDC/utilization, address map, bitstream only after validated board build. Update tests/TODO at each step.
+
+### Vivado exchange checkpoint
+- [x] Standard/Compact input ZIPs and Windows/Linux reference tests PASS, CI [47772417008](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47772417008#artifacts). RTL pending at inspection.
+- [ ] Result inspector 74b510e, UTF-8 logs 4625f81, synthetic result fixtures 69aa8b5 and Linux launcher success/failure regression 91d8c97 added; verify new CI. No hardware signoff inferred from exit code or presence of reports.
+- [ ] Linux input hash verification, Windows mock launcher test, output artifact checksums, robust report formats/DRC/clock coverage review, actual Vivado execution and board-stage exchange remain open. Next: verify current CI, finalize validated input archive and review first external Standard RESULT ZIP.
