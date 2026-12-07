@@ -278,6 +278,8 @@ def main():
             subprocess.run([sys.executable,str(ROOT/"fpga/synthesis/prepare_channelizer.py"),str(generated),"--profile",profile],check=True)
             subprocess.run(["iverilog","-g2012","-I",str(generated),"-s","pmw_receiver_synth","-o",str(generated/"receiver.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],str(ROOT/"fpga/synthesis/pmw_receiver_synth.sv")],check=True,cwd=generated)
             subprocess.run(["iverilog","-g2012","-I",str(generated),"-s","pmw_receiver_cdc_synth","-o",str(generated/"receiver_cdc.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],str(ROOT/"fpga/synthesis/pmw_receiver_cdc_synth.sv")],check=True,cwd=generated)
+            subprocess.run(["iverilog","-g2012","-I",str(generated),"-s","pmw_pluto_rx","-o",str(generated/"pluto_rx.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],str(ROOT/"fpga/synthesis/pmw_pluto_rx.sv")],check=True,cwd=generated)
+            print("PASS Pluto profile wrapper elaboration "+profile,flush=True)
             print("PASS complete receiver and CDC wrapper elaboration "+profile,flush=True)
 
 if __name__=="__main__":
