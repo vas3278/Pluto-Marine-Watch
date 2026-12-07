@@ -26,6 +26,21 @@ jobs:
           if-no-files-found: error
       - run: python -m pip install -r fpga/reference/requirements.txt
       - run: python -m unittest discover -s fpga/reference -v
+  vivado-input:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r fpga/reference/requirements.txt
+      - run: python firmware/package_vivado.py --out PMW_Vivado_INPUT_standard.zip --profile standard
+      - run: python firmware/package_vivado.py --out PMW_Vivado_INPUT_compact.zip --profile compact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PMW-Vivado-input
+          path: PMW_Vivado_INPUT_*.zip
+          if-no-files-found: error
   rtl:
     runs-on: ubuntu-latest
     steps:
