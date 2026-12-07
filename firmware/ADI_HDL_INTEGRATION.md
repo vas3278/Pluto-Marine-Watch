@@ -9,3 +9,5 @@ Profile ID is now the leading 32 bits of SHA-256 over canonical configuration, c
 No TX behavior change. No device binding or flashing. Stock + PMW may exceed XC7Z010 resources: synthesis is mandatory before selecting retention of stock RX.
 
 Draft extension: `firmware/pmw_pluto_bd.tcl` (cda86f0). It assumes the module-reference sources are loaded before stock BD creation, and Vivado infers named s_axi/m_axis interfaces. Verify metadata, address segment, reset polarity and interrupt map before DT. The script has not run in Vivado. Next: reproducible pinned source preparation, profile fingerprint and elaboration CI verification; then physical resource/timing checks.
+
+Staging command: `python firmware/prepare_pmw_hdl.py --hdl /path/to/pinned/hdl --output /path/to/new-stage --profile standard`. Requires Python reference dependencies and git. Exports tracked HEAD and generated PMW inputs, verifies revision and clean tracked sources, hashes generated files; does not yet apply BD hook or invoke Vivado. Coefficient bytes normalized to LF before fingerprint; cross-OS digest comparison still pending. Fixture test in fpga/reference/test_hdl_staging.py.
