@@ -1,9 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $manifest = Get-Content INPUT_MANIFEST.json -Raw | ConvertFrom-Json
-foreach ($p in $manifest.files.PSObject.Properties) {
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $p.Name).Hash.ToLowerInvariant() -ne $p.Value) { throw "Input hash mismatch: $($p.Name)" }
-}
 $vivado = if ($env:PMW_VIVADO) { $env:PMW_VIVADO } else { 'vivado.bat' }
 $result = Join-Path $PSScriptRoot 'RESULT'
 $zip = Join-Path $PSScriptRoot 'PMW_Vivado_RESULT.zip'
@@ -12,6 +9,9 @@ New-Item -ItemType Directory $result | Out-Null
 Copy-Item INPUT_MANIFEST.json $result
 $code = 1
 try {
+    foreach ($p in $manifest.files.PSObject.Properties) {
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $p.Name).Hash.ToLowerInvariant() -ne $p.Value) { throw "Input hash mismatch: $($p.Name)" }
+    }
     & $vivado -version 2>&1 | Out-File -Encoding utf8 "$result/version.txt"
     if ($LASTEXITCODE -ne 0 -or -not (Select-String -Quiet -Path "$result/version.txt" -Pattern 'Vivado v2022\.2\b')) { throw 'Expected Vivado 2022.2' }
     & $vivado -mode batch -source fpga/synthesis/synth_receiver.tcl -log "$result/vivado.log" -journal "$result/vivado.jou" -tclargs generated 2>&1 | Out-File -Encoding utf8 "$result/console.txt"
