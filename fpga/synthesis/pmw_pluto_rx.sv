@@ -32,5 +32,5 @@ module pmw_pluto_rx(
  `include "profile.vh"
  `include "receiver_profile.vh"
  pmw_receiver_controlled #(.N(N),.SHIFT(SHIFT),.CHANNELS(CHANNELS),.IQ_CHANNELS(IQ_CHANNELS),
- .MASK(MASK),.DIGITAL_MASK(DIGITAL_MASK),.DIGITAL_IDS(DIGITAL_IDS),.PROFILE_ID(N)) receiver_inst(.*);
+ .MASK(MASK),.DIGITAL_MASK(DIGITAL_MASK),.DIGITAL_IDS(DIGITAL_IDS),.PROFILE_ID(PMW_PROFILE_ID)) receiver_inst(.*);
 endmodule
