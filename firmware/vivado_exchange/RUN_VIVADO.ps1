@@ -12,9 +12,9 @@ New-Item -ItemType Directory $result | Out-Null
 Copy-Item INPUT_MANIFEST.json $result
 $code = 1
 try {
-    & $vivado -version *> "$result/version.txt"
+    & $vivado -version 2>&1 | Out-File -Encoding utf8 "$result/version.txt"
     if ($LASTEXITCODE -ne 0 -or -not (Select-String -Quiet -Path "$result/version.txt" -Pattern 'Vivado v2022\.2\b')) { throw 'Expected Vivado 2022.2' }
-    & $vivado -mode batch -source fpga/synthesis/synth_receiver.tcl -log "$result/vivado.log" -journal "$result/vivado.jou" -tclargs generated *> "$result/console.txt"
+    & $vivado -mode batch -source fpga/synthesis/synth_receiver.tcl -log "$result/vivado.log" -journal "$result/vivado.jou" -tclargs generated 2>&1 | Out-File -Encoding utf8 "$result/console.txt"
     $code = $LASTEXITCODE
 } catch {
     $_ | Out-String | Set-Content "$result/launcher_error.txt"
