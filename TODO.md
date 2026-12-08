@@ -178,3 +178,6 @@ Vivado and physical Pluto unavailable in current environment; CI compilation and
 - Inventory: 225 artifacts, 14,183,951 bytes total; Git repository reported 1665 KiB. Preserve Git history and milestone evidence.
 - [ ] Retention policy implemented (15af844, 4cd89a72, 50c04f5): runtime/config 7 days, Vivado input/reports and ARM size reports 90 days; upload runtime only on Linux while both OS still test packaging; cancel superseded CI; narrow Buildroot paths to relevant inputs. Regression added; verify CI and monitor retention.
 - [ ] Existing artifact/cache deletion requires repository administrator via GitHub UI/CLI; connector cannot delete them. Keep latest validated input archives, milestone reports and all externally used manifests; no existing artifacts deleted in this pass. Cache inventory unavailable through connector.
+
+## Temporary manual CI mode
+User requested manual-only build/test workflows across accessible repositories. PMW ci.yml, buildroot.yml and kernel.yml converted to workflow_dispatch; hardware-feasibility already manual. Keep tests and documented acceptance criteria; run manually at logical milestones and before releases. Restore automatic triggers by reverting the CI trigger commits when requested. Existing runs are not explicitly cancelled; branch-specific workflows may need default-branch registration for GitHub's manual UI.
