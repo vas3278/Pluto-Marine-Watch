@@ -1,16 +1,5 @@
 name: PMW Buildroot configuration
 on:
-  push:
-    paths:
-      - 'firmware/buildroot-external/**'
-      - 'firmware/build_pmw_rootfs.py'
-      - 'firmware/upstream-lock.json'
-      - 'pmw/**'
-      - 'protocol/**'
-      - 'config/**'
-      - 'tools/pluto_runtime.py'
-      - 'tools/pluto_ui_probe.py'
-      - '.github/workflows/buildroot.yml'
   workflow_dispatch:
     inputs:
       build_rootfs:
