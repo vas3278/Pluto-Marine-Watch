@@ -1,10 +1,5 @@
 name: PMW ARM kernel compile
 on:
-  push:
-    paths:
-      - 'arm/kernel/**'
-      - '.github/workflows/kernel.yml'
-      - 'firmware/upstream-lock.json'
   workflow_dispatch:
 jobs:
   compile:
