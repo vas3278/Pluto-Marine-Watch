@@ -1,5 +1,8 @@
 name: PMW tests
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: pmw-tests-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:
@@ -20,7 +23,9 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python tools/package_pluto_runtime.py --out pmw-pluto-runtime.zip
       - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
         with:
+          retention-days: 7
           name: pmw-pluto-runtime-${{ matrix.os }}
           path: pmw-pluto-runtime.zip
           if-no-files-found: error
@@ -38,6 +43,7 @@ jobs:
       - run: python firmware/package_vivado.py --out PMW_Vivado_INPUT_compact.zip --profile compact
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 90
           name: PMW-Vivado-input
           path: PMW_Vivado_INPUT_*.zip
           if-no-files-found: error
