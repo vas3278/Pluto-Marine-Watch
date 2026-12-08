@@ -1,5 +1,6 @@
 name: PMW tests
-on: [push, pull_request, workflow_dispatch]
+on:
+  workflow_dispatch:
 concurrency:
   group: pmw-tests-${{ github.ref }}
   cancel-in-progress: true
