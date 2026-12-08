@@ -173,3 +173,8 @@ Vivado and physical Pluto unavailable in current environment; CI compilation and
 ### Vivado exchange — launcher integrity checkpoint
 - [ ] Portable INPUT_SHA256SUMS (4afb557), Linux checksum gate (c768793), Windows error archive on tamper (71b988e), Windows/Linux launcher regression (aa96e53), updated instructions (b6e7ea0). Verify CI success/failure/tamper logs before selecting first input artifact. CI 47773408630 for previous result inspector was queued at inspection; recheck.
 - [ ] Verify fresh input artifact from latest tested commit, actual external Vivado run, returned result report review. No hardware signoff yet.
+
+## CI storage housekeeping (2026-12-08)
+- Inventory: 225 artifacts, 14,183,951 bytes total; Git repository reported 1665 KiB. Preserve Git history and milestone evidence.
+- [ ] Retention policy implemented (15af844, 4cd89a72, 50c04f5): runtime/config 7 days, Vivado input/reports and ARM size reports 90 days; upload runtime only on Linux while both OS still test packaging; cancel superseded CI; narrow Buildroot paths to relevant inputs. Regression added; verify CI and monitor retention.
+- [ ] Existing artifact/cache deletion requires repository administrator via GitHub UI/CLI; connector cannot delete them. Keep latest validated input archives, milestone reports and all externally used manifests; no existing artifacts deleted in this pass. Cache inventory unavailable through connector.
