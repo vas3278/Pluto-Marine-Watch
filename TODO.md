@@ -185,3 +185,5 @@ User requested manual-only build/test workflows across accessible repositories. 
 ## CI regression follow-up (2026-12-19)
 - [ ] Align retention regression with approved manual-only triggers; retain artifact and cancellation checks. Prior failure: run 48103416661.
 - [ ] Windows Vivado launcher: capture native version/exit status explicitly and expose archived diagnostics on test failure; preserve tamper rejection. Prior failure: run 48065200475. Root cause not yet confirmed; fresh Windows/Linux CI required before PASS.
+
+- [x] Manual CI retention regression: run 50456265845 on 90295be: Ubuntu PASS, RTL PASS, Vivado input PASS; Windows FAIL. Windows diagnostics identify missing Get-FileHash cmdlet. Replace with .NET streaming SHA-256, retain existing success/failure/tamper regression. Fresh CI pending; no hardware claim.

@@ -9,9 +9,16 @@ New-Item -ItemType Directory $result | Out-Null
 Copy-Item INPUT_MANIFEST.json $result
 $code = 1
 try {
-    foreach ($p in $manifest.files.PSObject.Properties) {
-        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $p.Name).Hash.ToLowerInvariant() -ne $p.Value) { throw "Input hash mismatch: $($p.Name)" }
-    }
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($p in $manifest.files.PSObject.Properties) {
+            $stream = [System.IO.File]::OpenRead((Join-Path $PSScriptRoot $p.Name))
+            try {
+                $digest = [System.BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+            } finally { $stream.Dispose() }
+            if ($digest -ne $p.Value) { throw "Input hash mismatch: $($p.Name)" }
+        }
+    } finally { $sha256.Dispose() }
     # Capture native output and exit status before invoking another command.
     $ErrorActionPreference = 'Continue'
     try {
