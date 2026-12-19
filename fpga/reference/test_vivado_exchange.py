@@ -78,8 +78,9 @@ class VivadoExchangeTests(unittest.TestCase):
                 if mode=="tamper":(work/"generated/fir.mem").write_bytes(b"modified")
                 env=dict(os.environ,PMW_VIVADO=str(fake))
                 run=subprocess.run(["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-File","RUN_VIVADO.ps1"],cwd=work,env=env,timeout=60)
-                self.assertEqual(run.returncode,1 if mode=="tamper" else code)
                 with zipfile.ZipFile(work/"PMW_Vivado_RESULT.zip") as z:
+                    diagnostics="\n".join(z.read(name).decode("utf-8-sig",errors="replace") for name in ("launcher_error.txt","version.txt","console.txt") if name in z.namelist())
+                    self.assertEqual(run.returncode,1 if mode=="tamper" else code,diagnostics)
                     self.assertEqual(json.loads(z.read("status.json").decode("utf-8-sig"))["exit_code"],run.returncode)
                     self.assertIn("INPUT_MANIFEST.json",z.namelist())
                     if mode=="tamper":

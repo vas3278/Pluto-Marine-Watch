@@ -181,3 +181,7 @@ Vivado and physical Pluto unavailable in current environment; CI compilation and
 
 ## Temporary manual CI mode
 User requested manual-only build/test workflows across accessible repositories. PMW ci.yml, buildroot.yml and kernel.yml converted to workflow_dispatch; hardware-feasibility already manual. Keep tests and documented acceptance criteria; run manually at logical milestones and before releases. Restore automatic triggers by reverting the CI trigger commits when requested. Existing runs are not explicitly cancelled; branch-specific workflows may need default-branch registration for GitHub's manual UI.
+
+## CI regression follow-up (2026-12-19)
+- [ ] Align retention regression with approved manual-only triggers; retain artifact and cancellation checks. Prior failure: run 48103416661.
+- [ ] Windows Vivado launcher: capture native version/exit status explicitly and expose archived diagnostics on test failure; preserve tamper rejection. Prior failure: run 48065200475. Root cause not yet confirmed; fresh Windows/Linux CI required before PASS.

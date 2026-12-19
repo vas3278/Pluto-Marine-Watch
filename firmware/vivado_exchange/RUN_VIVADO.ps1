@@ -12,10 +12,19 @@ try {
     foreach ($p in $manifest.files.PSObject.Properties) {
         if ((Get-FileHash -Algorithm SHA256 -LiteralPath $p.Name).Hash.ToLowerInvariant() -ne $p.Value) { throw "Input hash mismatch: $($p.Name)" }
     }
-    & $vivado -version 2>&1 | Out-File -Encoding utf8 "$result/version.txt"
-    if ($LASTEXITCODE -ne 0 -or -not (Select-String -Quiet -Path "$result/version.txt" -Pattern 'Vivado v2022\.2\b')) { throw 'Expected Vivado 2022.2' }
-    & $vivado -mode batch -source fpga/synthesis/synth_receiver.tcl -log "$result/vivado.log" -journal "$result/vivado.jou" -tclargs generated 2>&1 | Out-File -Encoding utf8 "$result/console.txt"
-    $code = $LASTEXITCODE
+    # Capture native output and exit status before invoking another command.
+    $ErrorActionPreference = 'Continue'
+    try {
+        $versionOutput = & $vivado -version 2>&1
+        $versionCode = $LASTEXITCODE
+    } finally { $ErrorActionPreference = 'Stop' }
+    $versionOutput | Out-File -Encoding utf8 "$result/version.txt"
+    if ($versionCode -ne 0 -or (($versionOutput | Out-String) -notmatch 'Vivado v2022\.2\b')) { throw "Expected Vivado 2022.2 (exit $versionCode)" }
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $vivado -mode batch -source fpga/synthesis/synth_receiver.tcl -log "$result/vivado.log" -journal "$result/vivado.jou" -tclargs generated 2>&1 | Out-File -Encoding utf8 "$result/console.txt"
+        $code = $LASTEXITCODE
+    } finally { $ErrorActionPreference = 'Stop' }
 } catch {
     $_ | Out-String | Set-Content "$result/launcher_error.txt"
 } finally {

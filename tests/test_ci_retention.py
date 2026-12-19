@@ -16,5 +16,11 @@ class CiRetentionTests(unittest.TestCase):
         self.assertIn("cancel-in-progress: true",ci)
         br=(ROOT/".github/workflows/buildroot.yml").read_text()
         self.assertNotIn("'firmware/**'",br)
-        self.assertIn("'pmw/**'",br)
+        # Manual-only CI is an explicit temporary project policy.
+        for name in ("ci.yml", "buildroot.yml", "kernel.yml", "hardware-feasibility.yml"):
+            workflow=(ROOT/".github/workflows"/name).read_text()
+            triggers=workflow.split("\non:\n",1)[1].split("\nconcurrency:",1)[0].split("\njobs:",1)[0]
+            self.assertIn("  workflow_dispatch:",triggers,name)
+            self.assertNotRegex(triggers,r"(?m)^  (push|pull_request|schedule):",name)
+        self.assertNotIn("'pmw/**'",br)
         self.assertIn("cancel-in-progress: true",br)
