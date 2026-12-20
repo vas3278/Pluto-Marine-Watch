@@ -35,6 +35,30 @@ module pmw_receiver_core #(
  reg [IDW-1:0] power_channel;
  reg [63:0] power_frame;
  reg signed [47:0] power_i_sq,power_q_sq;
+ generate if(DYNAMIC_ROUTES) begin: registered_power_operands
+ // Split FFT read-bank/odd-frame selection from the DSP input. These data
+ // and their metadata are captured on the exact same accepted route edge.
+ (* keep="true" *) reg signed [23:0] power_operand_i,power_operand_q;
+ reg operand_valid;
+ reg [IDW-1:0] operand_channel;
+ reg [63:0] operand_frame;
+ always @(posedge clk) begin
+   if(rst) begin operand_valid<=0;power_valid<=0;end
+   else begin
+     operand_valid<=sample_accept;
+     power_valid<=operand_valid;
+     if(sample_accept) begin
+       power_operand_i<=sample_i;power_operand_q<=sample_q;
+       operand_channel<=dense_id;operand_frame<=sample_frame;
+     end
+     if(operand_valid) begin
+       power_channel<=operand_channel;power_frame<=operand_frame;
+       power_i_sq<=power_operand_i*power_operand_i;
+       power_q_sq<=power_operand_q*power_operand_q;
+     end
+   end
+ end
+ end else begin: direct_power_operands
  always @(posedge clk) begin
    if(rst) power_valid<=0;
    else begin
@@ -45,6 +69,7 @@ module pmw_receiver_core #(
      end
    end
  end
+ end endgenerate
  wire [48:0] route_power={1'b0,power_i_sq}+{1'b0,power_q_sq};
  wire metrics_fault;
  generate if(DYNAMIC_ROUTES) begin: pipelined_metrics
