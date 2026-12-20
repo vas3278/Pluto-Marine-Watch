@@ -71,3 +71,5 @@ Result inspection: `python firmware/inspect_vivado_result.py INPUT.zip PMW_Vivad
 **Standard 10 (standalone, 30 routes):** targets both incoming FFT timing paths found in the Standard 09 routed report: phase scaling from BRAM and routing/scheduling of the FFT bank ports. The factory route plan, FFT512/hop256, 12.8 MS/s and external formats are unchanged. Standalone physical timing for this revision still requires Vivado 2022.2.
 
 **Standard 11 (standalone, 30 routes):** the FFT computes the write bank and row ahead of the butterfly result and routes working writes in parallel per bank. The 100 MHz target, 12.8 MS/s and external data formats are unchanged. The physical result must be measured in Vivado; see [TODO](TODO.md#standard-11--адресные-теги-и-параллельная-запись-fft).
+
+**Standard 12 (standalone, 30 routes):** the folded FM gain runs in three stages and the DMA collector computes timestamps after route selection, preserving the wire formats. The Vivado exchange adds a compact routed timing breakdown by subsystem. The 100 MHz requirement is unchanged; see [TODO](TODO.md#standard-12--голосовой-тракт-и-метки-dma).

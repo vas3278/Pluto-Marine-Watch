@@ -62,6 +62,54 @@ route_design
 report_utilization -file utilization_routed.rpt
 report_timing_summary -file timing_routed.rpt
 report_timing -delay_type max -max_paths 24 -nworst 1 -file critical_paths_routed.rpt
+# The detailed top 24 can all be bits of one bus. Summarize additional
+# failing setup endpoints by subsystem, keeping the worst path in each pair.
+proc pmw_timing_bucket {pin} {
+ foreach {pattern group} {
+  */demod_inst/* fm
+  *audio_inst/* audio_fir
+  */transport_inst/* dma
+  */banked_fft*/* fft
+  */pipelined_phase_load*/* pfb_fft_input
+  */banked_phases*/* pfb_fft_input
+  */fir/* pfb
+  *squelch_inst/* squelch
+  */shared_metrics/* squelch
+ } {
+  if {[string match $pattern $pin]} {return $group}
+ }
+ return other
+}
+proc pmw_report_subsystem_timing {filename} {
+ set limit 4000
+ set paths [get_timing_paths -delay_type max -nworst 1 -max_paths $limit -sort_by slack -slack_lesser_than 0]
+ set groups [dict create]
+ foreach path $paths {
+  set src [get_property STARTPOINT_PIN $path]
+  set dst [get_property ENDPOINT_PIN $path]
+  set slack [get_property SLACK $path]
+  if {$slack >= 0} {continue}
+  set key [list [pmw_timing_bucket $src] [pmw_timing_bucket $dst]]
+  if {![dict exists $groups $key]} {dict set groups $key [list 0 $slack $src $dst]}
+  lassign [dict get $groups $key] count worst_s worst_from worst_to
+  incr count
+  if {$slack < $worst_s} {set worst_s $slack; set worst_from $src; set worst_to $dst}
+  dict set groups $key [list $count $worst_s $worst_from $worst_to]
+ }
+ set rows [list]
+ dict for {key stats} $groups {lappend rows [concat $key $stats]}
+ set fp [open $filename w]
+ puts $fp "Routed setup scan: [llength $paths] paths, limit $limit, at most one per endpoint."
+ if {[llength $paths] >= $limit} {puts $fp "Limit reached: counts and coverage are lower bounds."}
+ puts $fp [join {source_group destination_group paths worst_slack_ns startpoint endpoint} "\t"]
+ foreach row [lsort -real -index 3 $rows] {puts $fp [join $row "\t"]}
+ close $fp
+}
+if {[catch {pmw_report_subsystem_timing timing_subsystems_routed.rpt} pmw_timing_error]} {
+ set fp [open timing_subsystems_routed.rpt w]
+ puts $fp "Subsystem report unavailable: $pmw_timing_error"
+ close $fp
+}
 report_drc -file drc_routed.rpt
 write_checkpoint -force routed.dcp
 foreach {delay check_label} {max setup min hold} {

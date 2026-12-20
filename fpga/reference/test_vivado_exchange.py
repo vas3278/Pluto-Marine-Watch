@@ -21,8 +21,17 @@ set argv [list [lindex $argv 1]]
 foreach fn {read_verilog read_xdc auto_detect_xpm synth_design opt_design place_design route_design phys_opt_design report_utilization report_timing_summary report_timing report_drc write_checkpoint} {
  proc $fn {args} {puts [list [lindex [info level 0] 0] {*}$args]}
 }
-proc get_timing_paths {mode kind max_name max_count} {return [list $kind]}
+proc get_timing_paths {args} {
+ if {[lsearch -exact $args -slack_lesser_than]>=0} {return {fm1 dma1 fm2}}
+ return [list [lindex $args 1]]
+}
 proc get_property {prop path} {
+ if {$path in {fm1 dma1 fm2}} {
+  if {$prop eq "SLACK"} {return [dict get {fm1 -2.535 dma1 -1.909 fm2 -2.650} $path]}
+  if {$path eq "dma1"} {return "dut/transport_inst/pcm_collect/reg/D"}
+  if {$prop eq "STARTPOINT_PIN"} {return "dut/voice_inst/demod_inst/$path/C"}
+  return "dut/voice_inst/pipelined_audio.audio_inst/$path/D"
+ }
  if {$path eq "min" && $::env(PMW_TEST_HOLD_FAIL) eq "1"} {return -0.02}
  return 1.0
 }
@@ -49,6 +58,10 @@ source $script
                 settings=dict(line.split("=") for line in (work/"probe_settings.rpt").read_text().splitlines())
                 self.assertEqual(settings,dict(core_clock_mhz=str(mhz),clock_period_ns=f"{1000/mhz:.3f}",post_place_phys_opt_explore=str(opt)))
                 self.assertIn("report_timing -delay_type max -max_paths 24 -nworst 1 -file critical_paths_routed.rpt",run.stdout)
+                subsystem=(work/"timing_subsystems_routed.rpt").read_text().splitlines()
+                self.assertIn("3 paths, limit 4000",subsystem[0])
+                self.assertEqual(subsystem[2].split("\t")[:4],["fm","audio_fir","2","-2.650"])
+                self.assertEqual(subsystem[3].split("\t")[:4],["dma","dma","1","-1.909"])
                 if opt:
                     self.assertLess(run.stdout.index("phys_opt_design -directive Explore"),run.stdout.index("route_design"))
                     self.assertEqual((work/"probe_clock.xdc").read_text().strip(),"create_clock -name core_clk -period 10.526 [get_ports clk]")

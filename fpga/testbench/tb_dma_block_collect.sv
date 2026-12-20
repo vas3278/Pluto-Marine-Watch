@@ -42,7 +42,25 @@ module tb_dma_block_collect;
  finished_count=finished_count+1;
  end
  end
+ integer boundary,second_slot;
+ reg [58:0] base,ordinal;
+ task check_adjust(input [58:0] n,input mode);
+ reg [58:0] expected;
+ begin
+   expected=n-(mode?59'd2:59'd1);
+   if(alt.adjust_start(n,mode)!==expected) $fatal(1,"timestamp carry mismatch n=%h two=%b",n,mode);
+ end
+ endtask
  initial begin
+ for(boundary=0;boundary<59;boundary=boundary+1) begin
+   base=59'd1<<boundary;
+   for(second_slot=0;second_slot<2;second_slot=second_slot+1) begin
+     check_adjust(base-59'd1,second_slot[0]);check_adjust(base,second_slot[0]);
+     check_adjust(base+59'd1,second_slot[0]);check_adjust(base+59'd2,second_slot[0]);
+   end
+ end
+ check_adjust(59'd0,1'b0);check_adjust(59'd0,1'b1);
+ check_adjust({59{1'b1}},1'b0);check_adjust({59{1'b1}},1'b1);
  received_count[0]=0;received_count[1]=0;received_count[2]=0;
  repeat(3) @(negedge clk);rst=0;
  while(finished_count<12&&cycle_idx<4000) begin

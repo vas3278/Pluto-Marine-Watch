@@ -34,7 +34,19 @@ module pmw_dma_block_collect #(
  // With contiguous input starting at zero, floor(next_index/32) counts
  // completed blocks. Subtract the one or two still waiting for assembly.
  wire both_ready=ready_slots[2*pick_channel]&&ready_slots[2*pick_channel+1];
- wire [58:0] oldest_block=next_index[pick_channel][63:5]-(both_ready?59'd2:59'd1);
+ // Subtract modulo 2^59, with no carry chain crossing chunk boundaries.
+ function automatic [58:0] adjust_start(input [58:0] completed,input two_ready);
+   reg [19:0] amount;
+   reg borrow_mid,borrow_hi;
+   begin
+     amount=two_ready?20'd2:20'd1;
+     borrow_mid=completed[19:0]<amount;
+     borrow_hi=borrow_mid&&completed[39:20]==20'd0;
+     adjust_start[19:0]=completed[19:0]-amount;
+     adjust_start[39:20]=completed[39:20]-{19'd0,borrow_mid};
+     adjust_start[58:40]=completed[58:40]-{18'd0,borrow_hi};
+   end
+ endfunction
  reg [IDW-1:0] scan_start;
  integer scan_channel;
  wire channel_ok=sample_channel<CHANNELS;
@@ -104,9 +116,14 @@ module pmw_dma_block_collect #(
  if(block_valid&&block_ready) block_valid<=0;
  if(!reading&&(!block_valid||block_ready)&&ready_pick) begin
  reading<=1;active_slot<=read_idx;active_channel<=pick_channel;
- block_channel<=pick_channel;block_start<=LOW_AREA?{oldest_block,5'b0}:start_store[read_idx];
+ block_channel<=pick_channel;
+ // Both operands belong to the same selection edge. Additional writes
+ // can advance next_index or change slot occupancy during assembly.
+ // While !block_valid, block_start doubles as the private snapshot.
+ block_start<=LOW_AREA?{next_index[pick_channel][63:5],4'b0,both_ready}:start_store[read_idx];
  issue_count<=0;capture_count<=0;read_pending<=0;
  end else if(reading) begin
+ if(LOW_AREA&&issue_count==0) block_start<={adjust_start(block_start[63:5],block_start[0]),5'b0};
  read_pending<=issue_count<32;
  if(issue_count<32) issue_count<=issue_count+1'b1;
  if(read_pending) begin
