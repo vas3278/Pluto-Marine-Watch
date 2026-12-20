@@ -2,6 +2,7 @@
 // Board integration must constrain clocks and keep DMA reset coordinated.
 module pmw_receiver_controlled #(
  parameter integer N=512,SHIFT=8,CHANNELS=93,IQ_CHANNELS=3,PAGE_WORDS=1024,FIFO_AW=10,
+ parameter integer DYNAMIC_ROUTES=0,
  parameter [N-1:0] MASK=0,DIGITAL_MASK=0,
  parameter [CHANNELS-1:0] DIGITAL_IDS=0,
  parameter [31:0] PROFILE_ID=32'h0,
@@ -43,7 +44,11 @@ module pmw_receiver_controlled #(
  assign m_axis_tkeep=stream_keep;
  assign m_axis_tvalid=run_enable && stream_valid;
  assign m_axis_tlast=stream_last;
- pmw_epoch_axil control_inst(
+ wire [7:0] route_count;
+ wire [6:0] route_lookup_id;
+ wire [$clog2(N)-1:0] route_lookup_bin;
+ wire route_lookup_valid,route_lookup_digital;
+ pmw_epoch_axil #(.DYNAMIC_ROUTES(DYNAMIC_ROUTES),.ROUTE_N(N),.ROUTE_CAPACITY(CHANNELS)) control_inst(
  .clk(clk),.rst(rst),
  .s_axi_awaddr(s_axi_awaddr),
  .s_axi_awvalid(s_axi_awvalid),
@@ -63,14 +68,18 @@ module pmw_receiver_controlled #(
  .s_axi_rvalid(s_axi_rvalid),
  .s_axi_rready(s_axi_rready),
  .datapath_fault(receiver_fault),.reset_ready(reset_ready),.profile_id(PROFILE_ID),
- .datapath_reset(datapath_reset),.run_enable(run_enable),.fault_latched(fault_latched),.epoch_count(epoch_count));
+ .datapath_reset(datapath_reset),.run_enable(run_enable),.fault_latched(fault_latched),.epoch_count(epoch_count),
+ .route_count(route_count),.route_lookup_id(route_lookup_id),.route_lookup_bin(route_lookup_bin),
+ .route_lookup_valid(route_lookup_valid),.route_lookup_digital(route_lookup_digital));
  pmw_epoch_reset_cdc reset_inst(.clk(clk),.adc_clk(adc_clk),
  .reset_request(datapath_reset),.reset_ready(reset_ready),.adc_enable(adc_enable));
  pmw_receiver_cdc #(.N(N),.SHIFT(SHIFT),.CHANNELS(CHANNELS),.IQ_CHANNELS(IQ_CHANNELS),
- .PAGE_WORDS(PAGE_WORDS),.FIFO_AW(FIFO_AW),.MASK(MASK),.DIGITAL_MASK(DIGITAL_MASK),.DIGITAL_IDS(DIGITAL_IDS),
+ .PAGE_WORDS(PAGE_WORDS),.FIFO_AW(FIFO_AW),.MASK(MASK),.DIGITAL_MASK(DIGITAL_MASK),.DIGITAL_IDS(DIGITAL_IDS),.DYNAMIC_ROUTES(DYNAMIC_ROUTES),
  .COEFF_FILE(COEFF_FILE),.TWIDDLE_FILE(TWIDDLE_FILE),.AUDIO_FILE(AUDIO_FILE)) receiver_inst(
  .epoch_reset(datapath_reset),.adc_clk(adc_clk),.clk(clk),.adc_enable(adc_enable),
- .adc_valid(adc_valid),.adc_iq(adc_iq),.adc_armed(adc_armed),.adc_full(adc_full),.adc_overflow(adc_overflow),
+ .adc_valid(adc_valid),.adc_iq(adc_iq),
+ .route_count(route_count),.route_lookup_id(route_lookup_id),.route_lookup_bin(route_lookup_bin),
+ .route_lookup_valid(route_lookup_valid),.route_lookup_digital(route_lookup_digital),.adc_armed(adc_armed),.adc_full(adc_full),.adc_overflow(adc_overflow),
  .m_axis_tdata(stream_data),.m_axis_tkeep(stream_keep),.m_axis_tvalid(stream_valid),
  .m_axis_tlast(stream_last),.m_axis_tready(m_axis_tready && run_enable),.fault(receiver_fault));
 endmodule

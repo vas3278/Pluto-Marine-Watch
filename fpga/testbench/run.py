@@ -188,6 +188,8 @@ def main():
         work=Path(work)
         subprocess.run(["iverilog","-g2012","-s","tb_epoch_axil","-o",str(work/"epoch.vvp"),str(ROOT/"fpga/rtl/pmw_epoch_control.sv"),str(ROOT/"fpga/rtl/pmw_epoch_axil.sv"),str(ROOT/"fpga/testbench/tb_epoch_axil.sv")],check=True,cwd=work)
         subprocess.run(["vvp",str(work/"epoch.vvp")],check=True,cwd=work)
+        subprocess.run(["iverilog","-g2012","-s","tb_route_epoch_axil","-o",str(work/"route_epoch.vvp"),str(ROOT/"fpga/rtl/pmw_epoch_control.sv"),str(ROOT/"fpga/rtl/pmw_epoch_axil.sv"),str(ROOT/"fpga/rtl/pmw_route_bank.sv"),str(ROOT/"fpga/testbench/tb_route_epoch_axil.sv")],check=True,cwd=work)
+        subprocess.run(["vvp",str(work/"route_epoch.vvp")],check=True,cwd=work)
         subprocess.run(["iverilog","-g2012","-s","tb_epoch_reset_cdc","-o",str(work/"epoch_cdc.vvp"),str(ROOT/"fpga/rtl/pmw_epoch_reset_cdc.sv"),str(ROOT/"fpga/testbench/tb_epoch_reset_cdc.sv")],check=True,cwd=work)
         subprocess.run(["vvp",str(work/"epoch_cdc.vvp")],check=True,cwd=work)
         subprocess.run(["iverilog","-g2012","-s","pmw_receiver_controlled","-o",str(work/"controlled.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))]],check=True,cwd=work)

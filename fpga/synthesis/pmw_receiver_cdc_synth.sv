@@ -12,5 +12,6 @@ module pmw_receiver_cdc_synth(
  `include "profile.vh"
  `include "receiver_profile.vh"
  pmw_receiver_cdc #(.N(N),.SHIFT(SHIFT),.CHANNELS(CHANNELS),.IQ_CHANNELS(IQ_CHANNELS),
- .MASK(MASK),.DIGITAL_MASK(DIGITAL_MASK),.DIGITAL_IDS(DIGITAL_IDS)) receiver_inst(.*);
+ .MASK(MASK),.DIGITAL_MASK(DIGITAL_MASK),.DIGITAL_IDS(DIGITAL_IDS)) receiver_inst(.route_count(8'd0),.route_lookup_id(),.route_lookup_bin({$clog2(N){1'b0}}),
+ .route_lookup_valid(1'b0),.route_lookup_digital(1'b0),.*);
 endmodule

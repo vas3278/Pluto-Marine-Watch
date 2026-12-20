@@ -1,23 +1,31 @@
-# Plan activation: staged, explicit, epoch-bound
-Default request: config/marine_default.json, generated from the existing
-candidate list; regulatory status unchanged. Standalone synthesis generator
-and host receiver use the same plan compiler. Custom requests via --plan.
-Current masks are elaboration constants, so changing route layout still
-requires a matching bitstream; changing only LO also needs actual RF control.
-No physical live activation or automatic flash is implemented.
+# Plan activation: stopped, explicit, epoch-bound
 
-Target firmware: store immutable factory request and last-known-good active
-manifest separately from staged user plans. WEB: Plans / New / Import /
-Validate / Stage / Activate / Factory marine. Validation shows LO, routes,
-bandwidth, DSP and DMA budget, rejection reasons and required FPGA profile.
-No changes on preview. Activation requires explicit operator action, matching
-measured hardware capability and verified manifest/hash. Stop admission,
-drain confirmed records, mark unknown tail GAP, stop DMA, reset epoch, apply
-LO and route table, read back settings, arm DMA, start new epoch. If any step
-fails, stop and restore last-known-good plan with a new epoch; if rollback
-fails, remain stopped. No archive deletion. Power loss during activation
-must boot the last committed known-good configuration.
-Future route tables in PL: double-buffered bin-to-route ID and kind mapping,
-mask, count, plan identity; commit only under reset, readback and CRC.
-Use fixed capacity 96 and resource-limited voice/digital allocation;
-no assumed dynamic reconfiguration until tests and synthesis pass.
+Standard 04 keeps the 93-frequency candidate catalog separate from its active
+plan. Compile and validate an explicit set of 1–36 distinct frequencies,
+including digital routes, using the shared generator. A change of route
+assignment does not require a new Standard bitstream; a change of LO also
+requires compatible and verified RF control. Neither plan preview nor reading
+the catalog may reconfigure the radio. Compact is outside this iteration.
+
+Activation contract:
+1. Require an explicit operator action, compatible firmware and hardware
+   profile, and an understood RF configuration. Do not claim measured
+   hardware capability based on compiler success.
+2. Stop admission, drain confirmed results, mark an uncertain tail as GAP and
+   stop/terminate DMA. Hold datapath reset before programming. Do not carry any
+   partial page or channel DSP state across epochs.
+3. Write the staged route map, commit it while stopped and read back the count,
+   kinds and FFT bins. Reject invalid, incomplete or mismatched transactions.
+   Match the ARM decoder to the verified active plan, not to the full catalog.
+4. Apply/verify RF settings where supported, arm DMA and start a new epoch.
+   On failure remain stopped or restore a verified known-good plan in a fresh
+   epoch. Never auto-flash. Do not treat a development register/driver path as
+   field-safe hot reconfiguration.
+
+The factory catalog and a saved last-known-good plan are separate concepts.
+Persisting that plan, power-loss handling, UI and physical recovery remain
+separate acceptance work unless individually verified. No changes to normal
+receiver operation on failed preview. No archive deletion.
+
+See [epoch control](../protocol/EPOCH_CONTROL.md), [Standard plans](UNIVERSAL_PLANS.md)
+and the [dynamic FFT route path](DYNAMIC_FFT_ROUTES.md).

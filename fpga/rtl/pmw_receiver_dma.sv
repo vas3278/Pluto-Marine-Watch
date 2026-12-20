@@ -2,12 +2,17 @@
 // Reset must be coordinated with the DMA reader. Fault is sticky until reset.
 module pmw_receiver_dma #(
  parameter integer N=512,SHIFT=8,CHANNELS=93,IQ_CHANNELS=3,PAGE_WORDS=1024,
+ parameter integer DYNAMIC_ROUTES=0,
  parameter [N-1:0] MASK=0,DIGITAL_MASK=0,
  parameter [CHANNELS-1:0] DIGITAL_IDS=0,
  parameter COEFF_FILE="fir.mem",TWIDDLE_FILE="twiddle.mem",AUDIO_FILE="audio.mem"
 )(
  input wire clk,rst,adc_valid,input_fault,
  input wire [31:0] adc_iq,
+ input wire [7:0] route_count,
+ output wire [6:0] route_lookup_id,
+ input wire [$clog2(N)-1:0] route_lookup_bin,
+ input wire route_lookup_valid,route_lookup_digital,
  output wire [63:0] m_axis_tdata,
  output wire [7:0] m_axis_tkeep,
  output wire m_axis_tvalid,m_axis_tlast,
@@ -25,9 +30,11 @@ module pmw_receiver_dma #(
  wire [7:0] compact_keep;
  wire compact_valid,compact_ready,compact_last;
  assign fault=input_fault||core_fault||transport_fault||page_fault;
- pmw_receiver_core #(.N(N),.SHIFT(SHIFT),.CHANNELS(CHANNELS),.MASK(MASK),
+ pmw_receiver_core #(.N(N),.SHIFT(SHIFT),.CHANNELS(CHANNELS),.MASK(MASK),.DYNAMIC_ROUTES(DYNAMIC_ROUTES),
  .DIGITAL_MASK(DIGITAL_MASK),.COEFF_FILE(COEFF_FILE),.TWIDDLE_FILE(TWIDDLE_FILE),.AUDIO_FILE(AUDIO_FILE)) core_inst(
  .clk(clk),.rst(rst),.adc_valid(adc_valid),.adc_iq(adc_iq),
+ .route_count(route_count),.route_lookup_id(route_lookup_id),.route_lookup_bin(route_lookup_bin),
+ .route_lookup_valid(route_lookup_valid),.route_lookup_digital(route_lookup_digital),
  .pcm_ready(pcm_ready),.digital_ready(digital_ready),.pcm_valid(pcm_valid),
  .digital_valid(digital_valid),.metric_valid(metric_valid),
  .pcm_channel(pcm_channel),.digital_channel(digital_channel),.metric_channel(metric_channel),
@@ -37,7 +44,7 @@ module pmw_receiver_dma #(
  .rx_active(rx_active),.event_start(event_start),.event_end(event_end),
  .gap_detected(gap_detected),.fault(core_fault));
  pmw_dma_compact_transport #(.CHANNELS(CHANNELS),.IQ_CHANNELS(IQ_CHANNELS),.HOP(N/2),
- .DIGITAL_IDS(DIGITAL_IDS)) transport_inst(
+ .DIGITAL_IDS(DIGITAL_IDS),.DYNAMIC_ROUTES(DYNAMIC_ROUTES)) transport_inst(
  .clk(clk),.rst(rst),.core_fault(core_fault||input_fault),
  .pcm_ready(pcm_ready),.digital_ready(digital_ready),.pcm_valid(pcm_valid),
  .digital_valid(digital_valid),.metric_valid(metric_valid),

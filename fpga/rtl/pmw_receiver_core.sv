@@ -2,11 +2,16 @@
 // Digital channels bypass all voice-only processing.
 module pmw_receiver_core #(
  parameter integer N=512,SHIFT=8,IDW=7,CHANNELS=93,W=$clog2(N),
+ parameter integer DYNAMIC_ROUTES=0,
  parameter [N-1:0] MASK={N{1'b0}},DIGITAL_MASK={N{1'b0}},
  parameter COEFF_FILE="fir.mem",TWIDDLE_FILE="twiddle.mem",AUDIO_FILE="audio.mem"
 )(
  input wire clk,rst,adc_valid,
  input wire [31:0] adc_iq,
+ input wire [7:0] route_count,
+ output wire [6:0] route_lookup_id,
+ input wire [$clog2(N)-1:0] route_lookup_bin,
+ input wire route_lookup_valid,route_lookup_digital,
  input wire pcm_ready,digital_ready,
  output wire pcm_valid,metric_valid,digital_valid,
  output wire [IDW-1:0] pcm_channel,metric_channel,digital_channel,
@@ -22,7 +27,9 @@ module pmw_receiver_core #(
  wire [IDW-1:0] dense_id;
  wire signed [23:0] sample_i,sample_q;
  wire [63:0] sample_frame;
- wire is_digital=DIGITAL_MASK[fft_bin];
+ wire [6:0] dynamic_id;
+ wire dynamic_digital;
+ wire is_digital=DYNAMIC_ROUTES?dynamic_digital:DIGITAL_MASK[fft_bin];
  wire sample_accept=bin_valid&&selected&&bin_ready;
  reg power_valid;
  reg [IDW-1:0] power_channel;
@@ -51,13 +58,20 @@ module pmw_receiver_core #(
  assign digital_i=sample_i;
  assign digital_q=sample_q;
  assign fault=pfb_fault||voice_fault;
- pmw_channelizer_stream #(.N(N),.SHIFT(SHIFT),.MASK(MASK),
+ pmw_channelizer_stream #(.N(N),.SHIFT(SHIFT),.MASK(MASK),.DYNAMIC_ROUTES(DYNAMIC_ROUTES),.ROUTE_CAPACITY(CHANNELS),
  .COEFF_FILE(COEFF_FILE),.TWIDDLE_FILE(TWIDDLE_FILE)) core_inst(
  .clk(clk),.rst(rst),.write_valid(adc_valid),.write_iq(adc_iq),.ready(bin_ready),
  .valid(bin_valid),.bin(fft_bin),.out_i(sample_i),.out_q(sample_q),
- .output_frame(sample_frame),.done(pfb_done),.error(pfb_fault));
- pmw_channel_index #(.N(N),.IDW(IDW),.MASK(MASK)) map_inst(
- .fft_bin(fft_bin),.selected(selected),.channel_id(dense_id));
+ .output_frame(sample_frame),.done(pfb_done),.error(pfb_fault),
+ .route_count(route_count),.route_lookup_id(route_lookup_id),.route_lookup_bin(route_lookup_bin),
+ .route_lookup_valid(route_lookup_valid),.route_lookup_digital(route_lookup_digital),.output_route_id(dynamic_id),.output_route_digital(dynamic_digital));
+ generate if(DYNAMIC_ROUTES) begin: runtime_map
+   assign selected=bin_valid;
+   assign dense_id=dynamic_id;
+ end else begin: static_map
+   pmw_channel_index #(.N(N),.IDW(IDW),.MASK(MASK)) map_inst(
+     .fft_bin(fft_bin),.selected(selected),.channel_id(dense_id));
+ end endgenerate
  pmw_voice_pipeline #(.CHANNELS(CHANNELS),.IDW(IDW),.HOP(N/2),.COEFF_FILE(AUDIO_FILE),.ENABLE_METRICS(0)) voice_inst(
  .clk(clk),.rst(rst),.in_valid(bin_valid&&selected&&!is_digital),
  .channel_id(dense_id),.frame_index(sample_frame),.iq_i(sample_i),.iq_q(sample_q),

@@ -1,0 +1,32 @@
+"""Bench runtime route table transport for the stopped kernel DMA adapter.
+
+RF/LO control, hardware approval and live activation are deliberately out of scope.
+"""
+from .plan_builder import ROUTE_CONTROL_ABI, STANDARD_CHANNELS
+
+def payload(config):
+    if (config.get("profile")!="standard" or
+            config.get("route_control_abi")!=ROUTE_CONTROL_ABI or config.get("fft_size")!=512
+            or config.get("hardware_channels")!=STANDARD_CHANNELS):
+        raise ValueError("unsupported route-control profile")
+    routes=config["routes"]
+    if not 1<=len(routes)<=STANDARD_CHANNELS or len(routes)!=config["channels"]:
+        raise ValueError("invalid route count")
+    words=[]
+    previous=-1
+    for idx,route in enumerate(routes):
+        bin_id=route["fft_bin"]
+        kind=route["kind"]
+        if (route["route_id"]!=idx or type(bin_id) is not int
+                or not previous<bin_id<512 or kind not in ("voice","digital")):
+            raise ValueError("invalid dense runtime route mapping")
+        words.append(bin_id | ((kind=="digital")<<9))
+        previous=bin_id
+    return (" ".join(map(str,words))+"\n").encode("ascii")
+
+def stage(control,config):
+    """One bounded sysfs write. The kernel verifies the full committed table."""
+    data=payload(config)
+    with control.open("wb",buffering=0) as tx:
+        if tx.write(data)!=len(data):
+            raise OSError("short route-control write")

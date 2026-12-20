@@ -10,7 +10,14 @@ cd $out
 read_verilog -sv [glob [file join $root rtl *.sv]]
 read_verilog -sv [file join $root synthesis pmw_receiver_synth.sv]
 read_xdc [file join $root synthesis channelizer_clock.xdc]
-synth_design -top pmw_receiver_synth -part xc7z010clg225-1 -include_dirs [list $out]
+# Dynamic Standard models an internal block: the AXI configuration signals
+# must not consume package I/O pins in this standalone resource run.
+set profile_header [open receiver_profile.vh r]
+set dynamic_routes [regexp {DYNAMIC_ROUTES[[:space:]]*=[[:space:]]*1} [read $profile_header]]
+close $profile_header
+set synth_mode [list]
+if {$dynamic_routes} {set synth_mode [list -mode out_of_context]}
+synth_design -top pmw_receiver_synth -part xc7z010clg225-1 -include_dirs [list $out] {*}$synth_mode
 report_utilization -file utilization_synth.rpt
 report_utilization -hierarchical -file utilization_hierarchical_synth.rpt
 report_timing_summary -file timing_synth.rpt

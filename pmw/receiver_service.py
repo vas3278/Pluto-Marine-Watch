@@ -5,6 +5,8 @@ PCM blocks must have aligned per-channel sample indexes and squelch state.
 """
 import argparse
 import json
+import os
+import stat
 import threading
 import signal
 import uuid
@@ -15,7 +17,8 @@ from .audio_events import AudioEvents
 from .live_audio import LiveAudio
 from .receiver_log import ReceiverLog
 from .receiver_http import handler
-from .plan_builder import build, route_kind
+from .plan_builder import build, factory_request
+from .route_control import stage
 from .dma_adapter import DMAAdapter, records
 from .dma_compact import compact_records
 from .dma_pages import DMAPageReader
@@ -131,12 +134,31 @@ def main():
     p.add_argument("--machine-port",type=int,default=8091)
     p.add_argument("--plan",type=Path,help="Explicit plan request; restart required")
     p.add_argument("--allow-extended-tuning",action="store_true")
+    p.add_argument("--bench-route-control",type=Path,help="Explicit routes sysfs file for the epoch-controlled DMA bench driver")
+    p.add_argument("--confirm-bench-rf-configured",action="store_true",
+                   help="Confirm external RF setup matches the plan LO; this service does not retune")
     args=p.parse_args()
-    plan=json.loads((args.plan or Path(__file__).resolve().parents[1]/"config/marine_default.json").read_text())
+    if args.bench_route_control and (args.profile!="standard" or args.input_format!="dma_pages"
+                                    or not args.confirm_bench_rf_configured):
+        p.error("bench route programming requires Standard, dma_pages and explicit RF setup confirmation")
+    if args.confirm_bench_rf_configured and not args.bench_route_control:
+        p.error("RF setup confirmation is only used with --bench-route-control")
+    plan=json.loads(args.plan.read_text(encoding="utf-8")) if args.plan else factory_request(args.profile)
     log=ReceiverLog(args.db,args.quota_bytes,args.physical_limit,args.reserve_bytes)
     service=ReceiverService(log,plan,args.device_id,args.profile,allow_extended_tuning=args.plan is None or args.allow_extended_tuning)
     def ingest():
         try:
+            if args.input_format=="dma_pages" and args.profile=="standard":
+                device=os.stat(args.input)
+                if stat.S_ISCHR(device.st_mode) and not args.bench_route_control:
+                    raise ValueError("direct Standard DMA needs explicit bench route staging")
+                if args.bench_route_control:
+                    if not stat.S_ISCHR(device.st_mode):
+                        raise ValueError("bench route staging requires a DMA character device")
+                    control=Path(f"/sys/dev/char/{os.major(device.st_rdev)}:{os.minor(device.st_rdev)}/routes")
+                    if not args.bench_route_control.samefile(control):
+                        raise ValueError("route control does not belong to the selected DMA device")
+                    stage(control,service.config)
             with open(args.input,"rb") as stream:
                 service.consume(stream,args.input_format)
         except Exception as exc:

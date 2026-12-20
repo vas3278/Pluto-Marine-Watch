@@ -1,11 +1,11 @@
 import io
-import json
 import struct
 import tempfile
 import unittest
 from pathlib import Path
 from pmw.dma_compact import HEADER,MAGIC,compact_records
 from pmw.receiver_service import ReceiverService
+from pmw.plan_builder import factory_request
 from pmw.receiver_log import ReceiverLog
 from pmw.audio_archive import inspect_event
 
@@ -26,11 +26,10 @@ class CompactDMATest(unittest.TestCase):
             with self.subTest(raw=raw),self.assertRaises(ValueError):
                 list(compact_records(io.BytesIO(raw),128))
     def test_service(self):
-        plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text())
         for profile in ("standard","compact"):
             with self.subTest(profile=profile),tempfile.TemporaryDirectory() as d:
                 log=ReceiverLog(Path(d)/"rx.sqlite",100000)
-                svc=ReceiverService(log,plan,profile=profile)
+                svc=ReceiverService(log,factory_request(profile),profile=profile)
                 ch=next(iter(svc.audio.states))
                 hop=svc.config["hop"]
                 parts=[]

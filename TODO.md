@@ -13,10 +13,10 @@
 Статусы: checkbox означает выполненный конкретный критерий; код без тестов — реализован, но не закрыт; отдельные статусы simulation / elaboration / synth / routed / hardware. Для каждого закрытия сохранять commit, CI run, команду, результаты и ограничения. Отрицательный результат аппаратного испытания тоже фиксировать.
 
 ## P0. Универсальные рабочие планы (новое согласованное требование)
-- [ ] Единый построитель списка/формул сетки, 1..96 физических частот, произвольная смесь голосовых/цифровых; отчёт причин отказа и ресурсных ограничений.
-- [ ] Морской default через тот же построитель: 93 частоты, 87 voice + 6 digital (включая ASM/AMRD), нормативная проверка отдельно.
+- [ ] Единый построитель списка/формул сетки, 1..36 активных физических частот в Standard, произвольная смесь голосовых/цифровых; отчёт причин отказа и ресурсных ограничений.
+- [ ] Сохранить полный каталог из 93 частот (87 voice + 6 digital) на ARM; заводской Standard выбирает до 36 из него. Нормативная проверка отдельно.
 - [ ] Общие метрики всех маршрутов до разделения PCM/IQ, единые route IDs и plan ID, безопасная смена эпохи.
-- [ ] Проверка крайних распределений 96/0 и 0/96, фактического бюджета FPGA/DMA/ARM, off-grid DDC или finer-grid; не обещать поддержку без проверки.
+- [ ] Проверка крайних распределений 36/0 и 0/36, фактического бюджета FPGA/DMA/ARM, off-grid DDC или finer-grid; не обещать поддержку без проверки.
 - [ ] Активация только при совпадении плана с подтверждённым capability manifest и конфигурацией FPGA. См. docs/UNIVERSAL_PLANS.md.
 - [ ] Исторические числа 90/3 ниже относятся к прежней конфигурации и подлежат обновлению при миграции RTL.
 
@@ -28,13 +28,13 @@
 - [ ] Выбрать глубину FIFO из измеренного burst/stall budget; не обещать бесконечное поглощение остановок.
 - [ ] TB: разные частоты/фазы, независимые паузы, wraparound, full/empty, сброс в работе, длительный поток, намеренное переполнение; scoreboard без дубликатов, потерь и перестановок. Проверить RTL CI и CDC constraints/report_cdc в Vivado.
 ### 2. Полный datapath и корректность ошибок
-- [ ] Сквозной TB ADC→PFB→voice/digital→PMW2→PMD1→Python, оба профиля, все 93 маршрута, >500 PFB кадров (измерения), желательно несколько десятков блоков на канал, реальные интервалы 2000 тактов при 100 МГц, случайные stalls; сравнить PCM/IQ/metrics с эталоном и последовательность/CRC событий.
-- [ ] Проверить готовность PCM/IQ, очередь 128 метрик при одновременных измерениях 90 каналов, FIFO overflow, reset/gap, отсутствие мёртвых блокировок и starvation.
+- [ ] Сквозной TB ADC→PFB→voice/digital→PMW2→PMD1→Python, Standard, 36 активных маршрутов, >500 PFB кадров (измерения), желательно несколько десятков блоков на канал, реальные интервалы 2000 тактов при 100 МГц, случайные stalls; сравнить PCM/IQ/metrics с эталоном и последовательность/CRC событий.
+- [ ] Проверить готовность PCM/IQ, очередь 128 метрик при одновременных измерениях 36 активных каналов, FIFO overflow, reset/gap, отсутствие мёртвых блокировок и starvation.
 - [ ] При ошибке timestamp не допускать тихого принятия данных с искусственным ordinal: sticky fault, инвалидация страницы/эпохи и явный GAP на стороне сервиса. Проверить границы PCM floor(index*25/8)*hop, IQ index*hop, порядок метрик и водяные знаки.
 - [ ] PMD1: тест размера 8192, пропуск/повтор страницы, неполное чтение, пересечение PMW2 записи через границу, fault до/после trailer, остановка без следующей страницы. Добавить независимый статус fault, контролируемый final drain; согласовать версионированный формат partial/padding/valid length, не нарушать текущий PMD1.
-- [ ] Проверить генерацию DIGITAL_MASK/DIGITAL_IDS (AIS/DSC) и audio.mem по частотному плану; assert counts 93/90/3, соответствие route IDs в FPGA и ARM, неподдерживаемые mode явно отклонять.
+- [ ] Проверить генерацию DIGITAL_MASK/DIGITAL_IDS (AIS/DSC) и audio.mem по частотному плану; проверять активную ёмкость 36 и соответствие route IDs в FPGA и ARM, неподдерживаемые mode явно отклонять.
 ### 3. Синтез и оптимизация (критический gate)
-- [ ] Зафиксировать Vivado, part XC7Z010CLG225-1, версии исходников и команды. Запустить `prepare_channelizer.py` / `synth_receiver.tcl` для Standard и Compact, отдельные отчёты. Сначала standalone, затем полная плата.
+- [ ] Зафиксировать Vivado, part XC7Z010CLG225-1, версии исходников и команды. Запустить `prepare_channelizer.py` / `synth_receiver.tcl` для Standard 04. Compact отдельно после согласования. Сначала standalone, затем полная плата.
 - [ ] Сохранить synth/route LUT, FF, DSP48, BRAM, WNS/TNS, hold slack, clocks/CDC/DRC; проверить 100 МГц и ресурсный резерв под ADI IP. Реальная ёмкость/свободные ресурсы определяются отчётом и ревизией платы, не расчётной таблицей.
 - [ ] Устранить потенциально дорогие асинхронные широкие массивы: PCM/IQ block collector (512/1536 бит), многопортовый audio FIR MAC history, metric FIFO, FFT banks. При необходимости word-oriented BRAM, синхронное чтение, banking, pipeline arbitration, компактные route lookup. Проверять bit-exact и throughput после каждой оптимизации.
 - [ ] Проверить FIR/FFT расписание, DSP48 mapping, масштабирование/округление, saturation, CORDIC малых амплитуд, low-pass речи (300–3000 Гц как целевая полоса; подтвердить требования и частотный отклик), near/far и squelch. Не уменьшать фильтр/число морских каналов без воспроизводимой оценки и явного изменения требований.
@@ -152,7 +152,7 @@
 - [ ] External storage: quota/WAL/reserve, fault when USB disconnects; quantify CPU/RSS and per-sample dispatch, optimize bounded ingestion/native code if needed. No writes to flash by default.
 - [ ] Local Marine/Geek browser tests: pins sorted by latest RX, unpin/reorder, splitters/presets, playback previous/next, empty channel clears audio, auto overlap 2s pause, current active listening, expiry/gap and reconnect. Real headless browser + bench audio; no ASR.
 - [ ] AIS/DSC local decode with independent vectors, FCS/error rejection, raw + parsed events and local UI; retain six digital routes, do not claim decoded ASM/AMRD without implementation.
-- [ ] Hardware acceptance: early Pluto revision, out-of-spec VHF sensitivity, near/far, 93 routes simultaneous, external archive, browser and machine stream, reboot/recovery; save raw evidence and duration. ASR/translation only after listening/hardware gate.
+- [ ] Hardware acceptance: early Pluto revision, out-of-spec VHF sensitivity, near/far, 36 active Standard routes simultaneous, external archive, browser and machine stream, reboot/recovery; save raw evidence and duration. ASR/translation only after listening/hardware gate.
 
 ### Блокеры и правила
 Vivado and physical Pluto unavailable in current environment; CI compilation and RTL are not board tests. No flashable firmware, no version bump, main untouched. Every small commit gets verified in CI; failed or pending checks explicitly recorded. Current next task: check fingerprint and wrapper CI, then make pinned HDL source preparation reproducible, resolve actual BD addresses and compile full kernel.
@@ -195,3 +195,9 @@ User requested manual-only build/test workflows across accessible repositories. 
 - 2026-12-20: user requested disabling RTL CI during resource optimization. RTL job is opt-in (run_rtl defaults false); test sources retained, not marked PASS. Vivado input packaging now Standard only. Re-enable RTL regression before functional acceptance; manual CI policy unchanged.
 
 - User confirms previous RTL regression passed; current iteration explicitly skips RTL simulation. Standard 02 reported 22/60 BRAM36, 56/80 DSP, 108456/17600 LUT, 60167/35200 FF; placement failed. Standard 03: four synchronous audio history banks, pipelined read with rotation, unchanged four MAC lanes and coefficients; hierarchical synthesis report added. Functional and timing validation pending. Other state memories and I/O wrapper remain open.
+
+### Standard 04 — аппаратный предел 36
+- [ ] Подтвердить на XC7Z010 размещение, timing при 100 МГц и непрерывную DMA при максимальной нагрузке; отдельно снять LUT/FF/BRAM/DSP.
+- [ ] Проверить останов и атомарную смену маршрутов на двух разных планах одной и той же сборкой; при несовпадении readback не запускать приём.
+- [ ] Сравнить 1/36, отказ 37, все голосовые, все цифровые и смешанные маршруты; проверить границы DMA-эпохи и потерю данных.
+- Этап подготовки пакета не равен hardware signoff. RTL-симуляции и сборка Compact в этой итерации не запускаются.

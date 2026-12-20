@@ -1,7 +1,7 @@
 // Functional frame-level PFB backend. Not a real-time streaming implementation.
 // Accepts FIR phase sums one at a time; frame_start_index must be aligned to N/2.
 module pmw_pfb_backend #(
- parameter integer N=256,W=$clog2(N),SHIFT=8,FAST=0,BANKED=0,DYNAMIC_ROUTES=0,
+ parameter integer N=256,W=$clog2(N),SHIFT=8,FAST=0,BANKED=0,DYNAMIC_ROUTES=0,ROUTE_CAPACITY=96,
  parameter TWIDDLE_FILE="twiddle.mem",
  parameter [N-1:0] MASK={N{1'b1}}
 )(
@@ -13,7 +13,9 @@ module pmw_pfb_backend #(
  input wire [7:0] route_count,
  output wire [6:0] route_lookup_id,
  input wire [W-1:0] route_lookup_bin,
- input wire route_lookup_valid,
+ input wire route_lookup_valid,route_lookup_digital,
+ output wire [6:0] output_route_id,
+ output reg output_route_digital,
  output wire busy,valid,
  output reg done,error,
  output wire [W-1:0] bin,
@@ -27,6 +29,7 @@ module pmw_pfb_backend #(
  reg [W-1:0] cursor;
  reg [6:0] route_cursor;
  wire route_last=({1'b0,route_cursor}+8'd1>=route_count);
+ assign output_route_id=route_cursor;
  assign route_lookup_id=(!emitting)?7'd0:((valid&&ready&&!route_last)?route_cursor+7'd1:route_cursor);
  // Compile-time mask to linked list: output skips every unselected bin.
  function automatic [W:0] next_selected(input integer first);
@@ -84,7 +87,7 @@ module pmw_pfb_backend #(
  assign out_i=negate?neg_sat(raw_i):raw_i;
  assign out_q=negate?neg_sat(raw_q):raw_q;
  always @(posedge clk) begin
- if(rst) begin active<=0;emitting<=0;odd_frame<=0;cursor<=0;done<=0;error<=0;read_pending<=0;route_cursor<=0;end
+ if(rst) begin active<=0;emitting<=0;odd_frame<=0;cursor<=0;done<=0;error<=0;read_pending<=0;route_cursor<=0;output_route_digital<=0;end
  else begin
  done<=0;
  if(bank_error||(start&&!accept_start)||(load&&active)) error<=1;
@@ -93,15 +96,15 @@ module pmw_pfb_backend #(
  if(fft_done) begin
  if(DYNAMIC_ROUTES) begin
  route_cursor<=0;
- if(route_count==0||route_count>96||!route_lookup_valid) begin active<=0;done<=1;error<=1;end
- else begin emitting<=1;cursor<=route_lookup_bin;read_pending<=BANKED;end
+ if(route_count==0||route_count>ROUTE_CAPACITY||!route_lookup_valid) begin active<=0;done<=1;error<=1;end
+ else begin emitting<=1;cursor<=route_lookup_bin;output_route_digital<=route_lookup_digital;read_pending<=BANKED;end
  end else if(FAST && FIRST_BIN==N) begin active<=0;done<=1;end
  else begin emitting<=1;cursor<=FAST?FIRST_BIN[W-1:0]:{W{1'b0}};read_pending<=BANKED;end
  end
  if(emitting&&!read_pending&&(DYNAMIC_ROUTES?ready:(!MASK[cursor]||ready))) begin
  if(next_bin==N) begin emitting<=0;active<=0;done<=1;end
  else begin
- if(DYNAMIC_ROUTES) begin route_cursor<=route_cursor+1'b1;if(!route_lookup_valid) error<=1;end
+ if(DYNAMIC_ROUTES) begin route_cursor<=route_cursor+1'b1;output_route_digital<=route_lookup_digital;if(!route_lookup_valid) error<=1;end
  cursor<=next_bin[W-1:0];end
  end
  end

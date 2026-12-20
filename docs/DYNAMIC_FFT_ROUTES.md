@@ -1,2 +1,22 @@
 # Runtime FFT route traversal
-Optional DYNAMIC_ROUTES backend mode consumes the active bank in dense ID order. The lookup ID prefetches the next route on the accepted output edge; cursor retains the current bin under stalls. Static mode remains unchanged. This first integration covers FFT output only; the channelizer stream, receiver and DMA still require runtime mapping and epoch control. Regression compares exact I/Q, bin and cycle-level valid/done against static banked FFT for both sizes with stalls. No physical timing claim.
+
+Standard 04 uses a stopped, staged route bank and a fixed maximum of 36 active
+physical frequencies. The FFT backend traverses the active map by dense
+route ID, with entries sorted by bin. Its lookup can prefetch the **next**
+entry on an accepted output edge, so metadata for the current IQ transfer
+must come from the current route, not directly from a prefetched lookup.
+Holding a stalled transfer must retain the sample, bin, current dense ID and
+kind together. Digital and voice collectors must produce the same identities
+the ARM received from the committed map.
+
+The separation of active count from pool capacity matters: a factory mix
+does not set the size of the PCM/IQ path, and a user plan may be entirely
+voice or entirely digital. Check first/last IDs, stalled DMA, alternating
+kinds and change of type on the same dense slot across epochs. Do not carry
+a partial transfer into the next epoch.
+
+The standalone Vivado target is a receiver test configuration, not a board
+bitstream. Standard is synthesized out of context to measure AXI/ADC/DMA logic
+as internal block interfaces, not to attempt to assign those signals to
+package pins. Board I/O, CDC and actual timing need separate reports. No placement, timing, RF or sustained DMA capability claim follows
+from these descriptions or from successful host tests.

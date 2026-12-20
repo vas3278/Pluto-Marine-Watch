@@ -10,6 +10,9 @@ from pathlib import Path
 from .rf_profiles import PROFILES
 
 MAX_CHANNELS=96
+STANDARD_CHANNELS=36
+ROUTE_CONTROL_ABI=1
+CONFIG=Path(__file__).resolve().parents[1]/"config"
 VOICE_MODES=frozenset(("NFM","NFM_OR_LR_AIS","REGIONAL_DATA_OR_NFM","VDES_OR_NFM"))
 DIGITAL_MODES=frozenset(("AIS","DSC","AIS_AMRD","ASM","IQ"))
 # Conservative stock AD9363 range, not extended-tuning assumptions.
@@ -44,9 +47,27 @@ def expand(request):
         c.setdefault("channel",str(f))
     return channels
 
+def factory_request(profile="standard", *, config_dir=CONFIG):
+    """Explicit priority selection over the full ARM marine catalog."""
+    full=json.loads((config_dir/"marine_default.json").read_text(encoding="utf-8"))
+    if profile!="standard":
+        return full
+    selection=json.loads((config_dir/"marine_standard_priorities.json").read_text(encoding="utf-8"))
+    by_frequency={c["frequency_hz"]:c for c in full["channels"]}
+    if len(by_frequency)!=len(full["channels"]):
+        raise ValueError("duplicate factory catalog frequency")
+    frequencies=selection["priority_frequency_hz"]
+    if (len(frequencies)!=STANDARD_CHANNELS or len(set(frequencies))!=len(frequencies)
+            or any(type(f) is not int or f not in by_frequency for f in frequencies)):
+        raise ValueError("invalid Standard factory priority selection")
+    return dict(full, channels=[dict(by_frequency[f],priority=i+1)
+                                for i,f in enumerate(frequencies)])
+
 def build(request,profile="standard",*,allow_extended_tuning=False):
     channels=expand(request)
     if profile not in ("standard","compact"): raise ValueError("profile not implemented by receiver RTL")
+    if profile=="standard" and len(channels)>STANDARD_CHANNELS:
+        raise ValueError("Standard supports at most 36 active physical frequencies (voice and digital combined)")
     fs,n,hop,taps=PROFILES[profile]
     low,high=min(c["frequency_hz"] for c in channels),max(c["frequency_hz"] for c in channels)
     rf_min=EXTENDED_MIN if allow_extended_tuning else RF_MIN
@@ -91,17 +112,24 @@ def build(request,profile="standard",*,allow_extended_tuning=False):
         hardware_approved=False,activation_ready=False,
         blockers=["FPGA profile/resource and timing signoff pending","DMA throughput and RF passband unmeasured",
                   "runtime plan activation and all-route metrics not implemented"])
+    if profile=="standard":
+        result.update(hardware_channels=STANDARD_CHANNELS, hardware_iq_channels=STANDARD_CHANNELS,
+                      route_control_abi=ROUTE_CONTROL_ABI,
+                      blockers=["FPGA profile/resource and timing signoff pending",
+                                "DMA throughput and RF passband unmeasured",
+                                "bench route programming does not validate RF or approve activation"])
     result["plan_id"]=hashlib.sha256(json.dumps(result,sort_keys=True,separators=(",",":")).encode()).hexdigest()
     return result
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("request",type=Path)
+    parser.add_argument("request",type=Path,nargs="?",help="Plan request; omit for explicit factory selection")
     parser.add_argument("--profile",choices=("standard","compact"),default="standard")
     parser.add_argument("--allow-extended-tuning",action="store_true")
     parser.add_argument("--output",type=Path)
     args=parser.parse_args()
-    result=build(json.loads(args.request.read_text()),args.profile,allow_extended_tuning=args.allow_extended_tuning)
+    request=json.loads(args.request.read_text(encoding="utf-8")) if args.request else factory_request(args.profile)
+    result=build(request,args.profile,allow_extended_tuning=args.request is None or args.allow_extended_tuning)
     content=json.dumps(result,indent=2,ensure_ascii=False)+"\n"
     if args.output: args.output.write_text(content,encoding="utf-8")
     else: print(content,end="")

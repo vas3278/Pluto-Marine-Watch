@@ -12,7 +12,7 @@ module tb_receiver_cdc;
  wire m_axis_tvalid,m_axis_tlast;
  pmw_receiver_cdc #(.N(256),.SHIFT(0),.CHANNELS(4),.IQ_CHANNELS(1),.FIFO_AW(2),
  .MASK(256'hf),.DIGITAL_MASK(256'h8),.DIGITAL_IDS(4'h8),
- .COEFF_FILE("channelizer.mem"),.TWIDDLE_FILE("twiddle.mem")) dut(.*);
+ .COEFF_FILE("channelizer.mem"),.TWIDDLE_FILE("twiddle.mem")) dut(.route_count(8'd0),.route_lookup_id(),.route_lookup_bin(8'd0),.route_lookup_valid(1'b0),.route_lookup_digital(1'b0),.*);
  integer delivered=0,sent=0;
  reg check_order=0;
  always @(posedge clk) if(check_order&&dut.core_valid&&!fault&&!dut.rst) begin

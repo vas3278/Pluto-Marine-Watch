@@ -1,11 +1,11 @@
 import io
-import json
 import struct
 import tempfile
 import unittest
 from pathlib import Path
 from pmw.dma_adapter import RECORD,MAGIC,decode_record,records,DMAAdapter
 from pmw.receiver_service import ReceiverService
+from pmw.plan_builder import factory_request
 from pmw.receiver_log import ReceiverLog
 from pmw.audio_archive import inspect_event
 
@@ -47,11 +47,10 @@ class DMAAdapterTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"PCM discontinuity"):
             a.accept((1,0,128,0,0,0))
     def test_service_archive(self):
-        plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text())
         for profile in ("standard","compact"):
             with self.subTest(profile=profile), tempfile.TemporaryDirectory() as d:
                 log=ReceiverLog(Path(d)/"rx.sqlite",100000)
-                svc=ReceiverService(log,plan,profile=profile)
+                svc=ReceiverService(log,factory_request(profile),profile=profile)
                 ch=next(iter(svc.audio.states))
                 hop=svc.config["hop"]
                 svc.consume(io.BytesIO(scenario(ch,hop)),"dma32")
@@ -66,10 +65,9 @@ class DMAAdapterTest(unittest.TestCase):
 
     def test_adapter_fault_closes_all_active_events_as_gap(self):
         from protocol.framing import encode
-        plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text())
         with tempfile.TemporaryDirectory() as d:
             log=ReceiverLog(Path(d)/"rx.sqlite",100000)
-            svc=ReceiverService(log,plan)
+            svc=ReceiverService(log,factory_request())
             channels=list(svc.audio.states)[:2]
             blocks=[]
             for ch in channels:

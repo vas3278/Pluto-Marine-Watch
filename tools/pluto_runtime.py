@@ -45,6 +45,11 @@ def main():
     p.add_argument("--reserve-bytes",type=int,required=True)
     p.add_argument("--input",type=Path)
     p.add_argument("--input-format",choices=("pmw1","dma32","dma_compact","dma_pages"),default="pmw1")
+    p.add_argument("--profile",choices=("standard","compact"),default="standard")
+    p.add_argument("--plan",type=Path,help="Explicit receiver plan request")
+    p.add_argument("--allow-extended-tuning",action="store_true")
+    p.add_argument("--bench-route-control",type=Path)
+    p.add_argument("--confirm-bench-rf-configured",action="store_true")
     p.add_argument("--ui-bind",default="127.0.0.1")
     p.add_argument("--port",type=int,default=8090)
     p.add_argument("--machine-port",type=int,default=8091)
@@ -57,8 +62,19 @@ def main():
               "--db",str(Path(report["storage"])/"ring.sqlite"),"--quota-bytes",str(a.quota_bytes),
               "--physical-limit",str(a.physical_limit),"--reserve-bytes",str(a.reserve_bytes),
               "--port",str(a.port),"--machine-port",str(a.machine_port)]
-        if a.input:args+=["--input",str(a.input.resolve(strict=True)),"--input-format",a.input_format,"--ui-bind",a.ui_bind]
-        elif a.ui_bind!="127.0.0.1":raise ValueError("archive-only bench uses SSH forwarding")
+        if a.input:
+            args+=["--input",str(a.input.resolve(strict=True)),"--input-format",a.input_format,
+                   "--ui-bind",a.ui_bind,"--profile",a.profile]
+            if a.plan:args+=["--plan",str(a.plan.resolve(strict=True))]
+            if a.allow_extended_tuning:args+=["--allow-extended-tuning"]
+            if a.bench_route_control:
+                args+=["--bench-route-control",str(a.bench_route_control.resolve(strict=True))]
+            if a.confirm_bench_rf_configured:args+=["--confirm-bench-rf-configured"]
+        elif a.ui_bind!="127.0.0.1":
+            raise ValueError("archive-only bench uses SSH forwarding")
+        elif (a.plan or a.allow_extended_tuning or a.bench_route_control or
+              a.confirm_bench_rf_configured or a.profile!="standard"):
+            raise ValueError("receiver plan and route options require --input")
         os.chdir(ROOT)
         os.execv(sys.executable,args)
     except (OSError,ValueError,RuntimeError,ImportError) as exc:

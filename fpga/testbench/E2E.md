@@ -10,3 +10,5 @@ full-chain PCM oracle here. Check PCM cadence, counts and route coverage.
 Finite stream has no final drain: report and bound incomplete blocks/pages,
 do not silently count the suffix as delivered. No hardware throughput,
 CDC timing, RF or PMW1 archive acceptance claim.
+
+The 93-route E2E results above are the historical static baseline, not acceptance of Standard 04. That profile needs separate 36-route dynamic tests (including all-voice, all-digital, mixed and an epoch map change) when RTL simulation is authorized again.

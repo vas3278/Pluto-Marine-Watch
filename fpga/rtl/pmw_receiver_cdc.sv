@@ -3,12 +3,17 @@
 // Fault is exported independently of DMA, which may have no complete page.
 module pmw_receiver_cdc #(
  parameter integer N=512,SHIFT=8,CHANNELS=93,IQ_CHANNELS=3,PAGE_WORDS=1024,FIFO_AW=10,
+ parameter integer DYNAMIC_ROUTES=0,
  parameter [N-1:0] MASK=0,DIGITAL_MASK=0,
  parameter [CHANNELS-1:0] DIGITAL_IDS=0,
  parameter COEFF_FILE="fir.mem",TWIDDLE_FILE="twiddle.mem",AUDIO_FILE="audio.mem"
 )(
  input wire epoch_reset,adc_clk,clk,adc_enable,adc_valid,
  input wire [31:0] adc_iq,
+ input wire [7:0] route_count,
+ output wire [6:0] route_lookup_id,
+ input wire [$clog2(N)-1:0] route_lookup_bin,
+ input wire route_lookup_valid,route_lookup_digital,
  output wire adc_armed,adc_full,adc_overflow,
  output wire [63:0] m_axis_tdata,
  output wire [7:0] m_axis_tkeep,
@@ -39,9 +44,11 @@ module pmw_receiver_cdc #(
  .core_ready(!rst&&!fault),.adc_full(adc_full),.adc_armed(adc_armed),
  .adc_overflow(adc_overflow),.core_fault(cdc_fault),.core_valid(core_valid),.core_iq(core_iq));
  pmw_receiver_dma #(.N(N),.SHIFT(SHIFT),.CHANNELS(CHANNELS),.IQ_CHANNELS(IQ_CHANNELS),
- .PAGE_WORDS(PAGE_WORDS),.MASK(MASK),.DIGITAL_MASK(DIGITAL_MASK),.DIGITAL_IDS(DIGITAL_IDS),
+ .PAGE_WORDS(PAGE_WORDS),.MASK(MASK),.DIGITAL_MASK(DIGITAL_MASK),.DIGITAL_IDS(DIGITAL_IDS),.DYNAMIC_ROUTES(DYNAMIC_ROUTES),
  .COEFF_FILE(COEFF_FILE),.TWIDDLE_FILE(TWIDDLE_FILE),.AUDIO_FILE(AUDIO_FILE)) receiver_inst(
  .clk(clk),.rst(rst),.adc_valid(core_valid&&!fault&&!rst),.adc_iq(core_iq),
+ .route_count(route_count),.route_lookup_id(route_lookup_id),.route_lookup_bin(route_lookup_bin),
+ .route_lookup_valid(route_lookup_valid),.route_lookup_digital(route_lookup_digital),
  .input_fault(cdc_fault||epoch_failed),.m_axis_tdata(m_axis_tdata),.m_axis_tkeep(m_axis_tkeep),
  .m_axis_tvalid(m_axis_tvalid),.m_axis_tlast(m_axis_tlast),.m_axis_tready(m_axis_tready),.fault(receiver_fault));
 endmodule

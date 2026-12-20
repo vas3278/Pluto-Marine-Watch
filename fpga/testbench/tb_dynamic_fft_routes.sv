@@ -19,7 +19,8 @@ module tb_dynamic_fft_routes;
  reg [7:0] stage_count=3;
  wire active_valid,stage_busy,stage_error;
  wire [7:0] active_count,active_digital_count;
- wire [6:0] lookup_id;
+ wire [6:0] lookup_id,output_route_id;
+ wire route_output_digital;
  wire [W-1:0] lookup_bin;
  wire lookup_digital,lookup_valid;
  pmw_route_bank #(.N(N)) routes(.clk(clk),.reset_all(reset_all),.receiver_stopped(receiver_stopped),
@@ -33,21 +34,24 @@ module tb_dynamic_fft_routes;
  .clk(clk),.rst(rst),.load(load),.start(start),.phase_address(phase_address),.sum_i(sum_i),.sum_q(sum_q),
  .frame_start_index(frame_start_index),.ready(ready),.busy(busy_static),.valid(valid_static),
  .done(done_static),.error(error_static),.bin(bin_static),.out_i(static_i),.out_q(static_q),
- .route_count(8'd0),.route_lookup_id(),.route_lookup_bin({W{1'b0}}),.route_lookup_valid(1'b0));
+ .route_count(8'd0),.route_lookup_id(),.route_lookup_bin({W{1'b0}}),.route_lookup_valid(1'b0),.route_lookup_digital(1'b0),.output_route_id(),.output_route_digital());
  pmw_pfb_backend #(.N(N),.FAST(1),.BANKED(1),.DYNAMIC_ROUTES(1),.TWIDDLE_FILE("marine_twiddle.mem")) dynamic_inst(
  .clk(clk),.rst(rst),.load(load),.start(start),.phase_address(phase_address),.sum_i(sum_i),.sum_q(sum_q),
  .frame_start_index(frame_start_index),.ready(ready),.busy(busy_dynamic),.valid(valid_dynamic),
  .done(done_dynamic),.error(error_dynamic),.bin(bin_dynamic),.out_i(dynamic_i),.out_q(dynamic_q),
- .route_count(active_count),.route_lookup_id(lookup_id),.route_lookup_bin(lookup_bin),.route_lookup_valid(lookup_valid));
+ .route_count(active_count),.route_lookup_id(lookup_id),.route_lookup_bin(lookup_bin),.route_lookup_valid(lookup_valid),.route_lookup_digital(lookup_digital),
+ .output_route_id(output_route_id),.output_route_digital(route_output_digital));
  integer sample_idx,cycle_idx=0,accepted=0,frame_idx;
  task put_route(input integer fft_position);
- begin @(negedge clk);stage_bin=fft_position;stage_write=1;@(negedge clk);stage_write=0;end
+ begin @(negedge clk);stage_bin=fft_position;stage_digital=fft_position==17;stage_write=1;@(negedge clk);stage_write=0;end
  endtask
  always @(posedge clk) if(!rst) begin
  if(error_static||error_dynamic||stage_error) $fatal(1,"runtime route error");
  if(valid_static!==valid_dynamic||done_static!==done_dynamic) $fatal(1,"route timing mismatch");
  if(valid_dynamic) begin
  if(bin_static!==bin_dynamic||static_i!==dynamic_i||static_q!==dynamic_q) $fatal(1,"route IQ mismatch");
+ if(output_route_id!==(accepted%3)||route_output_digital!==(accepted%3==1))
+   $fatal(1,"route ID/kind mismatched under prefetch or stall");
  if(ready) accepted=accepted+1;
  end
  end

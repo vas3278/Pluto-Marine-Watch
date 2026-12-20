@@ -1,7 +1,7 @@
 // Board-independent compact transport. Dense route IDs are preserved on wire.
 // DIGITAL_IDS selects digital routes in the global dense channel numbering.
 module pmw_dma_compact_transport #(
- parameter integer CHANNELS=93,HOP=256,IQ_CHANNELS=3,METRIC_DEPTH=128,
+ parameter integer CHANNELS=93,HOP=256,IQ_CHANNELS=3,METRIC_DEPTH=128,DYNAMIC_ROUTES=0,
  parameter [CHANNELS-1:0] DIGITAL_IDS=0
 )(
  input wire clk,rst,core_fault,
@@ -46,8 +46,12 @@ module pmw_dma_compact_transport #(
  end
  end
  endfunction
- wire pcm_ok=pcm_channel<CHANNELS&&!DIGITAL_IDS[pcm_channel];
- wire iq_ok=digital_channel<CHANNELS&&DIGITAL_IDS[digital_channel];
+ // The runtime map validates uniqueness/kind before the receiver starts;
+ // the receiver routes each accepted bin to exactly one kind. Both collectors
+ // use the dense ID directly instead of a live rank/popcount table.
+ wire pcm_ok=pcm_channel<CHANNELS&&(DYNAMIC_ROUTES||!DIGITAL_IDS[pcm_channel]);
+ wire iq_ok=digital_channel<CHANNELS&&(DYNAMIC_ROUTES||DIGITAL_IDS[digital_channel]);
+ wire [6:0] iq_collect_channel=DYNAMIC_ROUTES?digital_channel:digital_rank(digital_channel);
  reg [63:0] pcm_ordinal[0:CHANNELS-1];
  reg [63:0] expected_frame[0:CHANNELS-1];
  reg [4:0] pcm_phase[0:CHANNELS-1];
@@ -88,7 +92,7 @@ module pmw_dma_compact_transport #(
  .block_start(pcm_block_start),.block_data(pcm_block_data),.sticky_fault(pcm_fault));
  pmw_dma_block_collect #(.CHANNELS(IQ_CHANNELS),.SAMPLE_W(48)) iq_collect(
  .clk(clk),.rst(rst),.sample_valid(digital_valid&&iq_ok),.sample_ready(iq_collect_ready),
- .sample_channel(digital_rank(digital_channel)),.sample_index(digital_frame/HOP),.sample_data({digital_q,digital_i}),
+ .sample_channel(iq_collect_channel),.sample_index(digital_frame/HOP),.sample_data({digital_q,digital_i}),
  .block_valid(iq_block_valid),.block_ready(iq_block_ready),.block_channel(iq_block_rank),
  .block_start(iq_block_start),.block_data(iq_block_data),.sticky_fault(iq_fault));
  reg [191:0] metric_fifo[0:METRIC_DEPTH-1];
@@ -121,7 +125,7 @@ module pmw_dma_compact_transport #(
  .clk(clk),.rst(rst),
  .pcm_valid(pcm_block_valid),.pcm_ready(pcm_block_ready),.pcm_channel(pcm_block_channel),
  .pcm_start(pcm_block_start),.pcm_data(pcm_block_data),
- .iq_valid(iq_block_valid),.iq_ready(iq_block_ready),.iq_channel(global_route(iq_block_rank)),
+ .iq_valid(iq_block_valid),.iq_ready(iq_block_ready),.iq_channel(DYNAMIC_ROUTES?iq_block_rank:global_route(iq_block_rank)),
  .iq_start(iq_block_start),.iq_data(iq_block_data),
  .metric_valid(metric_pending),.metric_ready(metric_ready),.metric_channel(metric_entry[11:5]),
  .metric_frame(metric_entry[75:12]),.metric_flags(metric_entry[4:0]),

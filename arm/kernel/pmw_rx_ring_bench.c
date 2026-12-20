@@ -14,6 +14,10 @@
 #include <linux/iopoll.h>
 #include <linux/jiffies.h>
 #include <linux/slab.h>
+#include <linux/device.h>
+#include <linux/string.h>
+#include <linux/pid.h>
+#include <linux/sched/signal.h>
 #include <asm/unaligned.h>
 
 #define PMW_PAGE 8192
@@ -24,6 +28,19 @@
 #define PMW_REG_STATUS 0x0c
 #define PMW_REG_EPOCH 0x10
 #define PMW_REG_CMD 0x14
+#define PMW_REG_ROUTES 0x18
+#define PMW_REG_ROUTE_READBACK 0x1c
+#define PMW_MAX_ROUTES 36
+#define PMW_ROUTE_BIN 0x1ff
+#define PMW_ROUTE_DIGITAL BIT(9)
+#define PMW_ROUTE_ENTRY_VALID BIT(10)
+#define PMW_ROUTE_ACTIVE BIT(16)
+#define PMW_ROUTE_BUSY BIT(17)
+#define PMW_ROUTE_ERROR BIT(18)
+#define PMW_ROUTE_BEGIN 0x10000000
+#define PMW_ROUTE_WRITE 0x20000000
+#define PMW_ROUTE_COMMIT 0x30000000
+#define PMW_ROUTE_SELECT 0x40000000
 #define PMW_ID 0x504d5731
 #define PMW_RUNNING BIT(0)
 #define PMW_READY BIT(1)
@@ -45,7 +62,10 @@ struct pmw_rx {
 	struct pmw_slot slots[PMW_SLOTS];
 	u64 sequence;
 	unsigned int offset;
-	bool opened, failed;
+	bool opened, failed, dynamic_routes;
+	u32 routes[PMW_MAX_ROUTES];
+	unsigned int route_count;
+	struct pid *route_owner;
 	void __iomem *regs;
 	u32 profile;
 };
@@ -79,6 +99,102 @@ static int pmw_stop(struct pmw_rx *rx)
 	readl(rx->regs + PMW_REG_STATUS);
 	return dmaengine_terminate_sync(rx->chan);
 }
+/* Caller owns rx->lock and is stopped; never trust writable plan state alone. */
+static bool pmw_routes_match(struct pmw_rx *rx, const u32 *words,
+			    unsigned int count)
+{
+	u32 status, expected;
+	unsigned int i, digital = 0;
+
+	if (!count)
+		return false;
+	for (i = 0; i < count; i++)
+		digital += !!(words[i] & PMW_ROUTE_DIGITAL);
+	expected = PMW_ROUTE_ACTIVE | (digital << 8) | count;
+	status = readl(rx->regs + PMW_REG_ROUTES);
+	if ((status & (PMW_ROUTE_ACTIVE | PMW_ROUTE_BUSY |
+		       PMW_ROUTE_ERROR | 0xffff)) != expected)
+		return false;
+	for (i = 0; i < count; i++) {
+		writel(PMW_ROUTE_SELECT | i, rx->regs + PMW_REG_ROUTES);
+		status = readl(rx->regs + PMW_REG_ROUTE_READBACK);
+		if (status != (PMW_ROUTE_ENTRY_VALID | words[i]))
+			return false;
+	}
+	return true;
+}
+
+/* Root-only bench configuration, one transaction. Does not retune the radio. */
+static ssize_t routes_store(struct device *dev, struct device_attribute *attr,
+			    const char *buf, size_t size)
+{
+	struct pmw_rx *rx = dev_get_drvdata(dev);
+	u32 words[PMW_MAX_ROUTES], status;
+	unsigned int count = 0, i;
+	char *copy, *cursor, *word;
+	int ret = -EINVAL;
+
+	if (!size || size > PMW_MAX_ROUTES * 5 || memchr(buf, '\0', size))
+		return -EINVAL;
+	copy = kmemdup_nul(buf, size, GFP_KERNEL);
+	if (!copy)
+		return -ENOMEM;
+	cursor = copy;
+	while ((word = strsep(&cursor, " \t\r\n"))) {
+		if (!*word)
+			continue;
+		if (count == PMW_MAX_ROUTES || kstrtou32(word, 10, &words[count]) ||
+		    words[count] > (PMW_ROUTE_BIN | PMW_ROUTE_DIGITAL) ||
+		    (count && (words[count] & PMW_ROUTE_BIN) <=
+			      (words[count - 1] & PMW_ROUTE_BIN)))
+			goto free;
+		count++;
+	}
+	if (!count)
+		goto free;
+	mutex_lock(&rx->lock);
+	if (rx->opened) {
+		ret = -EBUSY;
+		goto unlock;
+	}
+	ret = pmw_stop(rx);
+	if (ret)
+		goto unlock;
+	ret = readl_poll_timeout(rx->regs + PMW_REG_STATUS, status,
+				 status == PMW_READY, 10, 100000);
+	if (ret)
+		goto unlock;
+	rx->route_count = 0;
+	put_pid(rx->route_owner);
+	rx->route_owner = NULL;
+	writel(PMW_ROUTE_BEGIN | count, rx->regs + PMW_REG_ROUTES);
+	status = readl(rx->regs + PMW_REG_ROUTES);
+	if (!(status & PMW_ROUTE_BUSY) || status & PMW_ROUTE_ERROR)
+		goto rejected;
+	for (i = 0; i < count; i++) {
+		writel(PMW_ROUTE_WRITE | words[i], rx->regs + PMW_REG_ROUTES);
+		status = readl(rx->regs + PMW_REG_ROUTES);
+		if (!(status & PMW_ROUTE_BUSY) || status & PMW_ROUTE_ERROR)
+			goto rejected;
+	}
+	writel(PMW_ROUTE_COMMIT, rx->regs + PMW_REG_ROUTES);
+	if (!pmw_routes_match(rx, words, count))
+		goto rejected;
+	memcpy(rx->routes, words, count * sizeof(words[0]));
+	rx->route_count = count;
+	rx->route_owner = get_pid(task_tgid(current));
+	ret = size;
+	goto unlock;
+rejected:
+	ret = -EIO;
+unlock:
+	mutex_unlock(&rx->lock);
+free:
+	kfree(copy);
+	return ret;
+}
+static DEVICE_ATTR_WO(routes);
+
 static int pmw_open(struct inode *inode, struct file *file)
 {
 	struct pmw_rx *rx = container_of(file->private_data, struct pmw_rx, misc);
@@ -103,6 +219,22 @@ static int pmw_open(struct inode *inode, struct file *file)
 				status == PMW_READY, 10, 100000);
 	if (ret)
 		goto out;
+	if (rx->dynamic_routes) {
+		/* The process that compiled the DMA mapping must open the same epoch.
+		 * Refcounted identity avoids numeric PID reuse; it also permits a worker
+		 * thread in the same process. A later writer invalidates the old lease.
+		 */
+		if (rx->route_owner != task_tgid(current)) {
+			ret = -EACCES;
+			goto out;
+		}
+		put_pid(rx->route_owner);
+		rx->route_owner = NULL;
+		if (!pmw_routes_match(rx, rx->routes, rx->route_count)) {
+			ret = -ENODATA;
+			goto out;
+		}
+	}
 	epoch = readl(rx->regs + PMW_REG_EPOCH);
 	rx->sequence = 0;
 	rx->offset = 0;
@@ -225,7 +357,8 @@ static int pmw_probe(struct platform_device *pdev)
 	if (!rx)
 		return -ENOMEM;
 	resource = platform_get_resource(pdev, IORESOURCE_MEM, 0);
-	if (!resource || resource_size(resource) < 0x18)
+	rx->dynamic_routes = of_property_read_bool(pdev->dev.of_node, "pmw,dynamic-routes");
+	if (!resource || resource_size(resource) < (rx->dynamic_routes ? 0x20 : 0x18))
 		return -EINVAL;
 	rx->regs = devm_ioremap_resource(&pdev->dev, resource);
 	if (IS_ERR(rx->regs))
@@ -256,8 +389,17 @@ static int pmw_probe(struct platform_device *pdev)
 	rx->misc.parent = &pdev->dev;
 	rx->misc.mode = 0600;
 	ret = misc_register(&rx->misc);
-	if (!ret)
-		return 0;
+	if (ret)
+		goto free_slots;
+	if (rx->dynamic_routes) {
+		dev_set_drvdata(rx->misc.this_device, rx);
+		ret = device_create_file(rx->misc.this_device, &dev_attr_routes);
+		if (ret) {
+			misc_deregister(&rx->misc);
+			goto free_slots;
+		}
+	}
+	return 0;
 free_slots:
 	while (i--) {
 		dma_free_coherent(rx->chan->device->dev, PMW_PAGE,

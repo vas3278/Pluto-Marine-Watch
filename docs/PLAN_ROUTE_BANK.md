@@ -1,14 +1,17 @@
-# Programmable route bank: first RTL block
-Two banks of up to 96 entries, ascending FFT bin and digital bit.
-Dense ID is entry index. Stage begin with count, write entries, commit
-atomically only while receiver_stopped. Invalid count, duplicate or
-unordered bins, partial writes, overlapping commands and live writes
-reject without replacing active bank. Reset invalidates both logical
-plans; software must load factory or last-known-good after power-up.
-Readback port enables comparison with manifest; checksum and AXI-Lite
-register mapping remain future work. This block is standalone, not
-yet wired into the PFB backend or DMA. Current static backend and
-synthesis targets are unchanged. Next: traverse route IDs at FFT
-output instead of a static next-bin table, carry route kind with IQ,
-use dense IDs for DMA and metrics, verify frame deadline, capacity
-and safe activation before replacing static receiver.
+# Standard 04 programmable route bank
+
+Standard 04 builds two banks of 36 entries. Each selected physical frequency
+occupies one slot, regardless of route kind. An entry is a 512-point FFT bin
+and a voice/digital bit. The active plan is the ascending-bin list; the entry
+index is the zero-based dense DMA ID for this epoch. A second bank stages a
+replacement. Begin with a valid count, append exactly that many entries and
+commit only while the receiver is held stopped. Duplicate/descending bins,
+invalid counts, incomplete transactions and writes during acquisition must
+not replace the active table.
+
+Readback must agree with the plan before start. Datapath reset clears the
+stream/session state but not the committed table; global reset makes the
+table invalid. See the [register map](../protocol/EPOCH_CONTROL.md) and
+[activation order](PLAN_ACTIVATION.md). Compact/legacy paths remain outside
+this change. This contract does not establish physical timing, valid RF
+operation or sustained DMA throughput.

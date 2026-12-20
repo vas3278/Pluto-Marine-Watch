@@ -18,7 +18,7 @@ module tb_receiver_e2e;
  wire m_axis_tvalid,m_axis_tlast;
  pmw_receiver_cdc #(.N(N),.SHIFT(PHASE_SHIFT),.MASK(MARINE_MASK),.IQ_CHANNELS(TEST_DIGITAL_COUNT),
  .DIGITAL_MASK(TEST_DIGITAL_MASK),.DIGITAL_IDS(TEST_DIGITAL_IDS),
- .COEFF_FILE("marine.mem"),.TWIDDLE_FILE("marine_twiddle.mem")) dut(.*);
+ .COEFF_FILE("marine.mem"),.TWIDDLE_FILE("marine_twiddle.mem")) dut(.route_count(8'd0),.route_lookup_id(),.route_lookup_bin({$clog2(N){1'b0}}),.route_lookup_valid(1'b0),.route_lookup_digital(1'b0),.*);
  integer fi,fd,rc,ii,qq,sent=0,adc_ticks=0,cycles=0,words=0,pages=0,octet_idx;
  integer pcm_count=0,digital_count=0,metric_count=0;
  integer monitor_fd;

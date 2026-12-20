@@ -12,7 +12,7 @@ module tb_epoch_axil;
  reg datapath_fault=0,reset_ready=0;
  wire [31:0] profile_id=32'h12345678;
  wire datapath_reset,run_enable,fault_latched;
- pmw_epoch_axil dut(.*);
+ pmw_epoch_axil dut(.route_lookup_id(7'd0),.route_count(),.route_lookup_bin(),.route_lookup_valid(),.route_lookup_digital(),.*);
  task send_aw(input [4:0] addr_arg);
  begin
    @(negedge clk);s_axi_awaddr=addr_arg;s_axi_awvalid=1;
