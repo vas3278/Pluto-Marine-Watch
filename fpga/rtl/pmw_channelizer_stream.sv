@@ -48,14 +48,26 @@ module pmw_channelizer_stream #(
  generate if(DYNAMIC_ROUTES) begin: banked_phases
  // All lanes are written together. One synchronous row fetch on lane
  // zero supplies each of the next LANES cycles, without narrow banks.
- localparam integer LW=$clog2(LANES), ROWS=N/LANES, ROW_W=96*LANES;
+ // A signed 16x16 product is 32 bits; summing TAPS products
+ // needs at most 32+ceil(log2(TAPS)). Standard's full-scale positive
+ // bound includes +2^34, hence 36 bits, not 35. Keep the public
+ // 48-bit arithmetic interface and only narrow memory storage.
+ localparam integer LW=$clog2(LANES), ROWS=N/LANES;
+ localparam integer SUM_W=(32+$clog2(TAPS)<48)?32+$clog2(TAPS):48;
+ localparam integer ROW_W=2*SUM_W*LANES;
+ wire [ROW_W-1:0] write_row;
+ genvar lane_idx;
+ for(lane_idx=0;lane_idx<LANES;lane_idx=lane_idx+1) begin: pack_lane
+   assign write_row[lane_idx*SUM_W+:SUM_W]=si[lane_idx*48+:SUM_W];
+   assign write_row[(LANES+lane_idx)*SUM_W+:SUM_W]=sq[lane_idx*48+:SUM_W];
+ end
  (* ram_style="block" *) reg [ROW_W-1:0] phase_rows[0:ROWS-1];
  reg [ROW_W-1:0] row_data;
  reg read_valid;
  reg [W-1:0] read_address;
  always @(posedge clk) begin
    if(!rst&&fvalid&&!pending&&!loading)
-     phase_rows[group_index]<={sq,si};
+     phase_rows[group_index]<=write_row;
    if(!rst&&loading&&cursor[LW-1:0]==0)
      row_data<=phase_rows[cursor[W-1:LW]];
  end
@@ -69,8 +81,8 @@ module pmw_channelizer_stream #(
  assign load_valid=read_valid;
  assign transfer_pending=read_valid;
  assign load_address=read_address;
- assign read_i=row_data[read_address[LW-1:0]*48+:48];
- assign read_q=row_data[LANES*48+read_address[LW-1:0]*48+:48];
+ assign read_i=$signed(row_data[read_address[LW-1:0]*SUM_W+:SUM_W]);
+ assign read_q=$signed(row_data[LANES*SUM_W+read_address[LW-1:0]*SUM_W+:SUM_W]);
  end else begin: static_phases
  reg signed [47:0] pi[0:N-1],pq[0:N-1];
  integer l;

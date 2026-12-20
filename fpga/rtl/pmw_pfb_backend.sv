@@ -60,7 +60,7 @@ module pmw_pfb_backend #(
  wire advance=valid&&ready;
  wire [W-1:0] bank_read_address=advance&&next_bin!=N ? next_bin[W-1:0]:cursor;
  generate if(BANKED) begin: banked_fft
- pmw_fft_banked #(.N(N),.TWIDDLE_FILE(TWIDDLE_FILE)) fft(
+ pmw_fft_banked #(.N(N),.TIMING_PIPE(DYNAMIC_ROUTES),.TWIDDLE_FILE(TWIDDLE_FILE)) fft(
  .clk(clk),.rst(rst),.load(load&&!active),.start(accept_start),
  .load_address(phase_address),.read_address(bank_read_address),.load_i(scaled_i),.load_q(scaled_q),
  .read_i(raw_i),.read_q(raw_q),.busy(fft_busy),.done(fft_done),.error(bank_error));

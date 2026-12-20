@@ -59,6 +59,16 @@ def marine_frames(work,n):
     subprocess.run(["iverilog","-g2012","-s","tb_fft_banked","-P",f"tb_fft_banked.N={n}","-o",str(work/"banked.vvp"),*[str(ROOT/"fpga/rtl"/(m+".sv")) for m in banked_modules],str(ROOT/"fpga/testbench/tb_fft_banked.sv")],check=True,cwd=work)
     subprocess.run(["vvp",str(work/"banked.vvp")],check=True,cwd=work)
     (work/"marine.mem").write_text("".join(f"{int(x)&65535:04x}\n" for x in model.h))
+    if n==512:
+        subprocess.run(["iverilog","-g2012","-s","tb_fft_banked","-P","tb_fft_banked.N=512",
+                        "-P","tb_fft_banked.TIMING_PIPE=1","-o",str(work/"timed_banked.vvp"),
+                        *[str(ROOT/"fpga/rtl"/(m+".sv")) for m in banked_modules],
+                        str(ROOT/"fpga/testbench/tb_fft_banked.sv")],check=True,cwd=work)
+        subprocess.run(["vvp",str(work/"timed_banked.vvp")],check=True,cwd=work)
+        subprocess.run(["iverilog","-g2012","-s","tb_phase_row_width","-o",str(work/"phase_rows.vvp"),
+                        *[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],
+                        str(ROOT/"fpga/testbench/tb_phase_row_width.sv")],check=True,cwd=work)
+        subprocess.run(["vvp",str(work/"phase_rows.vvp")],check=True,cwd=work)
     plan=json.loads((ROOT/"config/marine_channels_candidate.json").read_text())
     bins=sorted(((c["frequency_hz"]-plan["lo_hz"])//25000)%n for c in plan["channels"])
     mask=sum(1<<b for b in bins)
@@ -218,7 +228,7 @@ def main():
         demod_vectors(work)
         fft_vectors(work/"fft_vectors.txt")
         fir_vectors(work/"fir_vectors.txt")
-        for name,rtl in (("fft","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("iq_axis","pmw_iq_axis"),("dma_packetizer","pmw_dma_packetizer"),("dma_block_collect","pmw_dma_block_collect"),("dma_compact_axis","pmw_dma_compact_axis"),("dma_compact_transport","pmw_dma_compact_transport"),("dma_standard_equiv","pmw_dma_compact_transport"),("dma_page_axis","pmw_dma_page_axis"),("fm_products","pmw_fm_products"),("fm_phase","pmw_fm_phase"),("fm_phase_folded","pmw_fm_phase"),("fm_demod","pmw_fm_demod"),("audio_rate","pmw_audio_rate"),("audio_fir_ref","pmw_audio_fir_ref"),("audio_fir_mac","pmw_audio_fir_mac"),("audio_fir_mac_pipelined","pmw_audio_fir_mac"),("channel_index","pmw_channel_index"),("voice_pipeline","pmw_voice_pipeline"),("power_squelch","pmw_power_squelch"),("power_squelch_pipelined","pmw_power_squelch"),("fft_banked_storage","pmw_fft_banked_storage"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend"),("channelizer_ref","pmw_channelizer_ref")):
+        for name,rtl in (("fft","pmw_fft_butterfly"),("fft_butterfly_timing","pmw_fft_butterfly"),("fir","pmw_fir_mac"),("phase_scheduler","pmw_phase_scheduler"),("parallel_fir","pmw_parallel_fir"),("iq_ring","pmw_iq_ring"),("frame_control","pmw_frame_control"),("fir_frontend","pmw_fir_frontend"),("phase_scale","pmw_phase_scale"),("fft_schedule","pmw_fft_schedule"),("bit_reverse","pmw_bit_reverse"),("fft_bank_address","pmw_fft_bank_address"),("fft_ram","pmw_fft_ram"),("iq_axis","pmw_iq_axis"),("dma_packetizer","pmw_dma_packetizer"),("dma_block_collect","pmw_dma_block_collect"),("dma_compact_axis","pmw_dma_compact_axis"),("dma_compact_transport","pmw_dma_compact_transport"),("dma_standard_equiv","pmw_dma_compact_transport"),("dma_page_axis","pmw_dma_page_axis"),("fm_products","pmw_fm_products"),("fm_phase","pmw_fm_phase"),("fm_phase_folded","pmw_fm_phase"),("fm_demod","pmw_fm_demod"),("audio_rate","pmw_audio_rate"),("audio_fir_ref","pmw_audio_fir_ref"),("audio_fir_mac","pmw_audio_fir_mac"),("audio_fir_mac_pipelined","pmw_audio_fir_mac"),("channel_index","pmw_channel_index"),("voice_pipeline","pmw_voice_pipeline"),("power_squelch","pmw_power_squelch"),("power_squelch_pipelined","pmw_power_squelch"),("fft_banked_storage","pmw_fft_banked_storage"),("fft_write_router","pmw_fft_write_router"),("fft_core","pmw_fft_core"),("pfb_backend","pmw_pfb_backend"),("channelizer_ref","pmw_channelizer_ref")):
             out=work/(name+".vvp")
             subprocess.run(["iverilog","-g2012","-s","tb_"+name,"-o",str(out),
                             str(ROOT/"fpga/rtl"/(rtl+".sv")),

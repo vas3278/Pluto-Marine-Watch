@@ -122,7 +122,7 @@ module pmw_dma_compact_transport #(
  endcase
  end
  end
- pmw_dma_compact_axis #(.LOW_AREA(LOW_AREA)) serializer_inst(
+ pmw_dma_compact_axis serializer_inst(
  .clk(clk),.rst(rst),
  .pcm_valid(pcm_block_valid),.pcm_ready(pcm_block_ready),.pcm_channel(pcm_block_channel),
  .pcm_start(pcm_block_start),.pcm_data(pcm_block_data),

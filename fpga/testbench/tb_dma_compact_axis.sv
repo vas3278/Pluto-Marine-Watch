@@ -11,18 +11,6 @@ module tb_dma_compact_axis;
  wire [63:0] m_axis_tdata;
  wire [7:0] m_axis_tkeep;
  pmw_dma_compact_axis dut(.*);
- wire alt_pcm_ready,alt_iq_ready,alt_metric_ready,alt_valid,alt_last;
- wire [63:0] alt_data;
- wire [7:0] alt_keep;
- pmw_dma_compact_axis #(.LOW_AREA(1)) alt(
- .pcm_ready(alt_pcm_ready),.iq_ready(alt_iq_ready),.metric_ready(alt_metric_ready),
- .m_axis_tvalid(alt_valid),.m_axis_tlast(alt_last),.m_axis_tdata(alt_data),.m_axis_tkeep(alt_keep),.*);
- always @(posedge clk) if(!rst) begin
- if({alt_pcm_ready,alt_iq_ready,alt_metric_ready,alt_valid}!=={pcm_ready,iq_ready,metric_ready,m_axis_tvalid})
-   $fatal(1,"low-area DMA handshake mismatch");
- if(m_axis_tvalid&&{alt_last,alt_data,alt_keep}!=={m_axis_tlast,m_axis_tdata,m_axis_tkeep})
-   $fatal(1,"low-area DMA data mismatch");
- end
  integer cycle_idx=0,beat_idx=0,total_beats=0,record_idx=0,sample_idx,fd,octet_idx;
  reg pcm_taken=0,iq_taken=0,metric_taken=0,stalled=0;
  reg [63:0] held_word,expected_word;

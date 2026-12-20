@@ -31,6 +31,10 @@ module pmw_dma_block_collect #(
  integer scan_idx,reset_idx;
  reg ready_pick;
  reg [IDW-1:0] pick_channel;
+ // With contiguous input starting at zero, floor(next_index/32) counts
+ // completed blocks. Subtract the one or two still waiting for assembly.
+ wire both_ready=ready_slots[2*pick_channel]&&ready_slots[2*pick_channel+1];
+ wire [58:0] oldest_block=next_index[pick_channel][63:5]-(both_ready?59'd2:59'd1);
  reg [IDW-1:0] scan_start;
  integer scan_channel;
  wire channel_ok=sample_channel<CHANNELS;
@@ -89,7 +93,7 @@ module pmw_dma_block_collect #(
  if(sample_index!=(seen[sample_channel]?next_index[sample_channel]:64'd0)) sticky_fault<=1;
  else begin
  seen[sample_channel]<=1;next_index[sample_channel]<=sample_index+1'b1;
- if(fill_count[sample_channel]==0) start_store[write_idx]<=sample_index;
+ if(!LOW_AREA&&fill_count[sample_channel]==0) start_store[write_idx]<=sample_index;
  fill_count[sample_channel]<=fill_count[sample_channel]+1'b1;
  if(fill_count[sample_channel]==31) begin
  ready_slots[write_idx]<=1;
@@ -100,7 +104,7 @@ module pmw_dma_block_collect #(
  if(block_valid&&block_ready) block_valid<=0;
  if(!reading&&(!block_valid||block_ready)&&ready_pick) begin
  reading<=1;active_slot<=read_idx;active_channel<=pick_channel;
- block_channel<=pick_channel;block_start<=start_store[read_idx];
+ block_channel<=pick_channel;block_start<=LOW_AREA?{oldest_block,5'b0}:start_store[read_idx];
  issue_count<=0;capture_count<=0;read_pending<=0;
  end else if(reading) begin
  read_pending<=issue_count<32;

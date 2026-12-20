@@ -2,7 +2,8 @@
 // Final reads are synchronous: assert read_address one clock before consuming data.
 module pmw_fft_banked #(
  parameter integer N=256,LANES=N/256,W=$clog2(N),AW=W-2,SW=$clog2(W+1),
- parameter TWIDDLE_FILE="twiddle.mem"
+ parameter TWIDDLE_FILE="twiddle.mem",
+ parameter integer TIMING_PIPE=0
 )(
  input wire clk,rst,load,start,
  input wire [W-1:0] load_address,read_address,
@@ -15,6 +16,15 @@ module pmw_fft_banked #(
  wire [LANES*W-1:0] aa,bb,tw;
  wire [SW-1:0] stage;
  reg v0,v1,v2;
+ wire write_pending;
+ if(TIMING_PIPE) begin: extra_validity
+ reg [3:0] ext;
+ always @(posedge clk)
+ if(rst) ext<=0; else ext<={ext[2:0],v2};
+ assign write_pending=|ext;
+ end else begin: no_extra_validity
+ assign write_pending=0;
+ end
  wire read_page=busy?stage[0]: (done||finished ? (W%2):1'b1);
  reg finished;
  wire [SW-1:0] next_stage=(stage==W-1)?stage:stage+1'b1;
@@ -25,7 +35,7 @@ module pmw_fft_banked #(
  assign rev[z]=load_address[W-1-z];
  end
  pmw_fft_schedule #(.N(N),.LANES(LANES)) scheduler(
- .clk(clk),.rst(rst),.start(start),.ready(1'b1),.drained(!v0&&!v1&&!v2),
+ .clk(clk),.rst(rst),.start(start),.ready(1'b1),.drained(!v0&&!v1&&!v2&&!write_pending),
  .busy(busy),.done(done),.valid(valid),.stage(stage),.addr_a(aa),.addr_b(bb),.twiddle(tw));
  reg [35:0] rom[0:N/2-1];
  initial $readmemh(TWIDDLE_FILE,rom);
@@ -60,13 +70,25 @@ module pmw_fft_banked #(
  wire signed [23:0] yr0,yi0,yr1,yi1;
  wire ov;
  wire [2:0] sat;
- pmw_fft_butterfly butterfly(.clk(clk),.rst(rst),.in_valid(v0),
+ pmw_fft_butterfly #(.TIMING_PIPE(TIMING_PIPE)) butterfly(.clk(clk),.rst(rst),.in_valid(v0),
  .ar(av[23:0]),.ai(av[47:24]),.br(bv[23:0]),.bi(bv[47:24]),
  .wr(coeff[35:18]),.wi(coeff[17:0]),.out_valid(ov),
  .y0r(yr0),.y0i(yi0),.y1r(yr1),.y1i(yi1),.saturation_count(sat));
- pmw_fft_bank_address #(.W(W)) wa(.address(a2),.stage(next_stage),
+ wire [W-1:0] write_a,write_b;
+ if(TIMING_PIPE) begin: extra_tags
+ reg [W-1:0] tag_a[0:3],tag_b[0:3];
+ integer j;
+ always @(posedge clk) begin
+ tag_a[0]<=a2;tag_b[0]<=b2;
+ for(j=1;j<4;j=j+1) begin tag_a[j]<=tag_a[j-1];tag_b[j]<=tag_b[j-1];end
+ end
+ assign write_a=tag_a[3];assign write_b=tag_b[3];
+ end else begin: original_tags
+ assign write_a=a2;assign write_b=b2;
+ end
+ pmw_fft_bank_address #(.W(W)) wa(.address(write_a),.stage(next_stage),
  .bank(write_banks[4*l+:2]),.row(write_rows[2*l*AW+:AW]));
- pmw_fft_bank_address #(.W(W)) wb(.address(b2),.stage(next_stage),
+ pmw_fft_bank_address #(.W(W)) wb(.address(write_b),.stage(next_stage),
  .bank(write_banks[4*l+2+:2]),.row(write_rows[(2*l+1)*AW+:AW]));
  assign write_valid[2*l+:2]={2{ov}};
  assign write_data[2*l*48+:96]={yi1,yr1,yi0,yr0};
