@@ -15,7 +15,7 @@ sys.path[:0]=[str(ROOT),str(ROOT/"fpga/reference")]
 from fixed_pfb import FixedPFB
 from pmw.dma_pages import DMAPageReader
 from pmw.dma_adapter import DMAAdapter
-from pmw.plan_builder import build,expand,factory_request
+from pmw.plan_builder import build,expand,factory_request,STANDARD_CAPACITIES,STANDARD_CHANNELS
 from pmw.route_control import payload as route_payload
 from pmw.dma_compact import compact_records,HEADER,MAGIC
 from fpga.synthesis.prepare_channelizer import prepare
@@ -118,39 +118,39 @@ def decode_complete(raw,hop):
     actual=list(compact_records(io.BytesIO(payload[:pos]),hop))
     return actual,full,payload,pos
 
-def standard_cases():
-    first=factory_request("standard")
+def standard_cases(capacity=STANDARD_CHANNELS):
+    first=factory_request("standard",standard_capacity=capacity)
     lo=first["lo_hz"]
     # Move the map and change the meaning/type of dense IDs; include all-IQ
     # as a nominal transport stress case, independent of factory priorities.
     second={"lo_hz":lo,"channels":[
         {"channel":f"test-{i}","frequency_hz":lo+(i*3+1)*25000,"mode":"IQ"}
-        for i in range(36)]}
+        for i in range(capacity)]}
     third=dict(second,channels=[dict(c,mode="NFM") for c in second["channels"]])
-    configs=[build(req,"standard",allow_extended_tuning=True) for req in (first,second,third)]
-    assert configs[2]["voice_channels"]==36
+    configs=[build(req,"standard",allow_extended_tuning=True,standard_capacity=capacity) for req in (first,second,third)]
+    assert configs[2]["voice_channels"]==capacity
     assert configs[0]["plan_id"]!=configs[1]["plan_id"]
-    assert configs[0]["digital_channels"] in range(1,36) and configs[1]["digital_channels"]==36
-    assert len({r["fft_bin"] for r in configs[1]["routes"]})==36
+    assert configs[0]["digital_channels"] in range(1,capacity) and configs[1]["digital_channels"]==capacity
+    assert len({r["fft_bin"] for r in configs[1]["routes"]})==capacity
     too_many=dict(second,channels=second["channels"]+[
         {"channel":"over-capacity","frequency_hz":lo+110*25000,"mode":"IQ"}])
-    assert len(expand(too_many))==37
+    assert len(expand(too_many))==capacity+1
     try:
-        build(too_many,"standard",allow_extended_tuning=True)
+        build(too_many,"standard",allow_extended_tuning=True,standard_capacity=capacity)
     except ValueError as exc:
-        assert "36" in str(exc)
+        assert str(capacity) in str(exc)
     else:
-        raise AssertionError("37 Standard frequencies compiled")
+        raise AssertionError("over-capacity Standard frequencies compiled")
     return configs
 
-def prepare_standard(work, frames=FRAMES):
+def prepare_standard(work, frames=FRAMES, capacity=STANDARD_CHANNELS):
     work=work.resolve()
     work.mkdir(parents=True,exist_ok=True)
-    inputs=prepare(work/"standard_epoch_inputs","standard")
+    inputs=prepare(work/"standard_epoch_inputs","standard",standard_capacity=capacity)
     for name in ("fir.mem","twiddle.mem","audio.mem"):
         (work/f"standard_epoch_{name}").write_bytes((inputs/name).read_bytes())
     cases=[]
-    for epoch,config in enumerate(standard_cases()):
+    for epoch,config in enumerate(standard_cases(capacity)):
         model=FixedPFB(512,compact=False)
         rng=np.random.default_rng(77+epoch)
         i,q=rng.integers(-1000,1000,(2,model.taps+(frames-1)*model.hop),dtype=np.int64)
@@ -174,12 +174,12 @@ def verify_short_capture(work, epoch, model, a, b, configs, frames):
                 ((k*25)//8)*model.hop for k in range((frames*8+24)//25)], "short PCM cadence mismatch"
     print(f"PASS short Standard epoch {epoch}: {len(iq)} exact IQ samples; PCM cadence verified")
 
-def run_standard(work, *, smoke=False, core_mhz=100):
+def run_standard(work, *, smoke=False, core_mhz=100, capacity=STANDARD_CHANNELS):
     work=work.resolve()
     frames=12 if smoke else FRAMES
-    cases=prepare_standard(work,frames)
+    cases=prepare_standard(work,frames,capacity)
     out=work/"e2e_standard_epochs.vvp"
-    overrides=([f"-Ptb_standard_epochs.FRAMES={frames}","-Ptb_standard_epochs.REQUIRE_PAGES=0",
+    overrides=[f"-Ptb_standard_epochs.CAPACITY={capacity}"]+([f"-Ptb_standard_epochs.FRAMES={frames}","-Ptb_standard_epochs.REQUIRE_PAGES=0",
                 f"-Ptb_standard_epochs.CORE_PERIOD_NS={1000/core_mhz:.6f}"] if smoke else [])
     subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_standard_epochs",*overrides,"-o",str(out),
                     *[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],
@@ -190,7 +190,7 @@ def run_standard(work, *, smoke=False, core_mhz=100):
         else: verify_capture(work,model,a,b,routes,f"_{epoch}",config)
 
 if __name__=="__main__":
-    parser=argparse.ArgumentParser(description="Run only the dynamic Standard 36-route E2E regression")
+    parser=argparse.ArgumentParser(description="Run only the dynamic Standard E2E regression")
     parser.add_argument("--work-dir",type=Path,required=True)
     parser.add_argument("--prepare-only",action="store_true",
                         help="generate Standard fixtures without invoking HDL tools")
@@ -198,10 +198,11 @@ if __name__=="__main__":
                         help="three 12-frame epochs; checks IQ and PCM cadence, not complete DMA pages")
     parser.add_argument("--core-mhz",type=int,choices=(95,100),default=100,
                         help="core timing in the short functional test; not a hardware timing result")
+    parser.add_argument("--standard-capacity",type=int,choices=STANDARD_CAPACITIES,default=STANDARD_CHANNELS)
     args=parser.parse_args()
     if args.core_mhz!=100 and (not args.smoke or args.prepare_only):
         parser.error("--core-mhz 95 requires --smoke")
     if args.prepare_only:
-        prepare_standard(args.work_dir,12 if args.smoke else FRAMES)
+        prepare_standard(args.work_dir,12 if args.smoke else FRAMES,args.standard_capacity)
     else:
-        run_standard(args.work_dir,smoke=args.smoke,core_mhz=args.core_mhz)
+        run_standard(args.work_dir,smoke=args.smoke,core_mhz=args.core_mhz,capacity=args.standard_capacity)

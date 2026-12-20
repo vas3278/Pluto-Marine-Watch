@@ -47,4 +47,22 @@ class ProfileFingerprintTests(unittest.TestCase):
                 self.assertIn("CHANNELS=36, IQ_CHANNELS=36, DYNAMIC_ROUTES=1",
                               (d/"receiver_profile.vh").read_text())
 
+    def test_lean_standard_reduces_hardware_not_adc_or_digital_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            standard,lean=[prepare(root/str(n),"standard",standard_capacity=n) for n in (36,30)]
+            a,b=[json.loads((d/"profile.json").read_text()) for d in (standard,lean)]
+            for key in ("sample_rate_hz","fft_size","hop","lo_hz","route_control_abi","profile_abi"):
+                self.assertEqual(a[key],b[key])
+            for name in ("fir.mem","audio.mem","twiddle.mem"):
+                self.assertEqual((standard/name).read_bytes(),(lean/name).read_bytes())
+            self.assertNotEqual(a["profile_id"],b["profile_id"])
+            self.assertEqual((b["channels"],b["voice_channels"],b["digital_channels"]),(30,24,6))
+            self.assertEqual({r["frequency_hz"] for r in a["routes"] if r["kind"]=="digital"},
+                             {r["frequency_hz"] for r in b["routes"] if r["kind"]=="digital"})
+            self.assertIn("CHANNELS=30, IQ_CHANNELS=30, DYNAMIC_ROUTES=1",
+                          (lean/"receiver_profile.vh").read_text())
+            with self.assertRaisesRegex(ValueError,"only by Standard"):
+                prepare(root/"invalid","compact",standard_capacity=30)
+
 if __name__=="__main__":unittest.main()

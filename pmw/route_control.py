@@ -2,15 +2,17 @@
 
 RF/LO control, hardware approval and live activation are deliberately out of scope.
 """
-from .plan_builder import ROUTE_CONTROL_ABI, STANDARD_CHANNELS
+from .plan_builder import ROUTE_CONTROL_ABI, STANDARD_CAPACITIES
 
 def payload(config):
+    capacity=config.get("hardware_channels")
     if (config.get("profile")!="standard" or
             config.get("route_control_abi")!=ROUTE_CONTROL_ABI or config.get("fft_size")!=512
-            or config.get("hardware_channels")!=STANDARD_CHANNELS):
+            or type(capacity) is not int or capacity not in STANDARD_CAPACITIES
+            or config.get("hardware_iq_channels")!=capacity):
         raise ValueError("unsupported route-control profile")
     routes=config["routes"]
-    if not 1<=len(routes)<=STANDARD_CHANNELS or len(routes)!=config["channels"]:
+    if not 1<=len(routes)<=capacity or len(routes)!=config["channels"]:
         raise ValueError("invalid route count")
     words=[]
     previous=-1

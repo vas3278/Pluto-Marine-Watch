@@ -29,3 +29,14 @@ vivado -mode batch -source fpga/synthesis/synth_primitives.tcl -tclargs pmw_fft_
 vivado -mode batch -source fpga/synthesis/synth_primitives.tcl -tclargs pmw_fir_mac
 No synthesis or timing report is supplied until actually run. No
 flashable image, no modifications to Pluto firmware, no TX.
+
+For the lean Standard feasibility probe, generate a hardware cap of 30
+physical routes (including up to 30 IQ routes), not merely a runtime plan:
+```sh
+python firmware/package_vivado.py --profile standard --standard-capacity 30 --out PMW_Standard09_30.zip
+python fpga/testbench/e2e.py --smoke --standard-capacity 30 --core-mhz 95 --work-dir build/standard30-smoke
+```
+The factory probe keeps all six digital routes and the 24 highest-priority
+voice routes. The FFT, ADC rate, channel spacing and transport formats remain
+unchanged. The 30-slot profile has a distinct hardware ID. This is a standalone
+XC7Z010 comparison, not a Pluto firmware or a tested runtime/board configuration.

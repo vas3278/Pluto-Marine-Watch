@@ -19,7 +19,8 @@ module tb_standard_epochs;
  wire [7:0] m_axis_tkeep;
  wire m_axis_tvalid,m_axis_tlast;
  parameter integer FRAMES=544;
- localparam integer N=512,CAPACITY=36,SAMPLES=16*N+(FRAMES-1)*(N/2);
+ parameter integer CAPACITY=36;
+ localparam integer N=512,SAMPLES=16*N+(FRAMES-1)*(N/2);
  `include "standard_epoch_params.vh"
  pmw_receiver_controlled #(.N(N),.SHIFT(PHASE_SHIFT),.CHANNELS(CAPACITY),.IQ_CHANNELS(CAPACITY),
  .DYNAMIC_ROUTES(1),.COEFF_FILE("standard_epoch_fir.mem"),.TWIDDLE_FILE("standard_epoch_twiddle.mem"),
@@ -121,11 +122,11 @@ module tb_standard_epochs;
      route_words[k]=word[9:0];digital_total=digital_total+int'(word[9]);
    end
    $fclose(rf);
-   write_reg(5'h18,32'h10000024,15,0,0);
+   write_reg(5'h18,(32'h10000000|CAPACITY),15,0,0);
    write_reg(5'h14,1,15,2,0); // No start with an open route transaction.
    for(k=0;k<CAPACITY;k=k+1) write_reg(5'h18,32'h20000000|{22'b0,route_words[k]},15,0,0);
    write_reg(5'h18,32'h30000000,15,0,1);
-   read_reg(5'h18,32'h00010024|(digital_total<<8),0);
+   read_reg(5'h18,(32'h00010000|CAPACITY)|(digital_total<<8),0);
    for(k=0;k<CAPACITY;k=k+1) begin
      write_reg(5'h18,32'h40000000|k,15,0,0);
      read_reg(5'h1c,32'h400|{22'b0,route_words[k]},0);
@@ -134,7 +135,7 @@ module tb_standard_epochs;
    read_reg(5'h10,which_epoch+1,0);
    read_reg(5'h0c,1,0);
    write_reg(5'h18,32'h10000001,15,2,0); // No live mutation.
-   read_reg(5'h18,32'h00010024|(digital_total<<8),0);
+   read_reg(5'h18,(32'h00010000|CAPACITY)|(digital_total<<8),0);
    wait(adc_armed);
    fi=$fopen($sformatf("e2e_iq_%0d.txt",which_epoch),"r");
    fd=$fopen($sformatf("e2e_pages_%0d.bin",which_epoch),"wb");
@@ -162,18 +163,18 @@ module tb_standard_epochs;
    write_reg(5'h14,0,15,0,0);
    repeat(20) @(negedge adc_clk);
    read_reg(5'h0c,2,0);
-   read_reg(5'h18,32'h00010024|(digital_total<<8),0);
+   read_reg(5'h18,(32'h00010000|CAPACITY)|(digital_total<<8),0);
  end endtask
  initial begin
    repeat(5) @(negedge clk);rst=0;
    repeat(20) @(negedge adc_clk);
    read_reg(5'h0c,2,0);
    write_reg(5'h14,1,15,2,0);
-   write_reg(5'h18,32'h10000025,15,0,0);
-   read_reg(5'h18,32'h00040000,0); // 37 rejected, no active map or staging transaction.
+   write_reg(5'h18,(32'h10000000|(CAPACITY+1)),15,0,0);
+   read_reg(5'h18,32'h00040000,0); // capacity+1 rejected, no active map or staging transaction.
    write_reg(5'h14,1,15,2,0);
    for(epoch=0;epoch<3;epoch=epoch+1) run_epoch(epoch);
-   $display("PASS three Standard runtime-route epochs with 36 slots");$finish;
+   $display("PASS three Standard runtime-route epochs with %0d slots",CAPACITY);$finish;
  end
  initial begin #60000000; $fatal(1,"Standard epoch E2E timeout");end
 endmodule

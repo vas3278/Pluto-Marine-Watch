@@ -11,6 +11,7 @@ from .rf_profiles import PROFILES
 
 MAX_CHANNELS=96
 STANDARD_CHANNELS=36
+STANDARD_CAPACITIES=(30,STANDARD_CHANNELS)
 ROUTE_CONTROL_ABI=1
 CONFIG=Path(__file__).resolve().parents[1]/"config"
 VOICE_MODES=frozenset(("NFM","NFM_OR_LR_AIS","REGIONAL_DATA_OR_NFM","VDES_OR_NFM"))
@@ -47,8 +48,15 @@ def expand(request):
         c.setdefault("channel",str(f))
     return channels
 
-def factory_request(profile="standard", *, config_dir=CONFIG):
+def check_standard_capacity(profile, capacity):
+    if (type(capacity) is not int or capacity not in STANDARD_CAPACITIES
+            or (profile!="standard" and capacity!=STANDARD_CHANNELS)):
+        raise ValueError("alternate route capacity is supported only by Standard (30 or 36)")
+
+
+def factory_request(profile="standard", *, config_dir=CONFIG, standard_capacity=STANDARD_CHANNELS):
     """Explicit priority selection over the full ARM marine catalog."""
+    check_standard_capacity(profile,standard_capacity)
     full=json.loads((config_dir/"marine_default.json").read_text(encoding="utf-8"))
     if profile!="standard":
         return full
@@ -60,14 +68,22 @@ def factory_request(profile="standard", *, config_dir=CONFIG):
     if (len(frequencies)!=STANDARD_CHANNELS or len(set(frequencies))!=len(frequencies)
             or any(type(f) is not int or f not in by_frequency for f in frequencies)):
         raise ValueError("invalid Standard factory priority selection")
+    if standard_capacity!=STANDARD_CHANNELS:
+        # Keep all digital routes; use the remaining slots for the highest-ranked voice routes.
+        digital={f for f in frequencies if route_kind(by_frequency[f]["mode"])=="digital"}
+        if len(digital)>standard_capacity: raise ValueError("digital routes exceed factory capacity")
+        voice=[f for f in frequencies if f not in digital]
+        kept=digital.union(voice[:standard_capacity-len(digital)])
+        frequencies=[f for f in frequencies if f in kept]
     return dict(full, channels=[dict(by_frequency[f],priority=i+1)
                                 for i,f in enumerate(frequencies)])
 
-def build(request,profile="standard",*,allow_extended_tuning=False):
+def build(request,profile="standard",*,allow_extended_tuning=False,standard_capacity=STANDARD_CHANNELS):
+    check_standard_capacity(profile,standard_capacity)
     channels=expand(request)
     if profile not in ("standard","compact"): raise ValueError("profile not implemented by receiver RTL")
-    if profile=="standard" and len(channels)>STANDARD_CHANNELS:
-        raise ValueError("Standard supports at most 36 active physical frequencies (voice and digital combined)")
+    if profile=="standard" and len(channels)>standard_capacity:
+        raise ValueError(f"Standard supports at most {standard_capacity} active physical frequencies (voice and digital combined)")
     fs,n,hop,taps=PROFILES[profile]
     low,high=min(c["frequency_hz"] for c in channels),max(c["frequency_hz"] for c in channels)
     rf_min=EXTENDED_MIN if allow_extended_tuning else RF_MIN
@@ -113,7 +129,7 @@ def build(request,profile="standard",*,allow_extended_tuning=False):
         blockers=["FPGA profile/resource and timing signoff pending","DMA throughput and RF passband unmeasured",
                   "runtime plan activation and all-route metrics not implemented"])
     if profile=="standard":
-        result.update(hardware_channels=STANDARD_CHANNELS, hardware_iq_channels=STANDARD_CHANNELS,
+        result.update(hardware_channels=standard_capacity, hardware_iq_channels=standard_capacity,
                       route_control_abi=ROUTE_CONTROL_ABI,
                       blockers=["FPGA profile/resource and timing signoff pending",
                                 "DMA throughput and RF passband unmeasured",

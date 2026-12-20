@@ -63,3 +63,9 @@ jobs:
       - run: python -m pip install -r fpga/reference/requirements.txt
       - run: sudo apt-get update && sudo apt-get install -y iverilog
       - run: python fpga/testbench/run.py
+      - run: python fpga/testbench/e2e.py --smoke --standard-capacity 30 --core-mhz 95 --work-dir build/standard30-smoke
+      - name: Standard power operands and route tags
+        run: |
+          iverilog -g2012 -s tb_standard_power_operands -o /tmp/pmw-power.vvp fpga/rtl/*.sv fpga/testbench/tb_standard_power_operands.sv
+          cd build/standard30-smoke/standard_epoch_inputs
+          vvp /tmp/pmw-power.vvp

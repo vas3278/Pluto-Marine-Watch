@@ -9,7 +9,7 @@ sys.path.insert(0,str(ROOT/"fpga/reference"))
 sys.path.insert(0,str(ROOT))
 from export_fir import export
 from export_twiddles import export_twiddles
-from pmw.plan_builder import build, factory_request
+from pmw.plan_builder import build, factory_request, STANDARD_CAPACITIES, STANDARD_CHANNELS
 from resampler import AudioResampler
 import numpy as np
 
@@ -25,12 +25,12 @@ def fingerprint(config, directory):
     digest=hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")).hexdigest()
     return digest,int(digest[:8],16)
 
-def prepare(directory, profile, plan_path=None, allow_extended_tuning=False):
+def prepare(directory, profile, plan_path=None, allow_extended_tuning=False, *, standard_capacity=STANDARD_CHANNELS):
     directory=Path(directory).resolve()
     directory.mkdir(parents=True,exist_ok=True)
     default=plan_path is None
-    plan=factory_request(profile) if default else json.loads(Path(plan_path).read_text(encoding="utf-8"))
-    config=build(plan,profile,allow_extended_tuning=default or allow_extended_tuning)
+    plan=factory_request(profile,standard_capacity=standard_capacity) if default else json.loads(Path(plan_path).read_text(encoding="utf-8"))
+    config=build(plan,profile,allow_extended_tuning=default or allow_extended_tuning,standard_capacity=standard_capacity)
     n=config["fft_size"]
     metadata=export(directory,n)
     export_twiddles(directory/"twiddle.mem",n)
@@ -72,5 +72,6 @@ if __name__=="__main__":
     p.add_argument("--profile",choices=("compact","standard"),default="standard")
     p.add_argument("--plan",type=Path)
     p.add_argument("--allow-extended-tuning",action="store_true")
+    p.add_argument("--standard-capacity",type=int,choices=STANDARD_CAPACITIES,default=STANDARD_CHANNELS)
     a=p.parse_args()
-    prepare(a.directory,a.profile,a.plan,a.allow_extended_tuning)
+    prepare(a.directory,a.profile,a.plan,a.allow_extended_tuning,standard_capacity=a.standard_capacity)
