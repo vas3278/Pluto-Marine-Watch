@@ -39,7 +39,8 @@ def inspect_event(records, include_pcm=False):
             intact=False
     status=("incomplete" if not intact else "open" if not ended else "gap" if gap else "complete")
     summary=dict(event_id=first.get("event_id"),frequency_hz=first.get("frequency_hz"),
-        channel=first.get("channel"),device_id=first.get("device_id"),boot_id=first.get("boot_id"),
+        channel=first.get("channel"),channel_label=first.get("channel_label"),
+        plan_id=first.get("plan_id"),device_id=first.get("device_id"),boot_id=first.get("boot_id"),
         start_utc=first.get("start_utc"),start_sample=first.get("monotonic_sample_index"),
         duration_ms=count/16,status=status,reason=last.get("reason"),
         playable=status in ("complete","gap") and count>0)

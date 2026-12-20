@@ -32,7 +32,9 @@ class ReceiverService:
         self.routes=self.config["routes"]
         self.live=LiveAudio(capacity=1024)
         self.audio=AudioEvents(log,device_id,self.boot_id,
-            {i:c["frequency_hz"] for i,c in enumerate(self.routes) if c["kind"]=="voice"},live=self.live)
+            {i:c["frequency_hz"] for i,c in enumerate(self.routes) if c["kind"]=="voice"},live=self.live,
+            channel_labels={i:c["channel"] for i,c in enumerate(self.routes) if c["kind"]=="voice"},
+            plan_id=self.config["plan_id"])
         self.lock=threading.Lock()
         self.blocks=0
         self.iq_samples=0
@@ -165,7 +167,7 @@ def main():
             with service.lock:
                 service.last_error=str(exc)
                 service.state="adapter_error"
-    with ThreadingHTTPServer((args.ui_bind,args.port),handler(log,args.device_id,channel_plan=dict(plan,channels=service.routes),live=service.live,status_provider=service.snapshot,metric_provider=service.metric_snapshot)) as ui, ThreadingHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=service.snapshot)) as machine:
+    with ThreadingHTTPServer((args.ui_bind,args.port),handler(log,args.device_id,receiver_config=service.config,live=service.live,status_provider=service.snapshot,metric_provider=service.metric_snapshot)) as ui, ThreadingHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=service.snapshot)) as machine:
         worker=threading.Thread(target=machine.serve_forever,daemon=True)
         worker.start()
         ingestion=threading.Thread(target=ingest,daemon=True)

@@ -20,8 +20,9 @@ class DesktopArchiveTest(unittest.TestCase):
         self.inbox=Inbox(root/"inbox.sqlite")
         self.archive=DesktopArchive(self.inbox)
         self.store=Store(root/"ui.sqlite")
-    def voice(self,source="rx",archive="a",boot="b",event="e",finish=True):
-        base=dict(device_id=source,boot_id=boot,event_id=event,frequency_hz=156800000,channel=16)
+    def voice(self,source="rx",archive="a",boot="b",event="e",finish=True,
+              frequency=156800000,channel=16,**metadata):
+        base=dict(device_id=source,boot_id=boot,event_id=event,frequency_hz=frequency,channel=channel,**metadata)
         pcm=b"\x01\x00\xff\xff"*800
         records=[(dict(base,cursor=1,sequence=0,type="EVENT_START",monotonic_sample_index=0),b""),
                  (dict(base,cursor=2,sequence=1,type="AUDIO",monotonic_sample_index=0,codec="pcm_s16le",sample_rate_hz=16000,channels=1),pcm)]
@@ -89,6 +90,42 @@ class DesktopArchiveTest(unittest.TestCase):
         self.assertEqual(end["state"],"end")
         self.assertEqual(end["pcm_hex"],"")
         self.assertEqual(self.archive.arrivals(arrivals[0]["ordinal"]),[])
+
+    def test_catalogue_and_archive_keep_device_local_routes_distinct(self):
+        extra=155000000
+        # Both radios can emit the same dense ID, event ID, boot and cursor.
+        self.voice("north",frequency=156800000,channel=4,channel_label="OLD NORTH",plan_id="old")
+        self.voice("south",frequency=extra,channel=4,channel_label="CUSTOM S",plan_id="custom")
+        self.voice("west",frequency=extra,channel=4,channel_label="CUSTOM W",plan_id="other")
+        server=ThreadingHTTPServer(("127.0.0.1",0),handler(self.store,archive=self.archive))
+        thread=threading.Thread(target=server.serve_forever)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        root="http://127.0.0.1:"+str(server.server_port)+"/api/v1/desktop/"
+        def get(path):
+            with urlopen(root+path,timeout=5) as r:
+                return json.load(r)
+        channels=get("channels")
+        catalogue=[c for c in channels if not c.get("archive_only")]
+        self.assertEqual(len(catalogue),93)
+        self.assertEqual([x for x in channels if x.get("archive_only")],
+                         [dict(frequency_hz=extra,channel=None,mode="ARCHIVE",
+                               archive_only=True,has_voice=True)])
+        rows=get("events")
+        self.assertEqual(len({x["id"] for x in rows}),3)
+        self.assertEqual({(x["device_id"],x["frequency_hz"],x["channel"],x["channel_label"],x["plan_id"])
+                          for x in rows},
+                         {("north",156800000,4,"OLD NORTH","old"),
+                          ("south",extra,4,"CUSTOM S","custom"),
+                          ("west",extra,4,"CUSTOM W","other")})
+        self.assertEqual({x["device_id"] for x in get("events?frequency_hz="+str(extra))},
+                         {"south","west"})
+        item=next(x for x in rows if x["device_id"]=="south")
+        current=get("history?frequency_hz="+str(extra)+"&direction=current&anchor="+item["id"])
+        self.assertEqual((current["device_id"],current["channel_label"]),("south","CUSTOM S"))
+        self.assertEqual(get("auto/"+item["id"]+"/pcm")["summary"]["plan_id"],"custom")
 
     def test_activity_independent_of_playback(self):
         self.voice(finish=False)

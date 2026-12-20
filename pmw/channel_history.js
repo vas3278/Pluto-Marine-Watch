@@ -40,7 +40,8 @@
     return;
    }
    selected=row;
-   const title='CH '+channel+' · '+(frequency/1e6).toFixed(3)+' MHz';
+   const captured=window.archivedChannelLabel?.(row);
+   const title=(captured?'CH '+captured+' · ':'')+(frequency/1e6).toFixed(3)+' MHz';
    const details=[row.simulated?'СИМУЛЯЦИЯ':'АРХИВ',row.device_id,row.start_utc||'UTC неизвестно',(row.duration_ms/1000).toFixed(1)+' с',row.status==='gap'?'РАЗРЫВ':''].filter(Boolean).join(' | ');
    el('historyTitle').textContent=title;el('historyMessage').textContent=details;
    el('playing').textContent=title+' · Архив';el('audioSelection').textContent=title+' | '+details;

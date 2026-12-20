@@ -50,6 +50,7 @@ class LocalArchive:
         h=records[0][0]
         if h.get("type")=="DATA":
             return dict(id=ident,kind="DATA",frequency_hz=h.get("frequency_hz"),device_id=h.get("device_id"),
+                channel=h.get("channel"),channel_label=h.get("channel_label"),plan_id=h.get("plan_id"),
                 format=h.get("format"),start_utc=h.get("start_utc"),status="validated" if h.get("integrity_valid") is True else "unverified",
                 playable=False,simulated=h.get("simulated") is True,duration_ms=None)
         summary,_=inspect_event(records)
@@ -139,6 +140,8 @@ class LocalArchive:
             while len(self._playback_cache)>512:self._playback_cache.popitem(last=False)
         return dict(state="end" if ended else "open",gap=gap,next=pos,pcm_hex=b"".join(parts).hex(),
                     summary=dict(event_id=ident,frequency_hz=first.get("frequency_hz"),duration_ms=count/16,
+                                 channel=first.get("channel"),channel_label=first.get("channel_label"),
+                                 plan_id=first.get("plan_id"),
                                  status="gap" if ended and gap else "complete" if ended else "open",reason=reason))
     def audio(self,ident):
         records=self.records(ident)

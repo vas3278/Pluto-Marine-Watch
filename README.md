@@ -34,6 +34,8 @@ python -m pmw.server --demo --db data/demo.sqlite
 ```
 Open http://127.0.0.1:8080. Synthetic positions/targets are not real AIS. Negative TCPA means past closest approach; CPA constrained to future time. Legacy network NMEA mode: `python -m pmw.server --nmea tcp://192.0.2.10:10110` (replace example with authorized gateway), or `--nmea udp://127.0.0.1:10110`. Demo and network modes exclusive. Position/heading expire after 15 seconds. Localhost default, no authentication; do not expose to untrusted networks.
 
+The desktop channel list is a frequency catalogue, not a radio's active plan. It retains all 93 marine entries and surfaces frequencies found only in saved recordings. History uses each event's recorded frequency, device and label; retuning a receiver does not rename its recordings.
+
 For autonomous receiver and archive use [installation guide](installation/README.md), [runtime instructions](installation/07_AUTONOMOUS_RUNTIME.md) and [UI bench](installation/06_AUTONOMOUS_UI_BENCH.md). Never mix synthetic and live archives; external storage required for production. No release license approved yet.
 
 ## Тестирование

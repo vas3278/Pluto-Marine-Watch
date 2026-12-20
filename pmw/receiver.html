@@ -12,6 +12,8 @@ button,input{font:inherit;background:#25343f;color:#eaf1f5;border:1px solid #536
 button,a{cursor:pointer}a{color:var(--accent)}label{display:inline-block;margin:4px 12px 4px 0}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-weight:500}audio{width:240px;max-width:100%}.ok{color:var(--accent)}.warn{color:#f5c27b}
 .pin-controls{display:flex;gap:4px}.pin-controls button{padding:5px 9px;min-width:34px}.pin-controls button:disabled{opacity:.35;cursor:default}.pinned-row{background:#203832}.pin-on{color:var(--accent)}.pin-toggle{border-radius:999px;display:inline-flex;align-items:center;justify-content:center;width:44px;height:30px;padding:4px 10px}.pin-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.pin-toggle[aria-pressed=true]{background:#28483e;border-color:var(--accent)}
+#draft-json{width:100%;min-height:180px;resize:vertical;padding:10px;color:inherit;background:#111a21;border:1px solid var(--line);border-radius:5px;font:13px ui-monospace,monospace}
+#draft-catalog-wrap{max-height:340px}.plan-actions{display:flex;gap:8px;flex-wrap:wrap}.plan-actions button:disabled{opacity:.45;cursor:default}details>summary{cursor:pointer}#draft-preview-wrap{max-height:260px}
 </style></head><body><main>
 <header><div><h1>Pluto Marine Watch</h1><small>Локальный приёмник · журнал и архив</small></div><span id="connection" role="status">Подключение…</span></header>
 <section><h2>Состояние приёмника</h2><div class="stats">
@@ -22,6 +24,19 @@ button,a{cursor:pointer}a{color:var(--accent)}label{display:inline-block;margin:
 <progress id="quota" max="1" value="0"></progress><small id="floor"></small></section>
 <section><h2>Прослушивание эфира</h2><button id="listen-auto" type="button">▶ Авто</button> <button id="listen-stop" type="button">■ Стоп</button> <label>Громкость <input id="listen-volume" type="range" min="0" max="1" step="0.05" value="0.7"></label><p id="listen-status" role="status">Прослушивание выключено</p></section>
 <section><h2>Каналы приёмника</h2><p class="muted">Закреплённые каналы сверху, остальные — по последнему приёму. Пин добавляет канал в конец закреплённой группы; Распин возвращает его в общий порядок.</p><p id="channel-message" role="status" class="muted"></p><div class="scroll"><table><thead><tr><th>Канал</th><th>Частота, МГц</th><th>Режим</th><th>Последний приём</th><th>Эфир</th><th>Порядок</th></tr></thead><tbody id="channels"></tbody></table></div></section>
+<section id="plan-editor"><h2>Частотный план</h2>
+<p id="plan-current" role="status">Читаем конфигурацию приёмника…</p>
+<details><summary>Текущий список маршрутов</summary><div class="scroll"><table><thead><tr><th>Канал</th><th>Частота, МГц</th><th>Режим</th><th>Приоритет</th><th>Слот DMA</th></tr></thead><tbody id="plan-routes"></tbody></table></div></details>
+<p class="muted">Морской каталог содержит 93 кандидатные частоты. Standard допускает до 36 активных физических частот, включая цифровые. Выбор ниже готовит отдельный файл; эфир и архив не меняются.</p>
+<details><summary>Полный морской каталог</summary>
+<div class="plan-actions"><button type="button" id="plan-factory" disabled>Заводские приоритеты</button><button type="button" id="plan-clear" disabled>Очистить выбор</button><button type="button" id="plan-use" disabled>Перенести выбор в черновик</button></div>
+<p id="plan-selection" role="status"></p>
+<div class="scroll" id="draft-catalog-wrap"><table><thead><tr><th>Выбрать</th><th>Канал</th><th>Частота, МГц</th><th>Режим</th><th>Заводской приоритет</th><th>В черновике</th></tr></thead><tbody id="plan-catalog"></tbody></table></div></details>
+<form id="plan-form"><p><label for="draft-json">Черновик JSON: список каналов или сеток</label></p><textarea id="draft-json" spellcheck="false" placeholder='{"channels":[{"channel":"CH1","frequency_hz":433000000,"mode":"NFM"}]}'></textarea>
+<p><label><input id="plan-extended" type="checkbox"> Проверить расширенный диапазон (не подтверждает работу RF)</label></p>
+<div class="plan-actions"><button type="submit">Проверить план</button><button type="button" id="plan-export" disabled>Скачать план JSON</button></div></form>
+<p id="plan-validation" role="status">Изменения не применяются к приёмнику.</p>
+<div class="scroll" id="draft-preview-wrap"><table><thead><tr><th>Канал</th><th>Частота, МГц</th><th>Режим</th><th>Приоритет</th><th>Слот DMA</th></tr></thead><tbody id="plan-preview"></tbody></table></div></section>
 <section><h2>Архив переговоров</h2><form id="filters"><label>Частота, МГц <input id="frequency" inputmode="decimal" placeholder="Все частоты"></label><button>Обновить</button></form>
 <p id="message" role="status" class="muted"></p><div class="scroll"><table><thead><tr><th>Канал</th><th>Частота, МГц</th><th>Время UTC / отсчёт</th><th>Длительность</th><th>Статус</th><th>Аудио</th></tr></thead><tbody id="events"></tbody></table></div></section>
 <footer class="muted">Режим просмотра. Радиоуправление и цифровые декодеры подключаются отдельно.</footer>
@@ -59,7 +74,7 @@ function renderChannels(){
  const b=ctl(controls,"",(pinned?"Распин — открепить ":"Пин — закрепить ")+c.channel,()=>togglePin(f));b.className="pin-toggle"+(pinned?" pin-on":"");b.setAttribute("aria-pressed",String(pinned));b.innerHTML=pinned?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-4 2-2 5-3 1-4-4 1-3 5-2z"/><path d="m12 16-6 6M3 3l18 18"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-4 2-2 5-3 1-4-4 1-3 5-2z"/><path d="m12 16-6 6"/></svg>';if(pinned){ctl(controls,"↑","Поднять "+c.channel,()=>movePin(f,-1),i===0);ctl(controls,"↓","Опустить "+c.channel,()=>movePin(f,1),i===pins.length-1)}
  }
 }
-async function channels(){if(channelBusy)return;channelBusy=true;try{const h=await json("/api/v1/channels");const key="pmw-pins-v1:"+h.device_id;if(key!==pinKey){pinKey=key;pins=loadPins(key)}channelRows=h.channels;const available=new Set(channelRows.map(c=>c.frequency_hz));pins=pins.filter(f=>available.has(f));renderChannels();put("channel-message","Каналов: "+channelRows.length+" · план: "+(h.plan_status||"—"))}catch(e){put("channel-message","Не удалось обновить каналы: "+e.message)}finally{channelBusy=false}}
+async function channels(){if(channelBusy)return;channelBusy=true;try{const h=await json("/api/v1/channels");const key="pmw-pins-v1:"+h.device_id;if(key!==pinKey){pinKey=key;pins=loadPins(key)}channelRows=h.channels;const available=new Set(channelRows.map(c=>c.frequency_hz));pins=pins.filter(f=>available.has(f));renderChannels();put("channel-message","Каналов: "+channelRows.length+(h.channel_limit?" / "+h.channel_limit:"")+" · план: "+(h.plan_status||"—"))}catch(e){put("channel-message","Не удалось обновить каналы: "+e.message)}finally{channelBusy=false}}
 let listenMode=null,listenAbort=null,ctx=null,gain=null,scheduled=0,playingSources=new Set();
 let autoCurrent=null,waiting=new Map(),queuedSamples=0;
 const MAX_WAIT=16000*30;
@@ -84,4 +99,4 @@ async function startListening(mode){stopListening();const controller=new AbortCo
 by("listen-auto").onclick=()=>listenMode===0?stopListening():startListening(0);by("listen-stop").onclick=stopListening;by("listen-volume").oninput=()=>{if(gain)gain.gain.value=Number(by("listen-volume").value)};
 channels();setInterval(channels,2000);
 by("filters").addEventListener("submit",e=>{e.preventDefault();archive()});health();archive();setInterval(health,3000);
-</script></body></html>
+</script><script src="/plan_editor.js" defer></script></body></html>

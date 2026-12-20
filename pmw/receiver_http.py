@@ -12,12 +12,17 @@ from .receiver_log import ReceiverLog, CursorExpired
 from protocol.framing import encode
 from .local_archive import LocalArchive
 from .resource_monitor import ResourceMonitor
+from .plan_builder import STANDARD_CHANNELS, build, factory_request, route_kind
+from .plan_preview import MAX_PREVIEW_BYTES, catalog, prepare
 
-def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None, machine_only=False, status_provider=None, metric_provider=None):
-    if channel_plan is None:
-        channel_plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text(encoding="utf-8"))
-    configured=tuple(channel_plan["channels"])
-    voice_frequencies={c["frequency_hz"] for c in configured if "NFM" in c["mode"]}
+def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None,
+            machine_only=False, status_provider=None, metric_provider=None, receiver_config=None):
+    config=receiver_config
+    if config is None and channel_plan is None:
+        config=build(factory_request(),allow_extended_tuning=True)
+    configured=tuple(config["routes"] if config is not None else channel_plan["channels"])
+    plan_status=config["status"] if config is not None else channel_plan.get("status")
+    voice_frequencies={c["frequency_hz"] for c in configured if route_kind(c["mode"])=="voice"}
     slots=threading.BoundedSemaphore(max_streams)
     workspace=LocalArchive(log,device_id,configured,metric_provider)
     ui_slots=threading.BoundedSemaphore(2)
@@ -42,15 +47,54 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
         def expired(self, exc):
             return self.reply({"error":"cursor_expired","resume_after":exc.floor},410)
 
+        def do_POST(self):
+            self.close_connection=True
+            if machine_only or self.path!="/api/v1/plans/validate":
+                return self.reply({"error":"not found"},404)
+            lengths=self.headers.get_all("Content-Length") or []
+            if (self.headers.get("Transfer-Encoding") or len(lengths)!=1 or
+                    not lengths[0].isascii() or not lengths[0].isdecimal() or len(lengths[0])>8):
+                return self.reply({"error":"invalid request length"},400)
+            length=int(lengths[0])
+            if length>MAX_PREVIEW_BYTES:
+                return self.reply({"error":"plan preview body too large"},413)
+            if self.headers.get_content_type()!="application/json":
+                return self.reply({"error":"use application/json"},415)
+            if not ui_slots.acquire(blocking=False):
+                return self.reply({"error":"workspace_busy"},503)
+            try:
+                try:
+                    raw=self.rfile.read(length)
+                    if len(raw)!=length:raise ValueError("incomplete request")
+                    return self.reply(prepare(json.loads(raw.decode("utf-8"))))
+                except (UnicodeError,json.JSONDecodeError,RecursionError):
+                    return self.reply({"error":"invalid JSON"},400)
+                except (ValueError,TypeError,KeyError) as exc:
+                    return self.reply({"error":str(exc)},400)
+                except (BrokenPipeError,ConnectionResetError,socket.timeout):
+                    self.close_connection=True
+            finally:
+                ui_slots.release()
+
         def do_GET(self):
             url=urlsplit(self.path)
             query=parse_qs(url.query,keep_blank_values=True)
             try:
                 if machine_only and url.path not in ("/api/v1/health","/api/v1/log","/api/v1/stream"):
                     return self.reply({"error":"machine endpoint only"},404)
+                if url.path=="/api/v1/plans/current":
+                    running=status_provider() if status_provider else {}
+                    profile=config["profile"] if config is not None else None
+                    return self.reply(dict(profile=profile, plan_id=config["plan_id"] if config else None,
+                        channel_limit=STANDARD_CHANNELS if profile=="standard" else None,
+                        configured_routes=list(configured),input_configured=receiver_config is not None,
+                        input_state=running.get("radio","not_connected"), hardware_approved=False,
+                        activation_ready=False))
+                if url.path=="/api/v1/plans/catalog":
+                    return self.reply(catalog())
                 if url.path in ("/","/classic"):
                     return self.reply(Path(__file__).with_name("index.html" if url.path=="/" else "receiver.html").read_bytes(),kind="text/html; charset=utf-8")
-                if url.path in ("/auto_queue.js","/auto_listen.js","/channel_history.js"):
+                if url.path in ("/auto_queue.js","/auto_listen.js","/channel_history.js","/plan_editor.js"):
                     return self.reply(Path(__file__).with_name(url.path[1:]).read_bytes(),kind="application/javascript")
                 if url.path=="/api/v1/simulation":
                     return self.reply({"simulated":False})
@@ -121,7 +165,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                 if url.path=="/api/v1/channels":
                     activity=log.channel_activity()
                     metrics=metric_provider() if metric_provider else {}
-                    return self.reply({"device_id":device_id,"plan_status":channel_plan.get("status"),"channels":[dict(ch,**activity.get(ch["frequency_hz"],dict(last_cursor=0,received_utc=None,last_event=None)),metrics=metrics.get(ch["frequency_hz"])) for ch in configured]})
+                    return self.reply({"device_id":device_id,"plan_status":plan_status,"channel_limit":STANDARD_CHANNELS if config and config["profile"]=="standard" else None,"channels":[dict(ch,**activity.get(ch["frequency_hz"],dict(last_cursor=0,received_utc=None,last_event=None)),metrics=metrics.get(ch["frequency_hz"])) for ch in configured]})
                 if url.path=="/api/v1/events":
                     frequency=int(query["frequency_hz"][0]) if "frequency_hz" in query else None
                     return self.reply(event_summaries(log,frequency,int(query.get("limit",["50"])[0])))

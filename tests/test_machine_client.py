@@ -39,6 +39,32 @@ class MachineClientTest(unittest.TestCase):
         self.assertEqual(Inbox(self.inbox.path).cursor("rx",archive),4)
         self.assertEqual([p for h,p in self.inbox.read("rx",archive)],[bytes([n]) for n in range(4)])
         self.assertNotEqual(ReceiverLog(self.root/"new.sqlite",10000).archive_id,archive)
+    def test_same_dense_route_in_two_device_feeds_is_not_a_global_channel(self):
+        old=161975000;custom=155000000
+        def put(log,source,frequency,label,plan):
+            log.append(dict(device_id=source,boot_id="shared",event_id="same",sequence=0,
+                            type="DATA",frequency_hz=frequency,channel=4,channel_label=label,
+                            plan_id=plan,integrity_valid=True),b"iq")
+        put(self.log,"rx",old,"AIS 1","factory")
+        self.assertEqual(self.client.receive(False),1)
+        second=ReceiverLog(self.root/"rx2.sqlite",10000)
+        put(second,"rx2",custom,"CUSTOM","custom-plan")
+        server=ThreadingHTTPServer(("127.0.0.1",0),handler(second,"rx2",machine_only=True))
+        thread=threading.Thread(target=server.serve_forever)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        url="http://127.0.0.1:"+str(server.server_port)
+        with self.assertRaisesRegex(ValueError,"receiver identity mismatch"):
+            MachineClient(url,self.inbox,"rx").receive(False)
+        self.assertEqual(MachineClient(url,self.inbox,"rx2").receive(False),1)
+        for log,src,freq,label,plan in ((self.log,"rx",old,"AIS 1","factory"),
+                                           (second,"rx2",custom,"CUSTOM","custom-plan")):
+            [(h,p)]=self.inbox.read(src,log.archive_id)
+            self.assertEqual((h["frequency_hz"],h["channel"],h["channel_label"],h["plan_id"],p),
+                             (freq,4,label,plan,b"iq"))
+
     def test_eviction(self):
         self.log.quota_bytes=600
         for n in range(12):

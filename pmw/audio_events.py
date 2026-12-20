@@ -24,13 +24,17 @@ class ChannelState:
 class AudioEvents:
     RATE = 16000
     def __init__(self, log, device_id, boot_id, frequencies, preroll_samples=16000,
-                 chunk_samples=1600, segment_samples=16000*60, live=None):
+                 chunk_samples=1600, segment_samples=16000*60, live=None,
+                 channel_labels=None, plan_id=None):
         if not 0<=preroll_samples<=self.RATE*5 or not 1<=chunk_samples<=self.RATE:
             raise ValueError("invalid buffering")
         if not chunk_samples<=segment_samples<=self.RATE*600 or preroll_samples>=segment_samples:
             raise ValueError("invalid segment length")
         self.log, self.device_id, self.boot_id = log,device_id,boot_id
         self.frequencies=dict(frequencies)
+        self.channel_labels={ch:str(label) for ch,label in (channel_labels or {}).items()
+                             if ch in self.frequencies and label is not None}
+        self.plan_id=plan_id
         self.states={ch:ChannelState() for ch in self.frequencies}
         self.preroll_samples=preroll_samples
         self.chunk_samples=chunk_samples
@@ -43,6 +47,10 @@ class AudioEvents:
                event_id=st.event_id,sequence=st.sequence,type=kind,
                frequency_hz=self.frequencies[ch],channel=ch,modulation="NFM",
                monotonic_sample_index=index,start_utc=None,clock_synchronized=False)
+        if ch in self.channel_labels:
+            h["channel_label"]=self.channel_labels[ch]
+        if self.plan_id is not None:
+            h["plan_id"]=self.plan_id
         h.update(extra)
         self.log.append(h,payload)
         st.sequence+=1

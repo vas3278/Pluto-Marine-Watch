@@ -59,13 +59,21 @@ class DesktopArchive:
             if not records:continue
             if kind=="DATA":
                 h,p=records[0]
-                summary={k:h.get(k) for k in ("frequency_hz","device_id","boot_id","event_id","start_utc","channel","format","integrity_valid")}
+                summary={k:h.get(k) for k in ("frequency_hz","device_id","boot_id","event_id","start_utc","channel","channel_label","plan_id","format","integrity_valid")}
                 summary.update(status="validated" if h.get("integrity_valid") is True else "unverified",playable=False,duration_ms=None)
             else:
                 summary,_=inspect_event(records)
             summary.update(id=ident,kind=kind,simulated=any(h.get("simulated") is True for h,p in records))
             result.append(summary)
         return result
+    def recorded_frequencies(self):
+        """Discover archive-only frequencies without interpreting device-local route IDs."""
+        self.refresh()
+        with closing(self.inbox.connect()) as db:
+            return [(frequency,bool(voice)) for frequency,voice in db.execute(
+                "SELECT frequency,MAX(kind='VOICE') FROM desktop_events "
+                "WHERE frequency>0 GROUP BY frequency ORDER BY frequency"
+            )]
     def history(self,frequency,anchor=None,direction="latest"):
         """Navigate playable voice events by stable identity, not a sliding recent list."""
         if type(frequency) is not int or frequency<=0 or direction not in ("latest","older","newer","current"):

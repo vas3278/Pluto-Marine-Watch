@@ -2,9 +2,9 @@
 (() => {
  const el=id=>document.getElementById(id);
  const queue=new AutoQueue();
- let selectedFrequency=0,generation=0,enabled=false,ctx=null,gain=null,nodes=new Set(),cursor=0,boundary=new Map(),plan=new Map(),busy=false,offset=0,tail=0,terminal=false,lastProgress=0,notice='';
+ let selectedFrequency=0,generation=0,enabled=false,ctx=null,gain=null,nodes=new Set(),cursor=0,boundary=new Map(),busy=false,offset=0,tail=0,terminal=false,lastProgress=0,notice='';
  const key=x=>JSON.stringify([x.source,x.archive]);
- const label=x=>{const c=plan.get(x.frequency_hz);return (c?'CH '+c.channel:'CH ?')+' · '+(x.frequency_hz/1e6).toFixed(3)+' MHz · '+x.source};
+ const label=x=>(x.channelLabel?'CH '+x.channelLabel+' · ':'')+(x.frequency_hz/1e6).toFixed(3)+' MHz · '+x.source;
  const get=async path=>{const r=await fetch('/api/v1/desktop/'+path,{signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json()};
  function silence(){for(const n of nodes){try{n.stop()}catch{}}nodes.clear();tail=ctx?.currentTime||0}
  let lastPlayed=null;
@@ -28,9 +28,9 @@
   try{
    if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();gain=ctx.createGain();gain.connect(ctx.destination)}
    await ctx.resume();gain.gain.value=Number(el('autoVolume').value);
-   const [bounds,channels]=await Promise.all([get('auto/boundary'),get('channels')]);
+   const bounds=await get('auto/boundary');
    if(token!==generation)return;
-   boundary=new Map(bounds.map(x=>[key(x),x.cursor]));plan=new Map(channels.map(x=>[x.frequency_hz,x]));
+   boundary=new Map(bounds.map(x=>[key(x),x.cursor]));
    cursor=bounds.length===1&&bounds[0].local_cursor===true?bounds[0].cursor:0;enabled=true;el('autoStart').setAttribute('aria-pressed','true');render();
   }catch(e){if(token===generation){stop();notice='Ошибка запуска: '+e.message;el('autoCount').textContent=notice}}
  }
@@ -40,7 +40,6 @@
   try{
    const arrivals=await get('auto/arrivals?after='+cursor);if(token!==generation)return;
    for(const a of arrivals){cursor=a.ordinal;if(a.kind==='LOSS'){notice='Архив вытеснил '+a.lost+' блоков';continue}if((selectedFrequency&&a.frequency_hz!==selectedFrequency)||a.kind!=='VOICE'||a.first_cursor<=(boundary.get(key(a))||0))continue;
-    const c=plan.get(a.frequency_hz);if(!c||!c.mode.includes('NFM'))continue;
     a.delayed=Boolean(queue.current||queue.items.length||queue.remaining());queue.add(a);
    }
    if(queue.current&&terminal&&!nodes.size&&ctx.currentTime>=tail){lastPlayed=queue.current;queue.finish();terminal=false}
@@ -49,6 +48,7 @@
    if(item&&!terminal&&ctx.currentTime+1.5>=tail){
     const data=await get('auto/'+item.id+'/pcm?after='+offset);if(token!==generation)return;
     if(data.state==='error')throw Error(data.reason||'recording error');
+    if(data.summary)item.channelLabel=window.archivedChannelLabel?.(data.summary)||'';
     if(!Number.isInteger(data.next)||data.next<offset)throw Error('sequence');
     schedule(data.pcm_hex);if(data.next!==offset)lastProgress=performance.now();offset=data.next;
     terminal=data.state==='end';if(data.gap)notice='Разрыв записи';
@@ -57,7 +57,7 @@
   }catch(e){if(token===generation){notice=e.message;if(queue.current&&performance.now()-lastProgress>15000){silence();queue.finish();terminal=false}}}
   finally{busy=false;render()}
  }
- el('autoReplay').onclick=()=>{const item=lastPlayed||queue.last;if(!item)return;window.openChannelHistory?.(item.frequency_hz,plan.get(item.frequency_hz)?.channel,item.id);};
+ el('autoReplay').onclick=()=>{const item=lastPlayed||queue.last;if(!item)return;window.openChannelHistory?.(item.frequency_hz,item.channelLabel,item.id);};
  el('autoStart').onclick=()=>start();window.listenFrequency=f=>start(Number(f));el('autoStop').onclick=()=>{stop();el('player').pause()};el('autoSkip').onclick=skip;
  el('autoVolume').oninput=()=>{if(gain)gain.gain.value=Number(el('autoVolume').value)};
  el('player').addEventListener('play',()=>{if(enabled)stop()});

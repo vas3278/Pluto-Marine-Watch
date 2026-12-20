@@ -5,7 +5,10 @@ plan. Compile and validate an explicit set of 1–36 distinct frequencies,
 including digital routes, using the shared generator. A change of route
 assignment does not require a new Standard bitstream; a change of LO also
 requires compatible and verified RF control. Neither plan preview nor reading
-the catalog may reconfigure the radio. Compact is outside this iteration.
+the catalog may reconfigure the radio. Compact is outside this iteration. The embedded browser can select, validate
+and export a plan. A successful preview is not hardware approval and cannot
+replace the running map. Restarting with an explicit exported request and
+verified external RF setup remains an operator-controlled bench operation.
 
 Activation contract:
 1. Require an explicit operator action, compatible firmware and hardware

@@ -59,7 +59,17 @@ def handler(store, simulator=None, receiver=None, archive=None, feed_status=None
                 return self.send(archive.activity() if archive else [])
             if p.path=='/api/v1/desktop/channels':
                 plan=json.loads((Path(__file__).resolve().parents[1]/"config/marine_channels_candidate.json").read_text(encoding="utf-8"))
-                return self.send(plan["channels"])
+                # This is a desktop frequency catalogue, not any receiver's active plan.
+                channels=plan["channels"]
+                known={r["frequency_hz"] for r in channels}
+                if archive:
+                    recorded=dict(archive.recorded_frequencies())
+                    channels=[dict(row,has_voice=True) if recorded.get(row["frequency_hz"]) else row
+                              for row in channels]
+                    channels.extend(dict(frequency_hz=f,channel=None,mode="ARCHIVE",
+                                         archive_only=True,has_voice=voice)
+                                    for f,voice in recorded.items() if f not in known)
+                return self.send(channels)
             if p.path.startswith('/api/v1/desktop/auto/') and p.path.endswith('/pcm'):
                 ident=p.path.split('/')[-2]
                 try:

@@ -3,6 +3,7 @@
 Finite capture has no final-page drain in PMD1 v1. Validate every complete
 page and every complete record within it; report rather than hide the suffix.
 """
+import argparse
 import io
 import json
 from pathlib import Path
@@ -13,7 +14,11 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT),str(ROOT/"fpga/reference")]
 from fixed_pfb import FixedPFB
 from pmw.dma_pages import DMAPageReader
+from pmw.dma_adapter import DMAAdapter
+from pmw.plan_builder import build,expand,factory_request
+from pmw.route_control import payload as route_payload
 from pmw.dma_compact import compact_records,HEADER,MAGIC
+from fpga.synthesis.prepare_channelizer import prepare
 
 FRAMES=544
 
@@ -31,7 +36,10 @@ def run(work,n):
                     "-o",str(out),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],
                     str(ROOT/"fpga/testbench/tb_receiver_e2e.sv")],check=True,cwd=work)
     subprocess.run(["vvp",str(out)],check=True,cwd=work,timeout=900)
-    monitor=[tuple(map(int,l.split())) for l in (work/"e2e_monitor.txt").read_text().splitlines()]
+    verify_capture(work,model,a,b,routes,"")
+
+def verify_capture(work,model,a,b,routes,suffix,config=None):
+    monitor=[tuple(map(int,l.split())) for l in (work/f"e2e_monitor{suffix}.txt").read_text().splitlines()]
     # Exact digital IQ against independent integer PFB; PCM/metrics against
     # pre-transport RTL taps (not an independent audio arithmetic oracle).
     expected_iq=[(2,ch,k*model.hop,int(a[k,bidx]),int(b[k,bidx]),0)
@@ -51,7 +59,48 @@ def run(work,n):
         assert len(metrics)==1 and metrics[0][2]==499*model.hop
         power=sum(int(a[k,bidx])**2+int(b[k,bidx])**2 for k in range(500))
         assert metrics[0][3:]==(power,4096*500,16), ("metric",ch,metrics[0],power)
-    raw=(work/"e2e_pages.bin").read_bytes()
+    raw=(work/f"e2e_pages{suffix}.bin").read_bytes()
+    actual,full,payload,pos=decode_complete(raw,model.hop)
+    offsets={}
+    for rec in actual:
+        key=rec[:2];idx=offsets.get(key,0)
+        assert idx<len(groups[key]) and rec==groups[key][idx], ("DMA mismatch",rec,idx)
+        offsets[key]=idx+1
+    assert {ch for kind,ch in offsets if kind==1}=={ch for kind,ch in groups if kind==1}
+    assert {ch for kind,ch in offsets if kind==2}=={ch for kind,ch in groups if kind==2}
+    if config is not None:
+        iq=[]; metrics=[]; pcm=[]
+        adapter=DMAAdapter(config,lambda *r:pcm.append(r),lambda *r:iq.append(r),lambda *r:metrics.append(r))
+        for rec in actual:
+            adapter.accept(rec)
+        assert iq==[(ch,frame,x,y) for kind,ch,frame,x,y,flags in actual if kind==2]
+        assert metrics==[(ch,frame,x,y,flags) for kind,ch,frame,x,y,flags in actual if kind==3]
+        # Explicitly flush *confirmed* PCM only. PMD1 has no finite tail drain.
+        for ch,state in adapter.states.items():
+            adapter.flush(ch,state)
+        pcm_samples={}
+        for ch,index,chunk,_ in pcm:
+            values=pcm_samples.setdefault(ch,[])
+            assert index==len(values)
+            values.extend(np.frombuffer(chunk,dtype="<i2").tolist())
+        assert set(pcm_samples)==set(adapter.states)
+        for ch,values in pcm_samples.items():
+            assert values==[r[3] for r in groups[1,ch]][:len(values)]
+    # Bound missing suffix: incomplete per-channel blocks plus one partial
+    # page and at most one record split by the page boundary.
+    for key,seq in groups.items():
+        missing=len(seq)-offsets.get(key,0)
+        assert missing>=0
+    # Completed records occupy exactly the accounted payload bytes; compare
+    # entire per-route prefixes, including every metric that reaches DMA.
+    expected_complete=sum((len(seq)//32)*(80 if key[0]==1 else 208) if key[0]!=3 else len(seq)*32
+                          for key,seq in groups.items())
+    assert 0<=expected_complete-pos<8192+208, (expected_complete,pos)
+    print(f"PASS E2E Python N={len(a[0])}{suffix}: {len(actual)} records, {full//8192} pages, "
+          f"{len(payload)-pos} split-record bytes, {len(raw)-full} partial-page bytes, "
+          f"{expected_complete-pos} complete-record bytes outside validated prefix",flush=True)
+
+def decode_complete(raw,hop):
     full=len(raw)//8192*8192
     reader=DMAPageReader(io.BytesIO(raw[:full]))
     payload=bytearray()
@@ -66,24 +115,69 @@ def run(work,n):
         if len(payload)-pos<size:
             break
         pos+=size
-    actual=list(compact_records(io.BytesIO(payload[:pos]),model.hop))
-    offsets={}
-    for rec in actual:
-        key=rec[:2];idx=offsets.get(key,0)
-        assert idx<len(groups[key]) and rec==groups[key][idx], ("DMA mismatch",rec,idx)
-        offsets[key]=idx+1
-    assert len({ch for kind,ch in offsets if kind==1})==87
-    assert len({ch for kind,ch in offsets if kind==2})==6
-    # Bound missing suffix: incomplete per-channel blocks plus one partial
-    # page and at most one record split by the page boundary.
-    for key,seq in groups.items():
-        missing=len(seq)-offsets.get(key,0)
-        assert missing>=0
-    # Completed records occupy exactly the accounted payload bytes; compare
-    # entire per-route prefixes, including every metric that reaches DMA.
-    expected_complete=sum((len(seq)//32)*(80 if key[0]==1 else 208) if key[0]!=3 else len(seq)*32
-                          for key,seq in groups.items())
-    assert 0<=expected_complete-pos<8192+208, (expected_complete,pos)
-    print(f"PASS E2E Python N={n}: {len(actual)} records, {full//8192} pages, "
-          f"{len(payload)-pos} split-record bytes, {len(raw)-full} partial-page bytes, "
-          f"{expected_complete-pos} complete-record bytes outside validated prefix",flush=True)
+    actual=list(compact_records(io.BytesIO(payload[:pos]),hop))
+    return actual,full,payload,pos
+
+def standard_cases():
+    first=factory_request("standard")
+    lo=first["lo_hz"]
+    # Move the map and change the meaning/type of dense IDs; include all-IQ
+    # as a nominal transport stress case, independent of factory priorities.
+    second={"lo_hz":lo,"channels":[
+        {"channel":f"test-{i}","frequency_hz":lo+(i*3+1)*25000,"mode":"IQ"}
+        for i in range(36)]}
+    configs=[build(req,"standard",allow_extended_tuning=True) for req in (first,second)]
+    assert configs[0]["plan_id"]!=configs[1]["plan_id"]
+    assert configs[0]["digital_channels"] in range(1,36) and configs[1]["digital_channels"]==36
+    assert len({r["fft_bin"] for r in configs[1]["routes"]})==36
+    too_many=dict(second,channels=second["channels"]+[
+        {"channel":"over-capacity","frequency_hz":lo+110*25000,"mode":"IQ"}])
+    assert len(expand(too_many))==37
+    try:
+        build(too_many,"standard",allow_extended_tuning=True)
+    except ValueError as exc:
+        assert "36" in str(exc)
+    else:
+        raise AssertionError("37 Standard frequencies compiled")
+    return configs
+
+def prepare_standard(work):
+    work=work.resolve()
+    work.mkdir(parents=True,exist_ok=True)
+    inputs=prepare(work/"standard_epoch_inputs","standard")
+    for name in ("fir.mem","twiddle.mem","audio.mem"):
+        (work/f"standard_epoch_{name}").write_bytes((inputs/name).read_bytes())
+    cases=[]
+    for epoch,config in enumerate(standard_cases()):
+        model=FixedPFB(512,compact=False)
+        rng=np.random.default_rng(77+epoch)
+        i,q=rng.integers(-1000,1000,(2,model.taps+(FRAMES-1)*model.hop),dtype=np.int64)
+        _,a,b=model.push_integer((i+1j*q)/model.adc_scale)
+        np.savetxt(work/f"e2e_iq_{epoch}.txt",np.column_stack((i,q)),fmt="%d")
+        (work/f"e2e_routes_{epoch}.txt").write_bytes(route_payload(config))
+        cases.append((model,a,b,[(r["fft_bin"],r["mode"]) for r in config["routes"]],config))
+    (work/"standard_epoch_params.vh").write_text(
+        f"localparam integer PHASE_SHIFT={cases[0][0].phase_shift};\n")
+    return cases
+
+def run_standard(work):
+    work=work.resolve()
+    cases=prepare_standard(work)
+    out=work/"e2e_standard_epochs.vvp"
+    subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_standard_epochs","-o",str(out),
+                    *[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],
+                    str(ROOT/"fpga/testbench/tb_standard_epochs.sv")],check=True,cwd=work)
+    subprocess.run(["vvp",str(out)],check=True,cwd=work,timeout=1800)
+    for epoch,(model,a,b,routes,config) in enumerate(cases):
+        verify_capture(work,model,a,b,routes,f"_{epoch}",config)
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description="Run only the dynamic Standard 36-route E2E regression")
+    parser.add_argument("--work-dir",type=Path,required=True)
+    parser.add_argument("--prepare-only",action="store_true",
+                        help="generate Standard fixtures without invoking HDL tools")
+    args=parser.parse_args()
+    if args.prepare_only:
+        prepare_standard(args.work_dir)
+    else:
+        run_standard(args.work_dir)
