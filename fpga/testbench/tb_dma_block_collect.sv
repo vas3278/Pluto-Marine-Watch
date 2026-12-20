@@ -9,6 +9,19 @@ module tb_dma_block_collect;
  wire [63:0] block_start;
  wire [511:0] block_data;
  pmw_dma_block_collect #(.CHANNELS(3),.IDW(2)) dut(.*);
+ wire alt_ready,alt_valid,alt_fault;
+ wire [1:0] alt_channel;
+ wire [63:0] alt_start;
+ wire [511:0] alt_data;
+ pmw_dma_block_collect #(.CHANNELS(3),.IDW(2),.LOW_AREA(1)) alt(
+ .sample_ready(alt_ready),.block_valid(alt_valid),.sticky_fault(alt_fault),
+ .block_channel(alt_channel),.block_start(alt_start),.block_data(alt_data),.*);
+ always @(posedge clk) if(!rst) begin
+ if({alt_ready,alt_valid,alt_fault}!=={sample_ready,block_valid,sticky_fault})
+   $fatal(1,"low-area collector handshake mismatch");
+ if(block_valid&&{alt_channel,alt_start,alt_data}!=={block_channel,block_start,block_data})
+   $fatal(1,"low-area collector data mismatch");
+ end
  integer sent_count=0,finished_count=0,cycle_idx=0,sample_idx;
  integer received_count[0:2];
  reg stalled=0,accepted=0;

@@ -1,7 +1,7 @@
 // Two 32-sample slots per dense channel. Output remains stable under stalls.
 // Input indices are absolute sample ordinals (not raw ADC ticks).
 module pmw_dma_block_collect #(
- parameter integer CHANNELS=90,SAMPLE_W=16,IDW=7
+ parameter integer CHANNELS=90,SAMPLE_W=16,IDW=7,LOW_AREA=0
 )(
  input wire clk,rst,sample_valid,
  output wire sample_ready,
@@ -37,6 +37,27 @@ module pmw_dma_block_collect #(
  wire [IDW:0] write_idx=2*sample_channel+fill_slot[sample_channel];
  assign sample_ready=channel_ok&&!ready_slots[write_idx];
  wire [IDW:0] read_idx=2*pick_channel+read_slot[pick_channel];
+ generate if(LOW_AREA) begin: fixed_priority
+ // A channel's two slots are statically indexed. Split the search at
+ // scan_start to keep the same round-robin order without a rotating mux.
+ wire [CHANNELS-1:0] eligible, upper;
+ genvar ch;
+ for(ch=0;ch<CHANNELS;ch=ch+1) begin: flags
+   assign eligible[ch]=read_slot[ch]?ready_slots[2*ch+1]:ready_slots[2*ch];
+   assign upper[ch]=eligible[ch]&&(scan_start<=ch);
+ end
+ integer k;
+ reg [IDW-1:0] first,first_upper;
+ always @* begin
+   first=0;first_upper=0;
+   for(k=CHANNELS-1;k>=0;k=k-1) begin
+     if(eligible[k]) first=k;
+     if(upper[k]) first_upper=k;
+   end
+   ready_pick=|eligible;
+   pick_channel=(|upper)?first_upper:first;
+ end
+ end else begin: rotating_priority
  always @* begin
  ready_pick=0;pick_channel=0;scan_channel=0;
  for(scan_idx=0;scan_idx<CHANNELS;scan_idx=scan_idx+1) begin
@@ -47,6 +68,7 @@ module pmw_dma_block_collect #(
  end
  end
  end
+ end endgenerate
  // Keep memory accesses outside reset logic to allow BRAM inference.
  wire write_sample= !rst && sample_valid && sample_ready &&
  (sample_index==(seen[sample_channel]?next_index[sample_channel]:64'd0));
@@ -84,7 +106,8 @@ module pmw_dma_block_collect #(
  read_pending<=issue_count<32;
  if(issue_count<32) issue_count<=issue_count+1'b1;
  if(read_pending) begin
- block_data[capture_count*SAMPLE_W+:SAMPLE_W]<=read_sample;
+ if(LOW_AREA) block_data<={read_sample,block_data[32*SAMPLE_W-1:SAMPLE_W]};
+ else block_data[capture_count*SAMPLE_W+:SAMPLE_W]<=read_sample;
  capture_count<=capture_count+1'b1;
  if(capture_count==31) begin
  reading<=0;read_pending<=0;block_valid<=1;

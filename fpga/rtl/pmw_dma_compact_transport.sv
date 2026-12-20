@@ -2,7 +2,8 @@
 // DIGITAL_IDS selects digital routes in the global dense channel numbering.
 module pmw_dma_compact_transport #(
  parameter integer CHANNELS=93,HOP=256,IQ_CHANNELS=3,METRIC_DEPTH=128,DYNAMIC_ROUTES=0,
- parameter [CHANNELS-1:0] DIGITAL_IDS=0
+ parameter [CHANNELS-1:0] DIGITAL_IDS=0,
+ parameter integer LOW_AREA=DYNAMIC_ROUTES
 )(
  input wire clk,rst,core_fault,
  input wire pcm_valid,
@@ -85,12 +86,12 @@ module pmw_dma_compact_transport #(
  end
  end
  end
- pmw_dma_block_collect #(.CHANNELS(CHANNELS),.SAMPLE_W(16)) pcm_collect(
+ pmw_dma_block_collect #(.CHANNELS(CHANNELS),.SAMPLE_W(16),.LOW_AREA(LOW_AREA)) pcm_collect(
  .clk(clk),.rst(rst),.sample_valid(pcm_valid&&pcm_ok),.sample_ready(pcm_collect_ready),
  .sample_channel(pcm_channel),.sample_index(ordinal_now),.sample_data(pcm_data),
  .block_valid(pcm_block_valid),.block_ready(pcm_block_ready),.block_channel(pcm_block_channel),
  .block_start(pcm_block_start),.block_data(pcm_block_data),.sticky_fault(pcm_fault));
- pmw_dma_block_collect #(.CHANNELS(IQ_CHANNELS),.SAMPLE_W(48)) iq_collect(
+ pmw_dma_block_collect #(.CHANNELS(IQ_CHANNELS),.SAMPLE_W(48),.LOW_AREA(LOW_AREA)) iq_collect(
  .clk(clk),.rst(rst),.sample_valid(digital_valid&&iq_ok),.sample_ready(iq_collect_ready),
  .sample_channel(iq_collect_channel),.sample_index(digital_frame/HOP),.sample_data({digital_q,digital_i}),
  .block_valid(iq_block_valid),.block_ready(iq_block_ready),.block_channel(iq_block_rank),
@@ -121,7 +122,7 @@ module pmw_dma_compact_transport #(
  endcase
  end
  end
- pmw_dma_compact_axis serializer_inst(
+ pmw_dma_compact_axis #(.LOW_AREA(LOW_AREA)) serializer_inst(
  .clk(clk),.rst(rst),
  .pcm_valid(pcm_block_valid),.pcm_ready(pcm_block_ready),.pcm_channel(pcm_block_channel),
  .pcm_start(pcm_block_start),.pcm_data(pcm_block_data),

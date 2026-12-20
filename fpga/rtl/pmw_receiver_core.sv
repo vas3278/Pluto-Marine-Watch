@@ -46,18 +46,28 @@ module pmw_receiver_core #(
    end
  end
  wire [48:0] route_power={1'b0,power_i_sq}+{1'b0,power_q_sq};
+ wire metrics_fault;
+ generate if(DYNAMIC_ROUTES) begin: pipelined_metrics
+ pmw_power_squelch_pipelined #(.W(IDW),.N(CHANNELS),.HOP(N/2)) shared_metrics(
+ .clk(clk),.rst(rst),.valid(power_valid),.bin(power_channel),.frame_index(power_frame),
+ .sample_power(route_power),.metric_valid(metric_valid),.metric_bin(metric_channel),
+ .metric_frame(metric_frame),.block_power_sum(block_power_sum),.noise_power_sum(noise_power_sum),
+ .active(rx_active),.event_start(event_start),.event_end(event_end),.gap_detected(gap_detected),.sequence_fault(metrics_fault));
+ end else begin: immediate_metrics
+ assign metrics_fault=0;
  pmw_power_squelch #(.W(IDW),.N(CHANNELS),.HOP(N/2)) shared_metrics(
  .clk(clk),.rst(rst),.valid(power_valid),.bin(power_channel),.frame_index(power_frame),
  .sample_power(route_power),.metric_valid(metric_valid),.metric_bin(metric_channel),
  .metric_frame(metric_frame),.block_power_sum(block_power_sum),.noise_power_sum(noise_power_sum),
  .active(rx_active),.event_start(event_start),.event_end(event_end),.gap_detected(gap_detected));
+ end endgenerate
  assign bin_ready=!is_digital||digital_ready;
  assign digital_valid=bin_valid&&selected&&is_digital;
  assign digital_channel=dense_id;
  assign digital_frame=sample_frame;
  assign digital_i=sample_i;
  assign digital_q=sample_q;
- assign fault=pfb_fault||voice_fault;
+ assign fault=pfb_fault||voice_fault||metrics_fault;
  pmw_channelizer_stream #(.N(N),.SHIFT(SHIFT),.MASK(MASK),.DYNAMIC_ROUTES(DYNAMIC_ROUTES),.ROUTE_CAPACITY(CHANNELS),
  .COEFF_FILE(COEFF_FILE),.TWIDDLE_FILE(TWIDDLE_FILE)) core_inst(
  .clk(clk),.rst(rst),.write_valid(adc_valid),.write_iq(adc_iq),.ready(bin_ready),
@@ -72,7 +82,7 @@ module pmw_receiver_core #(
    pmw_channel_index #(.N(N),.IDW(IDW),.MASK(MASK)) map_inst(
      .fft_bin(fft_bin),.selected(selected),.channel_id(dense_id));
  end endgenerate
- pmw_voice_pipeline #(.PIPELINED_AUDIO(DYNAMIC_ROUTES),.CHANNELS(CHANNELS),.IDW(IDW),.HOP(N/2),.COEFF_FILE(AUDIO_FILE),.ENABLE_METRICS(0)) voice_inst(
+ pmw_voice_pipeline #(.PIPELINED_AUDIO(DYNAMIC_ROUTES),.FOLDED_FM(DYNAMIC_ROUTES),.CHANNELS(CHANNELS),.IDW(IDW),.HOP(N/2),.COEFF_FILE(AUDIO_FILE),.ENABLE_METRICS(0)) voice_inst(
  .clk(clk),.rst(rst),.in_valid(bin_valid&&selected&&!is_digital),
  .channel_id(dense_id),.frame_index(sample_frame),.iq_i(sample_i),.iq_q(sample_q),
  .pcm_valid(pcm_valid),.pcm_ready(pcm_ready),.pcm_channel(pcm_channel),

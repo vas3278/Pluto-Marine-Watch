@@ -1,6 +1,6 @@
 // Compact PMW2 serializer. One complete record per AXI packet.
 // Downstream fixed-size DMA aggregation is separate; TLAST is record boundary.
-module pmw_dma_compact_axis(
+module pmw_dma_compact_axis #(parameter integer LOW_AREA=0)(
  input wire clk,rst,
  input wire pcm_valid,
  output wire pcm_ready,
@@ -36,12 +36,13 @@ module pmw_dma_compact_axis(
  assign m_axis_tvalid=occupied;
  assign m_axis_tkeep=8'hff;
  assign m_axis_tlast=occupied&&beat_idx==last_idx;
- assign m_axis_tdata=beat_idx==0?header_word:beat_idx==1?start_word:payload_store[(beat_idx-2)*64+:64];
+ assign m_axis_tdata=beat_idx==0?header_word:beat_idx==1?start_word:(LOW_AREA?payload_store[63:0]:payload_store[(beat_idx-2)*64+:64]);
  always @(posedge clk) begin
  if(rst) begin
  occupied<=0;prefer_iq<=0;beat_idx<=0;last_idx<=0;
  end else begin
  if(occupied&&m_axis_tready) begin
+ if(LOW_AREA&&beat_idx>=2) payload_store<={64'b0,payload_store[1535:64]};
  if(beat_idx==last_idx) begin occupied<=0;beat_idx<=0;end
  else beat_idx<=beat_idx+1'b1;
  end

@@ -6,7 +6,7 @@ module pmw_voice_pipeline #(
  parameter integer ENABLE_METRICS=1,BLOCK_SAMPLES=500,ATTACK_BLOCKS=3,HANG_BLOCKS=50,
  parameter [48:0] INITIAL_NOISE=49'd4096,
  parameter COEFF_FILE="audio.mem",
- parameter integer PIPELINED_AUDIO=0
+ parameter integer PIPELINED_AUDIO=0,FOLDED_FM=0
 )(
  input wire clk,rst,in_valid,
  input wire [IDW-1:0] channel_id,
@@ -29,12 +29,12 @@ module pmw_voice_pipeline #(
  wire [63:0] fm_frame;
  wire [48:0] fm_power;
  wire signed [15:0] fm_audio;
- wire audio_ready;
+ wire audio_ready, fm_overflow;
  wire admitted=in_valid&&(channel_id<CHANNELS);
- pmw_fm_demod #(.W(IDW),.N(CHANNELS),.HOP(HOP)) demod_inst(
+ pmw_fm_demod #(.W(IDW),.N(CHANNELS),.HOP(HOP),.FOLDED_PHASE(FOLDED_FM)) demod_inst(
  .clk(clk),.rst(rst),.valid(admitted),.bin(channel_id),.frame_index(frame_index),
  .iq_i(iq_i),.iq_q(iq_q),.out_valid(fm_valid),.out_phase_valid(fm_phase_valid),
- .out_bin(fm_channel),.out_frame(fm_frame),.out_power(fm_power),.audio(fm_audio));
+ .out_bin(fm_channel),.out_frame(fm_frame),.out_power(fm_power),.audio(fm_audio),.overflow(fm_overflow));
  generate if(ENABLE_METRICS) begin: local_metrics
  pmw_power_squelch #(.W(IDW),.N(CHANNELS),.HOP(HOP),.BLOCK_SAMPLES(BLOCK_SAMPLES),
  .ATTACK_BLOCKS(ATTACK_BLOCKS),.HANG_BLOCKS(HANG_BLOCKS),.INITIAL_NOISE(INITIAL_NOISE)) squelch_inst(
@@ -62,6 +62,6 @@ module pmw_voice_pipeline #(
  end endgenerate
  always @(posedge clk) begin
  if(rst) overrun<=0;
- else if((fm_valid&&!audio_ready)||(in_valid&&!admitted)) overrun<=1;
+ else if(fm_overflow||(fm_valid&&!audio_ready)||(in_valid&&!admitted)) overrun<=1;
  end
 endmodule

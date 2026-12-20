@@ -2,7 +2,8 @@
 // +/-5 kHz deviation at 50 ksample/s corresponds to +/-32767.
 // Fixed-point gain 5/128; symmetric rounding and saturation.
 module pmw_fm_demod #(
- parameter integer W=9,N=1<<W,HOP=N/2
+ parameter integer W=9,N=1<<W,HOP=N/2,
+ parameter integer FOLDED_PHASE=0
 )(
  input wire clk,rst,valid,
  input wire [W-1:0] bin,
@@ -12,7 +13,8 @@ module pmw_fm_demod #(
  output wire [W-1:0] out_bin,
  output wire [63:0] out_frame,
  output wire [48:0] out_power,
- output wire signed [15:0] audio
+ output wire signed [15:0] audio,
+ output wire overflow
 );
  wire pv,pg;
  wire [W-1:0] pb;
@@ -24,11 +26,20 @@ module pmw_fm_demod #(
  .clk(clk),.rst(rst),.valid(valid),.bin(bin),.frame_index(frame_index),
  .iq_i(iq_i),.iq_q(iq_q),.out_valid(pv),.phase_valid(pg),.out_bin(pb),
  .out_frame(pf),.dot(dot),.cross_product(cross_product),.power(power));
+ generate if(FOLDED_PHASE) begin: folded_phase
+ pmw_fm_phase_folded #(.W(W)) angle(
+ .clk(clk),.rst(rst),.valid(pv),.phase_valid(pg),.bin(pb),.frame_index(pf),
+ .dot(dot),.cross_product(cross_product),.power(power),.out_valid(out_valid),
+ .out_phase_valid(out_phase_valid),.out_bin(out_bin),.out_frame(out_frame),
+ .phase(phase),.out_power(out_power),.overflow(overflow));
+ end else begin: legacy_phase
  pmw_fm_phase #(.W(W)) angle(
  .clk(clk),.rst(rst),.valid(pv),.phase_valid(pg),.bin(pb),.frame_index(pf),
  .dot(dot),.cross_product(cross_product),.power(power),.out_valid(out_valid),
  .out_phase_valid(out_phase_valid),.out_bin(out_bin),.out_frame(out_frame),
  .phase(phase),.out_power(out_power));
+ assign overflow=0;
+ end endgenerate
  // phase units pi=4194304. 5 kHz gives phase=838861.
  // Q15 gain approximately 5/128 (0.0390625).
  wire signed [27:0] extended=phase;

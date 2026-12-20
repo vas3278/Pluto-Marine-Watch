@@ -5,7 +5,7 @@ module tb_fm_demod;
  reg [W-1:0] bin;
  reg [63:0] frame_index;
  reg signed [23:0] iq_i,iq_q;
- wire out_valid,out_phase_valid;
+ wire out_valid,out_phase_valid,overflow;
  wire [W-1:0] out_bin;
  wire [63:0] out_frame;
  wire [48:0] out_power;
