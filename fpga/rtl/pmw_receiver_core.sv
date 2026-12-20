@@ -72,7 +72,7 @@ module pmw_receiver_core #(
    pmw_channel_index #(.N(N),.IDW(IDW),.MASK(MASK)) map_inst(
      .fft_bin(fft_bin),.selected(selected),.channel_id(dense_id));
  end endgenerate
- pmw_voice_pipeline #(.CHANNELS(CHANNELS),.IDW(IDW),.HOP(N/2),.COEFF_FILE(AUDIO_FILE),.ENABLE_METRICS(0)) voice_inst(
+ pmw_voice_pipeline #(.PIPELINED_AUDIO(DYNAMIC_ROUTES),.CHANNELS(CHANNELS),.IDW(IDW),.HOP(N/2),.COEFF_FILE(AUDIO_FILE),.ENABLE_METRICS(0)) voice_inst(
  .clk(clk),.rst(rst),.in_valid(bin_valid&&selected&&!is_digital),
  .channel_id(dense_id),.frame_index(sample_frame),.iq_i(sample_i),.iq_q(sample_q),
  .pcm_valid(pcm_valid),.pcm_ready(pcm_ready),.pcm_channel(pcm_channel),

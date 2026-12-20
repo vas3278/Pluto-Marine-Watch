@@ -5,7 +5,8 @@ module pmw_voice_pipeline #(
  parameter integer CHANNELS=93,IDW=7,HOP=256,
  parameter integer ENABLE_METRICS=1,BLOCK_SAMPLES=500,ATTACK_BLOCKS=3,HANG_BLOCKS=50,
  parameter [48:0] INITIAL_NOISE=49'd4096,
- parameter COEFF_FILE="audio.mem"
+ parameter COEFF_FILE="audio.mem",
+ parameter integer PIPELINED_AUDIO=0
 )(
  input wire clk,rst,in_valid,
  input wire [IDW-1:0] channel_id,
@@ -46,11 +47,19 @@ module pmw_voice_pipeline #(
  assign block_power_sum=0;assign noise_power_sum=0;assign rx_active=0;
  assign event_start=0;assign event_end=0;assign gap_detected=0;
  end endgenerate
+ generate if(PIPELINED_AUDIO) begin: pipelined_audio
+ pmw_audio_fir_mac_pipelined #(.CHANNELS(CHANNELS),.W(IDW),.HOP(HOP),.DEPTH(128),.COEFF_FILE(COEFF_FILE)) audio_inst(
+ .clk(clk),.rst(rst),.in_valid(fm_valid),.in_ready(audio_ready),
+ .channel_id(fm_channel),.frame_index(fm_frame),.audio_in(fm_audio),
+ .out_valid(pcm_valid),.out_ready(pcm_ready),.out_channel(pcm_channel),
+ .out_frame(pcm_frame),.audio_out(pcm_data));
+ end else begin: original_audio
  pmw_audio_fir_mac #(.CHANNELS(CHANNELS),.W(IDW),.HOP(HOP),.DEPTH(128),.COEFF_FILE(COEFF_FILE)) audio_inst(
  .clk(clk),.rst(rst),.in_valid(fm_valid),.in_ready(audio_ready),
  .channel_id(fm_channel),.frame_index(fm_frame),.audio_in(fm_audio),
  .out_valid(pcm_valid),.out_ready(pcm_ready),.out_channel(pcm_channel),
  .out_frame(pcm_frame),.audio_out(pcm_data));
+ end endgenerate
  always @(posedge clk) begin
  if(rst) overrun<=0;
  else if((fm_valid&&!audio_ready)||(in_valid&&!admitted)) overrun<=1;

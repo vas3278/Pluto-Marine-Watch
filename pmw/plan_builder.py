@@ -97,7 +97,7 @@ def build(request,profile="standard",*,allow_extended_tuning=False):
     digital_ids=sum(1<<c["route_id"] for c in routes if c["kind"]=="digital")
     # Every route gets 100 metrics/s; PCM 32 samples/80B, IQ 32/208B.
     payload=voice*40000+digital*325000+len(routes)*3200
-    audio_cycles=voice*18 # burst of one 65-tap/4-lane convolution per voice
+    audio_cycles=(27*voice+(2 if voice else 0)) if profile=="standard" else voice*18 # 65 taps, 4 lanes; Standard pipeline drain included
     frame_cycles=CORE_HZ*hop//fs
     if audio_cycles>=frame_cycles: raise ValueError("audio burst exceeds provisional cycle budget")
     result=dict(schema_version=1,status="structural_candidate",profile=profile,

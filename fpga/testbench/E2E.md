@@ -14,23 +14,22 @@ CDC timing, RF or PMW1 archive acceptance claim.
 The 93-route E2E results above are the historical static baseline, not acceptance of Standard 04. That profile needs separate 36-route dynamic tests (including all-voice, all-digital, mixed and an epoch map change) when RTL simulation is authorized again.
 
 
-## Runtime Standard 04 test (prepared, not yet simulated)
+## Dynamic Standard test (full simulation pending)
 
 `run.py` selects `tb_standard_epochs` for N=512 instead of the historical
 static 93-route E2E. This test drives the real controlled receiver and
 independent ADC clock, stages and reads back all 36 entries through AXI-Lite,
 rejects 37 entries and live writes, and changes the map without a global
 reset. The first epoch uses the mixed factory plan; the second uses a
-different 36-frequency all-IQ plan. Each capture is decoded separately so
+different 36-frequency all-IQ plan; the third uses 36 voice routes. Each capture is decoded separately so
 page sequence, sample counters, route kinds and dense IDs must restart under
 the correct plan. The Python check compares IQ and power with FixedPFB,
 compares PCM to its pre-transport tap, and checks the complete PMD1/PMW2
-prefix through the production DMA adapter. A separate all-voice cadence and
-physical throughput/timing are not established by this test.
+prefix through the production DMA adapter. The all-voice case checks PCM cadence across the full receiver. Physical throughput/timing require Vivado and a board. The local MAC test separately checks bit-exact output with stalls and a 36-voice burst without stalls.
 
 Host-only fixture check (does not execute HDL):
 `python -m unittest discover -s fpga/testbench -p test_e2e_standard_contract.py`.
-It exercises both runtime plans, PMD1/PMW2 framing, route-kind binding, the
+It exercises the runtime plans, PMD1/PMW2 framing, route-kind binding, the
 first unavailable ID and Python's 37-entry rejection. Fixture passes are
 not evidence of a passing RTL simulation or hardware signoff.
 

@@ -30,7 +30,7 @@ def fixture(config):
     return raw
 
 class StandardContractTests(unittest.TestCase):
-    def test_dynamic_route_payload_matches_decoded_data_for_both_epochs(self):
+    def test_dynamic_route_payload_matches_decoded_data_for_all_epochs(self):
         maps=[]
         for config in standard_cases():
             routes=config["routes"]
@@ -51,7 +51,9 @@ class StandardContractTests(unittest.TestCase):
             self.assertEqual(seen_pcm,{r["frequency_hz"] for r in routes if r["kind"]=="voice"})
             self.assertEqual(seen_iq,{r["frequency_hz"] for r in routes if r["kind"]=="digital"})
             maps.append((seen_pcm,seen_iq))
+        self.assertEqual(len(maps),3)
         self.assertNotEqual(maps[0],maps[1])
+        self.assertNotEqual(maps[1],maps[2])
 
     def test_dense_id_36_and_wrong_kind_fail_closed(self):
         for config in standard_cases():

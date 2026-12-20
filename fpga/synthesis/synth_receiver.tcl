@@ -17,12 +17,15 @@ set dynamic_routes [regexp {DYNAMIC_ROUTES[[:space:]]*=[[:space:]]*1} [read $pro
 close $profile_header
 set synth_mode [list]
 if {$dynamic_routes} {set synth_mode [list -mode out_of_context]}
+auto_detect_xpm
 synth_design -top pmw_receiver_synth -part xc7z010clg225-1 -include_dirs [list $out] {*}$synth_mode
 report_utilization -file utilization_synth.rpt
 report_utilization -hierarchical -file utilization_hierarchical_synth.rpt
 report_timing_summary -file timing_synth.rpt
 write_checkpoint -force synthesized.dcp
 opt_design
+report_utilization -file utilization_opt.rpt
+report_utilization -hierarchical -file utilization_hierarchical_opt.rpt
 place_design
 route_design
 report_utilization -file utilization_routed.rpt

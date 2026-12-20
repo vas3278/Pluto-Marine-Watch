@@ -126,7 +126,9 @@ def standard_cases():
     second={"lo_hz":lo,"channels":[
         {"channel":f"test-{i}","frequency_hz":lo+(i*3+1)*25000,"mode":"IQ"}
         for i in range(36)]}
-    configs=[build(req,"standard",allow_extended_tuning=True) for req in (first,second)]
+    third=dict(second,channels=[dict(c,mode="NFM") for c in second["channels"]])
+    configs=[build(req,"standard",allow_extended_tuning=True) for req in (first,second,third)]
+    assert configs[2]["voice_channels"]==36
     assert configs[0]["plan_id"]!=configs[1]["plan_id"]
     assert configs[0]["digital_channels"] in range(1,36) and configs[1]["digital_channels"]==36
     assert len({r["fft_bin"] for r in configs[1]["routes"]})==36

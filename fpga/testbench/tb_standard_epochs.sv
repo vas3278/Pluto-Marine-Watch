@@ -170,8 +170,8 @@ module tb_standard_epochs;
    write_reg(5'h18,32'h10000025,15,0,0);
    read_reg(5'h18,32'h00040000,0); // 37 rejected, no active map or staging transaction.
    write_reg(5'h14,1,15,2,0);
-   for(epoch=0;epoch<2;epoch=epoch+1) run_epoch(epoch);
-   $display("PASS two Standard runtime-route epochs with 36 slots");$finish;
+   for(epoch=0;epoch<3;epoch=epoch+1) run_epoch(epoch);
+   $display("PASS three Standard runtime-route epochs with 36 slots");$finish;
  end
- initial begin #40000000; $fatal(1,"Standard epoch E2E timeout");end
+ initial begin #60000000; $fatal(1,"Standard epoch E2E timeout");end
 endmodule

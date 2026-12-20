@@ -5,6 +5,10 @@ if {[llength [get_bd_cells -quiet pmw_rx]] != 0} {error "PMW already added"}
 foreach cell {sys_ps7 axi_ad9361 axi_ad9361_adc_dma axi_ad9361_dac_dma sys_concat_intc} {
   if {[llength [get_bd_cells -quiet $cell]] != 1} {error "unexpected stock BD: $cell"}
 }
+set pmw_xpm_libraries [get_property XPM_LIBRARIES [current_project]]
+if {"XPM_MEMORY" ni $pmw_xpm_libraries} {
+  set_property XPM_LIBRARIES [concat $pmw_xpm_libraries XPM_MEMORY] [current_project]
+}
 create_bd_cell -type module -reference pmw_pluto_rx pmw_rx
 ad_connect sys_cpu_clk pmw_rx/clk
 ad_connect sys_cpu_reset pmw_rx/rst

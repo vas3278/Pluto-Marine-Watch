@@ -4,7 +4,8 @@ $manifest = Get-Content INPUT_MANIFEST.json -Raw | ConvertFrom-Json
 $vivado = if ($env:PMW_VIVADO) { $env:PMW_VIVADO } else { 'vivado.bat' }
 $result = Join-Path $PSScriptRoot 'RESULT'
 $zip = Join-Path $PSScriptRoot 'PMW_Vivado_RESULT.zip'
-if ((Test-Path $result) -or (Test-Path $zip)) { throw 'Use a fresh extraction directory' }
+$reports = Join-Path $PSScriptRoot 'PMW_Vivado_REPORTS.zip'
+if ((Test-Path $result) -or (Test-Path $zip) -or (Test-Path $reports)) { throw 'Use a fresh extraction directory' }
 New-Item -ItemType Directory $result | Out-Null
 Copy-Item INPUT_MANIFEST.json $result
 $code = 1
@@ -37,7 +38,9 @@ try {
 } finally {
     Get-ChildItem generated -File | Where-Object { $_.Extension -in '.rpt','.dcp' } | Copy-Item -Destination $result
     @{exit_code=$code;scope='standalone_receiver_not_board';revision=$manifest.revision;profile_id=$manifest.profile_id} | ConvertTo-Json | Set-Content "$result/status.json"
+    $reportFiles = @(Get-ChildItem -LiteralPath $result -File | Where-Object { $_.Extension -ne '.dcp' } | ForEach-Object { $_.FullName })
+    Compress-Archive -LiteralPath $reportFiles -DestinationPath $reports
     Compress-Archive -Path "$result/*" -DestinationPath $zip
 }
-Write-Host "Return $zip (exit $code)"
+Write-Host "Return $reports (exit $code); keep $zip locally."
 exit $code

@@ -10,6 +10,7 @@ cd $out
 read_verilog -sv [glob [file join $root rtl *.sv]]
 read_verilog -sv [file join $root synthesis pmw_channelizer_synth.sv]
 read_xdc [file join $root synthesis channelizer_clock.xdc]
+auto_detect_xpm
 synth_design -top pmw_channelizer_synth -part xc7z010clg225-1 -include_dirs [list $out]
 report_utilization -file utilization_synth.rpt
 report_timing_summary -file timing_synth.rpt

@@ -46,26 +46,18 @@ module pmw_channelizer_stream #(
  .output_route_id(output_route_id),.output_route_digital(output_route_digital));
  assign error=overflow||overlap||backend_error;
  generate if(DYNAMIC_ROUTES) begin: banked_phases
- // Each FIR lane writes its own bank. The FFT loader issues sequential reads;
- // carry the selected lane/address across the one-cycle synchronous RAM delay.
- localparam integer LW=$clog2(LANES), BANK_DEPTH=N/LANES;
- wire [LANES*48-1:0] bank_i,bank_q;
+ // All lanes are written together. One synchronous row fetch on lane
+ // zero supplies each of the next LANES cycles, without narrow banks.
+ localparam integer LW=$clog2(LANES), ROWS=N/LANES, ROW_W=96*LANES;
+ (* ram_style="block" *) reg [ROW_W-1:0] phase_rows[0:ROWS-1];
+ reg [ROW_W-1:0] row_data;
  reg read_valid;
  reg [W-1:0] read_address;
- genvar b;
- for(b=0;b<LANES;b=b+1) begin: phase_bank
-   (* ram_style="block" *) reg signed [47:0] pi[0:BANK_DEPTH-1],pq[0:BANK_DEPTH-1];
-   reg signed [47:0] qi,qq;
-   always @(posedge clk) begin
-     if(!rst&&fvalid&&!pending&&!loading) begin
-       pi[group_index]<=si[b*48+:48]; pq[group_index]<=sq[b*48+:48];
-     end
-     if(!rst&&loading&&cursor[LW-1:0]==b) begin
-       qi<=pi[cursor[W-1:LW]]; qq<=pq[cursor[W-1:LW]];
-     end
-   end
-   assign bank_i[b*48+:48]=qi;
-   assign bank_q[b*48+:48]=qq;
+ always @(posedge clk) begin
+   if(!rst&&fvalid&&!pending&&!loading)
+     phase_rows[group_index]<={sq,si};
+   if(!rst&&loading&&cursor[LW-1:0]==0)
+     row_data<=phase_rows[cursor[W-1:LW]];
  end
  always @(posedge clk) begin
    if(rst) begin read_valid<=0;read_address<=0;end
@@ -77,8 +69,8 @@ module pmw_channelizer_stream #(
  assign load_valid=read_valid;
  assign transfer_pending=read_valid;
  assign load_address=read_address;
- assign read_i=bank_i[read_address[LW-1:0]*48+:48];
- assign read_q=bank_q[read_address[LW-1:0]*48+:48];
+ assign read_i=row_data[read_address[LW-1:0]*48+:48];
+ assign read_q=row_data[LANES*48+read_address[LW-1:0]*48+:48];
  end else begin: static_phases
  reg signed [47:0] pi[0:N-1],pq[0:N-1];
  integer l;
