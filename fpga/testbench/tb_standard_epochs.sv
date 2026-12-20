@@ -18,7 +18,7 @@ module tb_standard_epochs;
  wire [63:0] m_axis_tdata;
  wire [7:0] m_axis_tkeep;
  wire m_axis_tvalid,m_axis_tlast;
- parameter integer FRAMES=544;
+ parameter integer FRAMES=800;
  parameter integer CAPACITY=36;
  localparam integer N=512,SAMPLES=16*N+(FRAMES-1)*(N/2);
  `include "standard_epoch_params.vh"

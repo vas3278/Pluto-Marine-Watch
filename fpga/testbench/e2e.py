@@ -21,6 +21,9 @@ from pmw.dma_compact import compact_records,HEADER,MAGIC
 from fpga.synthesis.prepare_channelizer import prepare
 
 FRAMES=544
+# At 544 frames the last voice watermark may still be in the partial PMD1 page.
+# Leave enough traffic after frame 499 to observe it on every 30-slot plan.
+STANDARD_FRAMES=800
 
 def run(work,n):
     model=FixedPFB(n,compact=(n==256))
@@ -38,22 +41,22 @@ def run(work,n):
     subprocess.run(["vvp",str(out)],check=True,cwd=work,timeout=900)
     verify_capture(work,model,a,b,routes,"")
 
-def verify_capture(work,model,a,b,routes,suffix,config=None):
+def verify_capture(work,model,a,b,routes,suffix,config=None,*,frames=FRAMES):
     monitor=[tuple(map(int,l.split())) for l in (work/f"e2e_monitor{suffix}.txt").read_text().splitlines()]
     # Exact digital IQ against independent integer PFB; PCM/metrics against
     # pre-transport RTL taps (not an independent audio arithmetic oracle).
     expected_iq=[(2,ch,k*model.hop,int(a[k,bidx]),int(b[k,bidx]),0)
-                 for k in range(FRAMES) for ch,(bidx,mode) in enumerate(routes) if mode in ("AIS","DSC","AIS_AMRD","ASM","IQ")]
+                 for k in range(frames) for ch,(bidx,mode) in enumerate(routes) if mode in ("AIS","DSC","AIS_AMRD","ASM","IQ")]
     assert [r for r in monitor if r[0]==2]==expected_iq
     groups={}
     for rec in monitor:
         groups.setdefault(rec[:2],[]).append(rec)
     for ch,(bidx,mode) in enumerate(routes):
         if mode in ("AIS","DSC","AIS_AMRD","ASM","IQ"):
-            assert len(groups[2,ch])==FRAMES
+            assert len(groups[2,ch])==frames
         else:
             pcm=groups[1,ch]
-            assert len(pcm)==(FRAMES*8+24)//25
+            assert len(pcm)==(frames*8+24)//25
             assert [r[2] for r in pcm]==[((k*25)//8)*model.hop for k in range(len(pcm))]
         metrics=groups[3,ch]
         assert len(metrics)==1 and metrics[0][2]==499*model.hop
@@ -75,6 +78,7 @@ def verify_capture(work,model,a,b,routes,suffix,config=None):
             adapter.accept(rec)
         assert iq==[(ch,frame,x,y) for kind,ch,frame,x,y,flags in actual if kind==2]
         assert metrics==[(ch,frame,x,y,flags) for kind,ch,frame,x,y,flags in actual if kind==3]
+        assert {rec[0] for rec in metrics}==set(range(len(routes))), "incomplete metric watermark coverage"
         # Explicitly flush *confirmed* PCM only. PMD1 has no finite tail drain.
         for ch,state in adapter.states.items():
             adapter.flush(ch,state)
@@ -143,7 +147,7 @@ def standard_cases(capacity=STANDARD_CHANNELS):
         raise AssertionError("over-capacity Standard frequencies compiled")
     return configs
 
-def prepare_standard(work, frames=FRAMES, capacity=STANDARD_CHANNELS):
+def prepare_standard(work, frames=STANDARD_FRAMES, capacity=STANDARD_CHANNELS):
     work=work.resolve()
     work.mkdir(parents=True,exist_ok=True)
     inputs=prepare(work/"standard_epoch_inputs","standard",standard_capacity=capacity)
@@ -176,10 +180,10 @@ def verify_short_capture(work, epoch, model, a, b, configs, frames):
 
 def run_standard(work, *, smoke=False, core_mhz=100, capacity=STANDARD_CHANNELS):
     work=work.resolve()
-    frames=12 if smoke else FRAMES
+    frames=12 if smoke else STANDARD_FRAMES
     cases=prepare_standard(work,frames,capacity)
     out=work/"e2e_standard_epochs.vvp"
-    overrides=[f"-Ptb_standard_epochs.CAPACITY={capacity}"]+([f"-Ptb_standard_epochs.FRAMES={frames}","-Ptb_standard_epochs.REQUIRE_PAGES=0",
+    overrides=[f"-Ptb_standard_epochs.CAPACITY={capacity}",f"-Ptb_standard_epochs.FRAMES={frames}"]+(["-Ptb_standard_epochs.REQUIRE_PAGES=0",
                 f"-Ptb_standard_epochs.CORE_PERIOD_NS={1000/core_mhz:.6f}"] if smoke else [])
     subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_standard_epochs",*overrides,"-o",str(out),
                     *[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],
@@ -187,7 +191,7 @@ def run_standard(work, *, smoke=False, core_mhz=100, capacity=STANDARD_CHANNELS)
     subprocess.run(["vvp",str(out)],check=True,cwd=work,timeout=120 if smoke else 1800)
     for epoch,(model,a,b,routes,config) in enumerate(cases):
         if smoke: verify_short_capture(work,epoch,model,a,b,config,frames)
-        else: verify_capture(work,model,a,b,routes,f"_{epoch}",config)
+        else: verify_capture(work,model,a,b,routes,f"_{epoch}",config,frames=frames)
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description="Run only the dynamic Standard E2E regression")
@@ -203,6 +207,6 @@ if __name__=="__main__":
     if args.core_mhz!=100 and (not args.smoke or args.prepare_only):
         parser.error("--core-mhz 95 requires --smoke")
     if args.prepare_only:
-        prepare_standard(args.work_dir,12 if args.smoke else FRAMES,args.standard_capacity)
+        prepare_standard(args.work_dir,12 if args.smoke else STANDARD_FRAMES,args.standard_capacity)
     else:
         run_standard(args.work_dir,smoke=args.smoke,core_mhz=args.core_mhz,capacity=args.standard_capacity)

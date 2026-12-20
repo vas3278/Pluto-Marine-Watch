@@ -61,23 +61,48 @@ module pmw_fft_banked #(
  assign operand_rows[2*l*AW+:2*AW]={rbrow,ra};
  reg [1:0] ba0,bb0;
  reg [35:0] coeff;
- reg [W-1:0] a0,b0,a1,b1,a2,b2;
  if(TIMING_PIPE) begin: operand_port_tags
  reg [1:0] ba_p,bb_p;
  reg [W-1:0] a_p,b_p;
+ reg [SW-1:0] target_stage_p;
  reg [35:0] coeff_p;
+ // Decode on the registered operand request, not the butterfly output.
+ // Capture the stage with the issued addresses, including the first
+ // request of a new stage and the final-stage clamp.
+ wire [1:0] target_bank_a,target_bank_b;
+ wire [AW-1:0] target_row_a,target_row_b;
+ reg [W-1:0] tag_a[0:6],tag_b[0:6];
+ integer j;
+ pmw_fft_bank_address #(.W(W)) wa(.address(a_p),.stage(target_stage_p),
+ .bank(target_bank_a),.row(target_row_a));
+ pmw_fft_bank_address #(.W(W)) wb(.address(b_p),.stage(target_stage_p),
+ .bank(target_bank_b),.row(target_row_b));
  always @(posedge clk) begin
-   if(valid) begin ba_p<=ba;bb_p<=bbank;coeff_p<=rom[t];a_p<=a;b_p<=b;end
-   if(port_read_valid) begin ba0<=ba_p;bb0<=bb_p;coeff<=coeff_p;a0<=a_p;b0<=b_p;end
+   if(valid) begin
+     ba_p<=ba;bb_p<=bbank;coeff_p<=rom[t];a_p<=a;b_p<=b;target_stage_p<=next_stage;
+   end
+   if(port_read_valid) begin
+     ba0<=ba_p;bb0<=bb_p;coeff<=coeff_p;
+     tag_a[0]<={target_bank_a,target_row_a};
+     tag_b[0]<={target_bank_b,target_row_b};
+   end
+   // The decoded bank/row pair follows the existing butterfly valid
+   // pipeline; bubble payloads are ignored by write_valid.
+   for(j=1;j<7;j=j+1) begin tag_a[j]<=tag_a[j-1];tag_b[j]<=tag_b[j-1];end
  end
+ assign {write_banks[4*l+:2],write_rows[2*l*AW+:AW]}=tag_a[6];
+ assign {write_banks[4*l+2+:2],write_rows[(2*l+1)*AW+:AW]}=tag_b[6];
  end else begin: direct_operand_tags
+ reg [W-1:0] a0,b0,a1,b1,a2,b2;
  always @(posedge clk) begin
  if(valid) begin ba0<=ba;bb0<=bbank;coeff<=rom[t];a0<=a;b0<=b;end
- end
- end
- always @(posedge clk) begin
  if(v0) begin a1<=a0;b1<=b0;end
  if(v1) begin a2<=a1;b2<=b1;end
+ end
+ pmw_fft_bank_address #(.W(W)) wa(.address(a2),.stage(next_stage),
+ .bank(write_banks[4*l+:2]),.row(write_rows[2*l*AW+:AW]));
+ pmw_fft_bank_address #(.W(W)) wb(.address(b2),.stage(next_stage),
+ .bank(write_banks[4*l+2+:2]),.row(write_rows[(2*l+1)*AW+:AW]));
  end
  wire [47:0] av=bank_data[ba0*48+:48],bv=bank_data[bb0*48+:48];
  wire signed [23:0] yr0,yi0,yr1,yi1;
@@ -87,22 +112,6 @@ module pmw_fft_banked #(
  .ar(av[23:0]),.ai(av[47:24]),.br(bv[23:0]),.bi(bv[47:24]),
  .wr(coeff[35:18]),.wi(coeff[17:0]),.out_valid(ov),
  .y0r(yr0),.y0i(yi0),.y1r(yr1),.y1i(yi1),.saturation_count(sat));
- wire [W-1:0] write_a,write_b;
- if(TIMING_PIPE) begin: extra_tags
- reg [W-1:0] tag_a[0:3],tag_b[0:3];
- integer j;
- always @(posedge clk) begin
- tag_a[0]<=a2;tag_b[0]<=b2;
- for(j=1;j<4;j=j+1) begin tag_a[j]<=tag_a[j-1];tag_b[j]<=tag_b[j-1];end
- end
- assign write_a=tag_a[3];assign write_b=tag_b[3];
- end else begin: original_tags
- assign write_a=a2;assign write_b=b2;
- end
- pmw_fft_bank_address #(.W(W)) wa(.address(write_a),.stage(next_stage),
- .bank(write_banks[4*l+:2]),.row(write_rows[2*l*AW+:AW]));
- pmw_fft_bank_address #(.W(W)) wb(.address(write_b),.stage(next_stage),
- .bank(write_banks[4*l+2+:2]),.row(write_rows[(2*l+1)*AW+:AW]));
  assign write_valid[2*l+:2]={2{ov}};
  assign write_data[2*l*48+:96]={yi1,yr1,yi0,yr0};
  end
@@ -135,8 +144,14 @@ module pmw_fft_banked #(
  wire [7:0] route_banks=(!busy&&load)?{6'b0,load_bank}:write_banks;
  wire [4*AW-1:0] route_rows=(!busy&&load)?{{3*AW{1'b0}},load_row}:write_rows;
  wire [191:0] route_data=(!busy&&load)?{144'b0,load_q,load_i}:write_data;
+ if(TIMING_PIPE) begin: parallel_write_ports
+ // Idle loads already use a dedicated port path; don't feed them through the working selector.
+ pmw_fft_write_router_parallel #(.AW(AW)) router(.valid(write_valid),.banks(write_banks),
+ .rows(write_rows),.data(write_data),.enables(wen),.addresses(wrows),.values(wdata),.conflict(conflict));
+ end else begin: direct_write_selector
  pmw_fft_write_router #(.AW(AW)) router(.valid(route_valid),.banks(route_banks),
  .rows(route_rows),.data(route_data),.enables(wen),.addresses(wrows),.values(wdata),.conflict(conflict));
+ end
  wire [3:0] ram_ren;
  wire [7:0] ram_wen;
  wire [4*AW-1:0] ram_rrows;
