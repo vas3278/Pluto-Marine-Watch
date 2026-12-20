@@ -17,6 +17,7 @@ module pmw_fft_banked #(
  wire [SW-1:0] stage;
  reg v0,v1,v2;
  wire write_pending;
+ wire port_read_valid,port_write_pending;
  if(TIMING_PIPE) begin: extra_validity
  reg [3:0] ext;
  always @(posedge clk)
@@ -28,14 +29,14 @@ module pmw_fft_banked #(
  wire read_page=busy?stage[0]: (done||finished ? (W%2):1'b1);
  reg finished;
  wire [SW-1:0] next_stage=(stage==W-1)?stage:stage+1'b1;
- wire [SW-1:0] rd_stage=busy?stage:W-1;
+ localparam [SW-1:0] rd_stage=W-1;
  wire [W-1:0] rev;
  genvar l,z;
  for(z=0;z<W;z=z+1) begin: reverse
  assign rev[z]=load_address[W-1-z];
  end
  pmw_fft_schedule #(.N(N),.LANES(LANES)) scheduler(
- .clk(clk),.rst(rst),.start(start),.ready(1'b1),.drained(!v0&&!v1&&!v2&&!write_pending),
+ .clk(clk),.rst(rst),.start(start),.ready(1'b1),.drained(!v0&&!v1&&!v2&&!write_pending&&!port_read_valid&&!port_write_pending),
  .busy(busy),.done(done),.valid(valid),.stage(stage),.addr_a(aa),.addr_b(bb),.twiddle(tw));
  reg [35:0] rom[0:N/2-1];
  initial $readmemh(TWIDDLE_FILE,rom);
@@ -61,8 +62,20 @@ module pmw_fft_banked #(
  reg [1:0] ba0,bb0;
  reg [35:0] coeff;
  reg [W-1:0] a0,b0,a1,b1,a2,b2;
+ if(TIMING_PIPE) begin: operand_port_tags
+ reg [1:0] ba_p,bb_p;
+ reg [W-1:0] a_p,b_p;
+ reg [35:0] coeff_p;
+ always @(posedge clk) begin
+   if(valid) begin ba_p<=ba;bb_p<=bbank;coeff_p<=rom[t];a_p<=a;b_p<=b;end
+   if(port_read_valid) begin ba0<=ba_p;bb0<=bb_p;coeff<=coeff_p;a0<=a_p;b0<=b_p;end
+ end
+ end else begin: direct_operand_tags
  always @(posedge clk) begin
  if(valid) begin ba0<=ba;bb0<=bbank;coeff<=rom[t];a0<=a;b0<=b;end
+ end
+ end
+ always @(posedge clk) begin
  if(v0) begin a1<=a0;b1<=b0;end
  if(v1) begin a2<=a1;b2<=b1;end
  end
@@ -124,13 +137,54 @@ module pmw_fft_banked #(
  wire [191:0] route_data=(!busy&&load)?{144'b0,load_q,load_i}:write_data;
  pmw_fft_write_router #(.AW(AW)) router(.valid(route_valid),.banks(route_banks),
  .rows(route_rows),.data(route_data),.enables(wen),.addresses(wrows),.values(wdata),.conflict(conflict));
+ wire [3:0] ram_ren;
+ wire [7:0] ram_wen;
+ wire [4*AW-1:0] ram_rrows;
+ wire [8*AW-1:0] ram_wrows;
+ wire [383:0] ram_wdata;
+ wire ram_page;
+ if(TIMING_PIPE) begin: registered_bank_ports
+   reg [3:0] ren_p;
+   reg [7:0] wen_p;
+   reg [4*AW-1:0] rrows_p;
+   reg [8*AW-1:0] wrows_p;
+   reg [383:0] wdata_p;
+   reg valid_p,page_p;
+   always @(posedge clk) begin
+     if(rst||!busy) begin valid_p<=0;ren_p<=0;wen_p<=0;end
+     else begin valid_p<=valid;ren_p<=ren;wen_p<=wen;end
+     if(busy) begin
+       page_p<=stage[0];rrows_p<=rrows;wrows_p<=wrows;wdata_p<=wdata;
+     end
+   end
+   assign port_read_valid=valid_p;
+   assign port_write_pending=|wen_p;
+   // Direct idle reads and loads preserve their previous public latency.
+   // Scheduler may only switch the stage/page once the last write drains.
+   genvar p;
+   for(p=0;p<4;p=p+1) begin: ports
+     assign ram_ren[p]=busy?ren_p[p]:(!load&&read_bank==p);
+     assign ram_rrows[p*AW+:AW]=busy?rrows_p[p*AW+:AW]:read_row;
+     assign ram_wen[2*p]=busy?wen_p[2*p]:(load&&load_bank==p);
+     assign ram_wen[2*p+1]=busy&&wen_p[2*p+1];
+     assign ram_wrows[2*p*AW+:2*AW]=busy?wrows_p[2*p*AW+:2*AW]:{ {AW{1'b0}},load_row};
+     assign ram_wdata[2*p*48+:96]=busy?wdata_p[2*p*48+:96]:{48'b0,load_q,load_i};
+   end
+   assign ram_page=busy?page_p:((!busy&&load)?1'b1:read_page);
+ end else begin: direct_bank_ports
+   assign port_read_valid=0;
+   assign port_write_pending=0;
+   assign ram_ren=ren;assign ram_wen=wen;assign ram_rrows=rrows;
+   assign ram_wrows=wrows;assign ram_wdata=wdata;
+   assign ram_page=(!busy&&load)?1'b1:read_page;
+ end
  pmw_fft_banked_storage #(.AW(AW)) storage(.clk(clk),.rst(rst),
- .read_page((!busy&&load)?1'b1:read_page),.read_enable(ren),.read_rows(rrows),
- .read_data(bank_data),.write_enable(wen),.write_rows(wrows),.write_data(wdata));
+ .read_page(ram_page),.read_enable(ram_ren),.read_rows(ram_rrows),
+ .read_data(bank_data),.write_enable(ram_wen),.write_rows(ram_wrows),.write_data(ram_wdata));
  always @(posedge clk) begin
  if(rst) begin v0<=0;v1<=0;v2<=0;finished<=0;error<=0;read_bank_d<=0;end
  else begin
- v0<=valid;v1<=v0;v2<=v1;
+ v0<=TIMING_PIPE?port_read_valid:valid;v1<=v0;v2<=v1;
  if(start) finished<=0;
  if(done) finished<=1;
  if(!busy&&!load) read_bank_d<=read_bank;

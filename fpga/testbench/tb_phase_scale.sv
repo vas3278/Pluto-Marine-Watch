@@ -4,11 +4,14 @@ module tb_phase_scale;
     wire saturated;
     pmw_phase_scale #(.SHIFT(2)) dut(.*);
     wire signed [48:0] full_result [0:47];
-    wire [47:0] full_saturated;
+    wire [47:0] full_saturated,narrow_saturated;
+    wire signed [48:0] narrow_result [0:47];
     genvar shift_idx;
     for(shift_idx=0;shift_idx<48;shift_idx=shift_idx+1) begin: all_shifts
         pmw_phase_scale #(.SHIFT(shift_idx),.WIDTH(49)) phase_scale_full(
             .value(value),.scaled(full_result[shift_idx]),.saturated(full_saturated[shift_idx]));
+        pmw_phase_scale #(.SHIFT(shift_idx),.WIDTH(49),.REDUCED_CARRY(1)) phase_scale_reduced(
+            .value(value),.scaled(narrow_result[shift_idx]),.saturated(narrow_saturated[shift_idx]));
     end
     integer case_idx,test_shift;
     reg [63:0] random_state=64'h1707523cffd3128b;
@@ -22,7 +25,8 @@ module tb_phase_scale;
                 ref_value=test_shift==0?ref_magnitude:
                           (ref_magnitude+(64'sd1<<(test_shift-1)))>>>test_shift;
                 if(test_value<0) ref_value=-ref_value;
-                if(full_result[test_shift]!==ref_value[48:0] || full_saturated[test_shift]!==1'b0)
+                if(full_result[test_shift]!==ref_value[48:0] || full_saturated[test_shift]!==1'b0 ||
+                   narrow_result[test_shift]!==ref_value[48:0] || narrow_saturated[test_shift]!==1'b0)
                     $fatal(1,"rounding mismatch shift=%0d value=%0d",test_shift,test_value);
             end
         end

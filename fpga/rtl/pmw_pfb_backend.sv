@@ -54,28 +54,54 @@ module pmw_pfb_backend #(
  end else begin: sequential_scan
  assign next_bin={1'b0,cursor}+1'b1;
  end
+ wire accept_start=start&&!active&&!load&&((frame_start_index%(N/2))==0);
+ wire fft_load,fft_start;
+ wire [W-1:0] fft_load_address;
+ generate if(REGISTER_ROUTE) begin: pipelined_phase_load
+ // Input register separates the packed phase BRAM and lane mux from
+ // rounding; the output register separates rounding from FFT RAM writes.
+ (* keep="true" *) reg signed [47:0] input_i,input_q;
+ (* keep="true" *) reg signed [23:0] output_i,output_q;
+ wire signed [23:0] rounded_i,rounded_q;
+ reg [W-1:0] address_in,address_out;
+ reg load_in,load_out,start_in,start_out;
+ pmw_phase_scale #(.SHIFT(SHIFT),.REDUCED_CARRY(1)) si(.value(input_i),.scaled(rounded_i),.saturated(sat_i));
+ pmw_phase_scale #(.SHIFT(SHIFT),.REDUCED_CARRY(1)) sq(.value(input_q),.scaled(rounded_q),.saturated(sat_q));
+ always @(posedge clk) begin
+ if(rst) begin load_in<=0;load_out<=0;start_in<=0;start_out<=0;end
+ else begin
+ load_in<=load&&!active;load_out<=load_in;
+ start_in<=accept_start;start_out<=start_in;
+ if(load&&!active) begin input_i<=sum_i;input_q<=sum_q;address_in<=phase_address;end
+ if(load_in) begin output_i<=rounded_i;output_q<=rounded_q;address_out<=address_in;end
+ end
+ end
+ assign fft_load=load_out;assign fft_start=start_out;assign fft_load_address=address_out;
+ assign scaled_i=output_i;assign scaled_q=output_q;
+ end else begin: direct_phase_load
  pmw_phase_scale #(.SHIFT(SHIFT)) si(.value(sum_i),.scaled(scaled_i),.saturated(sat_i));
  pmw_phase_scale #(.SHIFT(SHIFT)) sq(.value(sum_q),.scaled(scaled_q),.saturated(sat_q));
- wire accept_start=start&&!active&&!load&&((frame_start_index%(N/2))==0);
+ assign fft_load=load&&!active;assign fft_start=accept_start;assign fft_load_address=phase_address;
+ end endgenerate
  // Prefetch next selected address on the same edge as the current handshake.
  wire advance=valid&&ready;
  wire [W-1:0] bank_read_address=REGISTER_ROUTE?cursor:advance&&next_bin!=N ? next_bin[W-1:0]:cursor;
  generate if(BANKED) begin: banked_fft
  pmw_fft_banked #(.N(N),.TIMING_PIPE(DYNAMIC_ROUTES),.TWIDDLE_FILE(TWIDDLE_FILE)) fft(
- .clk(clk),.rst(rst),.load(load&&!active),.start(accept_start),
- .load_address(phase_address),.read_address(bank_read_address),.load_i(scaled_i),.load_q(scaled_q),
+ .clk(clk),.rst(rst),.load(fft_load),.start(fft_start),
+ .load_address(fft_load_address),.read_address(bank_read_address),.load_i(scaled_i),.load_q(scaled_q),
  .read_i(raw_i),.read_q(raw_q),.busy(fft_busy),.done(fft_done),.error(bank_error));
  end else if(FAST) begin: fast_fft
  assign bank_error=0;
  pmw_fft_pipeline #(.N(N),.LANES(N/256),.TWIDDLE_FILE(TWIDDLE_FILE)) fft(
- .clk(clk),.rst(rst),.load(load&&!active),.start(accept_start),
- .load_address(phase_address),.read_address(cursor),.load_i(scaled_i),.load_q(scaled_q),
+ .clk(clk),.rst(rst),.load(fft_load),.start(fft_start),
+ .load_address(fft_load_address),.read_address(cursor),.load_i(scaled_i),.load_q(scaled_q),
  .read_i(raw_i),.read_q(raw_q),.busy(fft_busy),.done(fft_done));
  end else begin: reference_fft
  assign bank_error=0;
  pmw_fft_core #(.N(N),.TWIDDLE_FILE(TWIDDLE_FILE)) fft(
- .clk(clk),.rst(rst),.load(load&&!active),.start(accept_start),
- .load_address(phase_address),.read_address(cursor),.load_i(scaled_i),.load_q(scaled_q),
+ .clk(clk),.rst(rst),.load(fft_load),.start(fft_start),
+ .load_address(fft_load_address),.read_address(cursor),.load_i(scaled_i),.load_q(scaled_q),
  .read_i(raw_i),.read_q(raw_q),.busy(fft_busy),.done(fft_done));
  end endgenerate
  assign busy=active;
