@@ -32,12 +32,12 @@ module tb_dma_block_collect;
  initial begin
  received_count[0]=0;received_count[1]=0;received_count[2]=0;
  repeat(3) @(negedge clk);rst=0;
- while(finished_count<12&&cycle_idx<2000) begin
+ while(finished_count<12&&cycle_idx<4000) begin
  sample_valid=sent_count<384;
  sample_channel=sent_count%3;
  sample_index=sent_count/3;
  sample_data=sample_channel*1000+sample_index;
- block_ready=(cycle_idx>220)&&(cycle_idx%7!=0);
+ block_ready=(cycle_idx>220)&&(cycle_idx%7!=0)&&(cycle_idx%113<80);
  @(negedge clk);
  if(accepted) sent_count=sent_count+1;
  cycle_idx=cycle_idx+1;

@@ -15,7 +15,14 @@ module pmw_dma_block_collect #(
  output reg [32*SAMPLE_W-1:0] block_data,
  output reg sticky_fault
 );
- reg [32*SAMPLE_W-1:0] memory_store[0:2*CHANNELS-1];
+ // Narrow synchronous simple dual-port RAM: one sample write and one read per clock.
+ (* ram_style = "block" *) reg [SAMPLE_W-1:0] memory_store[0:64*CHANNELS-1];
+ reg [SAMPLE_W-1:0] read_sample;
+ reg reading,read_pending;
+ reg [5:0] issue_count;
+ reg [4:0] capture_count;
+ reg [IDW:0] active_slot;
+ reg [IDW-1:0] active_channel;
  reg [63:0] start_store[0:2*CHANNELS-1];
  reg [63:0] next_index[0:CHANNELS-1];
  reg [4:0] fill_count[0:CHANNELS-1];
@@ -40,10 +47,19 @@ module pmw_dma_block_collect #(
  end
  end
  end
+ // Keep memory accesses outside reset logic to allow BRAM inference.
+ wire write_sample= !rst && sample_valid && sample_ready &&
+ (sample_index==(seen[sample_channel]?next_index[sample_channel]:64'd0));
+ always @(posedge clk) begin
+ if(write_sample) memory_store[{write_idx,fill_count[sample_channel]}]<=sample_data;
+ if(!rst && reading && issue_count<32)
+ read_sample<=memory_store[{active_slot,issue_count[4:0]}];
+ end
  always @(posedge clk) begin
  if(rst) begin
  fill_slot<=0;read_slot<=0;seen<=0;ready_slots<=0;
  block_valid<=0;sticky_fault<=0;scan_start<=0;
+ reading<=0;read_pending<=0;issue_count<=0;capture_count<=0;active_slot<=0;active_channel<=0;
  for(reset_idx=0;reset_idx<CHANNELS;reset_idx=reset_idx+1) fill_count[reset_idx]<=0;
  end else begin
  if(sample_valid&&!channel_ok) sticky_fault<=1;
@@ -52,7 +68,6 @@ module pmw_dma_block_collect #(
  else begin
  seen[sample_channel]<=1;next_index[sample_channel]<=sample_index+1'b1;
  if(fill_count[sample_channel]==0) start_store[write_idx]<=sample_index;
- memory_store[write_idx][fill_count[sample_channel]*SAMPLE_W+:SAMPLE_W]<=sample_data;
  fill_count[sample_channel]<=fill_count[sample_channel]+1'b1;
  if(fill_count[sample_channel]==31) begin
  ready_slots[write_idx]<=1;
@@ -61,11 +76,22 @@ module pmw_dma_block_collect #(
  end
  end
  if(block_valid&&block_ready) block_valid<=0;
- if((!block_valid||block_ready)&&ready_pick) begin
- block_valid<=1;block_channel<=pick_channel;
- block_start<=start_store[read_idx];block_data<=memory_store[read_idx];
- ready_slots[read_idx]<=0;read_slot[pick_channel]<=!read_slot[pick_channel];
- scan_start<=pick_channel==CHANNELS-1?0:pick_channel+1'b1;
+ if(!reading&&(!block_valid||block_ready)&&ready_pick) begin
+ reading<=1;active_slot<=read_idx;active_channel<=pick_channel;
+ block_channel<=pick_channel;block_start<=start_store[read_idx];
+ issue_count<=0;capture_count<=0;read_pending<=0;
+ end else if(reading) begin
+ read_pending<=issue_count<32;
+ if(issue_count<32) issue_count<=issue_count+1'b1;
+ if(read_pending) begin
+ block_data[capture_count*SAMPLE_W+:SAMPLE_W]<=read_sample;
+ capture_count<=capture_count+1'b1;
+ if(capture_count==31) begin
+ reading<=0;read_pending<=0;block_valid<=1;
+ ready_slots[active_slot]<=0;read_slot[active_channel]<=!read_slot[active_channel];
+ scan_start<=active_channel==CHANNELS-1?0:active_channel+1'b1;
+ end
+ end
  end
  end
  end

@@ -187,3 +187,7 @@ User requested manual-only build/test workflows across accessible repositories. 
 - [ ] Windows Vivado launcher: capture native version/exit status explicitly and expose archived diagnostics on test failure; preserve tamper rejection. Prior failure: run 48065200475. Root cause not yet confirmed; fresh Windows/Linux CI required before PASS.
 
 - [x] Manual CI retention regression: run 50456265845 on 90295be: Ubuntu PASS, RTL PASS, Vivado input PASS; Windows FAIL. Windows diagnostics identify missing Get-FileHash cmdlet. Replace with .NET streaming SHA-256, retain existing success/failure/tamper regression. Fresh CI pending; no hardware claim.
+
+## Standard hardware feasibility (2026-12-20)
+- [x] First physical Vivado 2022.2 Standard synthesis on 4bc92ac: failed Synth 8-5834, 2082 RAMB18 required / 120 available. No routed timing. CI 50457448017 passed before hardware run.
+- [ ] Replace wide partial-write DMA collector RAM with narrow synchronous sample RAM and serialized 32-sample block assembly; retain slot ownership until last read, preserve stall and continuity semantics. Extended stall regression. New RTL CI and Vivado synthesis pending; no resource-fit claim. Standard only for physical iterations; Compact deferred. Other RAMs and timing remain open.
