@@ -24,13 +24,14 @@ module pmw_pfb_backend #(
  wire signed [23:0] scaled_i,scaled_q,raw_i,raw_q;
  wire sat_i,sat_q,fft_busy,fft_done;
  reg emitting,active,odd_frame;
- reg read_pending;
+ localparam integer REGISTER_ROUTE=DYNAMIC_ROUTES&&BANKED&&N==512;
+ reg read_pending,lookup_pending;
  wire bank_error;
  reg [W-1:0] cursor;
  reg [6:0] route_cursor;
  wire route_last=({1'b0,route_cursor}+8'd1>=route_count);
  assign output_route_id=route_cursor;
- assign route_lookup_id=(!emitting)?7'd0:((valid&&ready&&!route_last)?route_cursor+7'd1:route_cursor);
+ assign route_lookup_id=REGISTER_ROUTE?route_cursor:(!emitting)?7'd0:((valid&&ready&&!route_last)?route_cursor+7'd1:route_cursor);
  // Compile-time mask to linked list: output skips every unselected bin.
  function automatic [W:0] next_selected(input integer first);
  integer k;
@@ -58,7 +59,7 @@ module pmw_pfb_backend #(
  wire accept_start=start&&!active&&!load&&((frame_start_index%(N/2))==0);
  // Prefetch next selected address on the same edge as the current handshake.
  wire advance=valid&&ready;
- wire [W-1:0] bank_read_address=advance&&next_bin!=N ? next_bin[W-1:0]:cursor;
+ wire [W-1:0] bank_read_address=REGISTER_ROUTE?cursor:advance&&next_bin!=N ? next_bin[W-1:0]:cursor;
  generate if(BANKED) begin: banked_fft
  pmw_fft_banked #(.N(N),.TIMING_PIPE(DYNAMIC_ROUTES),.TWIDDLE_FILE(TWIDDLE_FILE)) fft(
  .clk(clk),.rst(rst),.load(load&&!active),.start(accept_start),
@@ -79,7 +80,7 @@ module pmw_pfb_backend #(
  end endgenerate
  assign busy=active;
  assign bin=cursor;
- assign valid=emitting&&(DYNAMIC_ROUTES||MASK[cursor])&&!read_pending;
+ assign valid=emitting&&(DYNAMIC_ROUTES||MASK[cursor])&&!read_pending&&(!REGISTER_ROUTE||!lookup_pending);
  wire negate=odd_frame&&cursor[0];
  function automatic signed [23:0] neg_sat(input signed [23:0] x);
  begin neg_sat=(x==24'sh800000)?24'sh7fffff:-x;end
@@ -87,12 +88,28 @@ module pmw_pfb_backend #(
  assign out_i=negate?neg_sat(raw_i):raw_i;
  assign out_q=negate?neg_sat(raw_q):raw_q;
  always @(posedge clk) begin
- if(rst) begin active<=0;emitting<=0;odd_frame<=0;cursor<=0;done<=0;error<=0;read_pending<=0;route_cursor<=0;output_route_digital<=0;end
+ if(rst) begin active<=0;emitting<=0;odd_frame<=0;cursor<=0;done<=0;error<=0;read_pending<=0;lookup_pending<=0;route_cursor<=0;output_route_digital<=0;end
  else begin
  done<=0;
  if(bank_error||(start&&!accept_start)||(load&&active)) error<=1;
  if(read_pending) read_pending<=0;
  if(accept_start) begin active<=1;odd_frame<=frame_start_index[W-1];end
+ if(REGISTER_ROUTE) begin
+ // Register route ID, then route RAM result, then wait for synchronous FFT read.
+ // Once valid, cursor and the RAM output remain held until acceptance.
+ if(fft_done) begin
+ route_cursor<=0;
+ if(route_count==0||route_count>ROUTE_CAPACITY) begin active<=0;done<=1;error<=1;end
+ else begin emitting<=1;lookup_pending<=1;end
+ end else if(lookup_pending) begin
+ lookup_pending<=0;
+ if(!route_lookup_valid) begin emitting<=0;active<=0;done<=1;error<=1;end
+ else begin cursor<=route_lookup_bin;output_route_digital<=route_lookup_digital;read_pending<=1;end
+ end else if(valid&&ready) begin
+ if(route_last) begin emitting<=0;active<=0;done<=1;end
+ else begin route_cursor<=route_cursor+1'b1;lookup_pending<=1;end
+ end
+ end else begin
  if(fft_done) begin
  if(DYNAMIC_ROUTES) begin
  route_cursor<=0;
@@ -106,6 +123,7 @@ module pmw_pfb_backend #(
  else begin
  if(DYNAMIC_ROUTES) begin route_cursor<=route_cursor+1'b1;output_route_digital<=route_lookup_digital;if(!route_lookup_valid) error<=1;end
  cursor<=next_bin[W-1:0];end
+ end
  end
  end
  end

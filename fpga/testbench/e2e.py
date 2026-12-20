@@ -143,7 +143,7 @@ def standard_cases():
         raise AssertionError("37 Standard frequencies compiled")
     return configs
 
-def prepare_standard(work):
+def prepare_standard(work, frames=FRAMES):
     work=work.resolve()
     work.mkdir(parents=True,exist_ok=True)
     inputs=prepare(work/"standard_epoch_inputs","standard")
@@ -153,7 +153,7 @@ def prepare_standard(work):
     for epoch,config in enumerate(standard_cases()):
         model=FixedPFB(512,compact=False)
         rng=np.random.default_rng(77+epoch)
-        i,q=rng.integers(-1000,1000,(2,model.taps+(FRAMES-1)*model.hop),dtype=np.int64)
+        i,q=rng.integers(-1000,1000,(2,model.taps+(frames-1)*model.hop),dtype=np.int64)
         _,a,b=model.push_integer((i+1j*q)/model.adc_scale)
         np.savetxt(work/f"e2e_iq_{epoch}.txt",np.column_stack((i,q)),fmt="%d")
         (work/f"e2e_routes_{epoch}.txt").write_bytes(route_payload(config))
@@ -162,24 +162,46 @@ def prepare_standard(work):
         f"localparam integer PHASE_SHIFT={cases[0][0].phase_shift};\n")
     return cases
 
-def run_standard(work):
+def verify_short_capture(work, epoch, model, a, b, configs, frames):
+    monitor=[tuple(map(int,line.split())) for line in (work/f"e2e_monitor_{epoch}.txt").read_text().splitlines()]
+    routes=configs["routes"]
+    iq=[(2,ch,k*model.hop,int(a[k,r["fft_bin"]]),int(b[k,r["fft_bin"]]),0)
+        for k in range(frames) for ch,r in enumerate(routes) if r["kind"]=="digital"]
+    assert [row for row in monitor if row[0]==2]==iq, "short capture IQ mismatch"
+    for ch,r in enumerate(routes):
+        if r["kind"]=="voice":
+            assert [row[2] for row in monitor if row[:2]==(1,ch)]==[
+                ((k*25)//8)*model.hop for k in range((frames*8+24)//25)], "short PCM cadence mismatch"
+    print(f"PASS short Standard epoch {epoch}: {len(iq)} exact IQ samples; PCM cadence verified")
+
+def run_standard(work, *, smoke=False, core_mhz=100):
     work=work.resolve()
-    cases=prepare_standard(work)
+    frames=12 if smoke else FRAMES
+    cases=prepare_standard(work,frames)
     out=work/"e2e_standard_epochs.vvp"
-    subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_standard_epochs","-o",str(out),
+    overrides=([f"-Ptb_standard_epochs.FRAMES={frames}","-Ptb_standard_epochs.REQUIRE_PAGES=0",
+                f"-Ptb_standard_epochs.CORE_PERIOD_NS={1000/core_mhz:.6f}"] if smoke else [])
+    subprocess.run(["iverilog","-g2012","-I",str(work),"-s","tb_standard_epochs",*overrides,"-o",str(out),
                     *[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))],
                     str(ROOT/"fpga/testbench/tb_standard_epochs.sv")],check=True,cwd=work)
-    subprocess.run(["vvp",str(out)],check=True,cwd=work,timeout=1800)
+    subprocess.run(["vvp",str(out)],check=True,cwd=work,timeout=120 if smoke else 1800)
     for epoch,(model,a,b,routes,config) in enumerate(cases):
-        verify_capture(work,model,a,b,routes,f"_{epoch}",config)
+        if smoke: verify_short_capture(work,epoch,model,a,b,config,frames)
+        else: verify_capture(work,model,a,b,routes,f"_{epoch}",config)
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description="Run only the dynamic Standard 36-route E2E regression")
     parser.add_argument("--work-dir",type=Path,required=True)
     parser.add_argument("--prepare-only",action="store_true",
                         help="generate Standard fixtures without invoking HDL tools")
+    parser.add_argument("--smoke",action="store_true",
+                        help="three 12-frame epochs; checks IQ and PCM cadence, not complete DMA pages")
+    parser.add_argument("--core-mhz",type=int,choices=(95,100),default=100,
+                        help="core timing in the short functional test; not a hardware timing result")
     args=parser.parse_args()
+    if args.core_mhz!=100 and (not args.smoke or args.prepare_only):
+        parser.error("--core-mhz 95 requires --smoke")
     if args.prepare_only:
-        prepare_standard(args.work_dir)
+        prepare_standard(args.work_dir,12 if args.smoke else FRAMES)
     else:
-        run_standard(args.work_dir)
+        run_standard(args.work_dir,smoke=args.smoke,core_mhz=args.core_mhz)

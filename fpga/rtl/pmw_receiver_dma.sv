@@ -43,14 +43,31 @@ module pmw_receiver_dma #(
  .block_power_sum(block_power_sum),.noise_power_sum(noise_power_sum),
  .rx_active(rx_active),.event_start(event_start),.event_end(event_end),
  .gap_detected(gap_detected),.fault(core_fault));
+ wire collector_valid,collector_ready;
+ wire [6:0] collector_channel;
+ wire [63:0] collector_frame;
+ wire [23:0] collector_i,collector_q;
+ generate if(DYNAMIC_ROUTES) begin: iq_ready_cut
+   pmw_iq_elastic #(.WIDTH(119)) iq_queue(
+     .clk(clk),.rst(rst),
+     .in_valid(digital_valid),.in_ready(digital_ready),
+     .in_data({digital_channel,digital_frame,digital_i,digital_q}),
+     .out_valid(collector_valid),.out_ready(collector_ready),
+     .out_data({collector_channel,collector_frame,collector_i,collector_q}));
+ end else begin: iq_bypass
+   assign digital_ready=collector_ready;
+   assign collector_valid=digital_valid;
+   assign {collector_channel,collector_frame,collector_i,collector_q}=
+          {digital_channel,digital_frame,digital_i,digital_q};
+ end endgenerate
  pmw_dma_compact_transport #(.CHANNELS(CHANNELS),.IQ_CHANNELS(IQ_CHANNELS),.HOP(N/2),
  .DIGITAL_IDS(DIGITAL_IDS),.DYNAMIC_ROUTES(DYNAMIC_ROUTES)) transport_inst(
  .clk(clk),.rst(rst),.core_fault(core_fault||input_fault),
- .pcm_ready(pcm_ready),.digital_ready(digital_ready),.pcm_valid(pcm_valid),
- .digital_valid(digital_valid),.metric_valid(metric_valid),
- .pcm_channel(pcm_channel),.digital_channel(digital_channel),.metric_channel(metric_channel),
- .pcm_frame(pcm_frame),.digital_frame(digital_frame),.metric_frame(metric_frame),
- .pcm_data(pcm_data),.digital_i(digital_i),.digital_q(digital_q),
+ .pcm_ready(pcm_ready),.digital_ready(collector_ready),.pcm_valid(pcm_valid),
+ .digital_valid(collector_valid),.metric_valid(metric_valid),
+ .pcm_channel(pcm_channel),.digital_channel(collector_channel),.metric_channel(metric_channel),
+ .pcm_frame(pcm_frame),.digital_frame(collector_frame),.metric_frame(metric_frame),
+ .pcm_data(pcm_data),.digital_i(collector_i),.digital_q(collector_q),
  .block_power_sum(block_power_sum),.noise_power_sum(noise_power_sum),
  .rx_active(rx_active),.event_start(event_start),.event_end(event_end),.gap_detected(gap_detected),
  .sticky_fault(transport_fault),.m_axis_tdata(compact_data),.m_axis_tkeep(compact_keep),
@@ -61,4 +78,33 @@ module pmw_receiver_dma #(
  .s_axis_tready(compact_ready),.m_axis_tdata(m_axis_tdata),.m_axis_tkeep(m_axis_tkeep),
  .m_axis_tvalid(m_axis_tvalid),.m_axis_tlast(m_axis_tlast),.m_axis_tready(m_axis_tready),
  .sticky_fault(page_fault));
+endmodule
+
+// Two entries without a combinational downstream-to-upstream ready path.
+// When full, an accepted output leaves one bubble on the input side.
+module pmw_iq_elastic #(parameter integer WIDTH=119)(
+ input wire clk,rst,in_valid,out_ready,
+ output wire in_ready,out_valid,
+ input wire [WIDTH-1:0] in_data,
+ output reg [WIDTH-1:0] out_data
+);
+ reg [WIDTH-1:0] spill;
+ reg head_valid,spill_valid;
+ assign in_ready=!rst&&!spill_valid;
+ assign out_valid=!rst&&head_valid;
+ wire push=in_valid&&in_ready;
+ wire pop=out_valid&&out_ready;
+ always @(posedge clk) begin
+   if(rst) begin
+     head_valid<=0;spill_valid<=0;
+   end else if(pop&&spill_valid) begin
+     out_data<=spill;spill_valid<=0;
+   end else if(push&&(!head_valid||pop)) begin
+     out_data<=in_data;head_valid<=1;
+   end else if(push) begin
+     spill<=in_data;spill_valid<=1;
+   end else if(pop) begin
+     head_valid<=0;
+   end
+ end
 endmodule

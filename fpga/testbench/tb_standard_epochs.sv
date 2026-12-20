@@ -1,6 +1,8 @@
 `timescale 1ns/1ps
 module tb_standard_epochs;
- reg clk=0; always #5 clk=~clk;
+ parameter real CORE_PERIOD_NS=10.0;
+ parameter integer REQUIRE_PAGES=1;
+ reg clk=0; always #(CORE_PERIOD_NS/2.0) clk=~clk;
  reg rst=1;
  reg [4:0] s_axi_awaddr=0,s_axi_araddr=0;
  reg s_axi_awvalid=0,s_axi_wvalid=0,s_axi_bready=0,s_axi_arvalid=0,s_axi_rready=0;
@@ -154,7 +156,7 @@ module tb_standard_epochs;
    repeat(12000) @(negedge clk);
    if(fault||adc_overflow||digital_count!=FRAMES*digital_total||
       pcm_count!=(CAPACITY-digital_total)*((FRAMES*8+24)/25)||
-      metric_count!=CAPACITY*(FRAMES/500)||pages<1)
+      metric_count!=CAPACITY*(FRAMES/500)||(REQUIRE_PAGES&&pages<1))
      $fatal(1,"Standard totals epoch=%0d PCM=%0d IQ=%0d metrics=%0d pages=%0d",which_epoch,pcm_count,digital_count,metric_count,pages);
    capturing=0;$fclose(fi);$fclose(fd);$fclose(monitor_fd);
    write_reg(5'h14,0,15,0,0);

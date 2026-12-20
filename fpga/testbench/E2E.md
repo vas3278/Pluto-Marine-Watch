@@ -38,3 +38,11 @@ When RTL simulation is authorized, the Standard-only entry point is
 run Compact. Add `--prepare-only` to generate Standard vectors and headers
 without invoking HDL tools. The suite tests the bench datapath, not a live
 RF configuration or physical DMA driver.
+
+For a bounded clock-cadence check rather than the long regression, run
+`python fpga/testbench/e2e.py --smoke --work-dir /path/to/new-directory`.
+It drives 12 ADC frames per plan (mixed, all-IQ, all-voice), checks the
+captured IQ against the Python model, and checks PCM cadence. Adding
+`--core-mhz 95` changes the simulated core clock only, while the ADC input
+cadence remains 12.8 MS/s. This check neither fills a PMD1 page nor measures
+physical timing, and does not replace the full regression.

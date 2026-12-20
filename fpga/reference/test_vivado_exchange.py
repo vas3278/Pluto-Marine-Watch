@@ -13,6 +13,51 @@ sys.path.insert(0,str(ROOT/"firmware"))
 from package_vivado import package
 
 class VivadoExchangeTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("tclsh"),"Tclsh required")
+    def test_standalone_clock_and_strategy_probes(self):
+        mock=r"""
+set script [lindex $argv 0]
+set argv [list [lindex $argv 1]]
+foreach fn {read_verilog read_xdc auto_detect_xpm synth_design opt_design place_design route_design phys_opt_design report_utilization report_timing_summary report_timing report_drc write_checkpoint} {
+ proc $fn {args} {puts [list [lindex [info level 0] 0] {*}$args]}
+}
+proc get_timing_paths {mode kind max_name max_count} {return [list $kind]}
+proc get_property {prop path} {
+ if {$path eq "min" && $::env(PMW_TEST_HOLD_FAIL) eq "1"} {return -0.02}
+ return 1.0
+}
+source $script
+"""
+        script=ROOT/"fpga/synthesis/synth_receiver.tcl"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp=Path(tmp)
+            mock_path=tmp/"mock.tcl";mock_path.write_text(mock)
+            for mhz,opt,hold_fail,expected in ((100,0,0,0),(95,1,0,0),(100,0,1,1),(90,0,0,1)):
+                work=tmp/f"{mhz}-{opt}-{hold_fail}";work.mkdir()
+                for name in ("profile.vh","fir.mem","twiddle.mem","audio.mem"):
+                    (work/name).touch()
+                (work/"receiver_profile.vh").write_text("localparam integer DYNAMIC_ROUTES=1;")
+                env=dict(os.environ,PMW_PROBE_PHYS_OPT=str(opt),PMW_TEST_HOLD_FAIL=str(hold_fail))
+                env.pop("PMW_PROBE_MHZ",None)
+                if mhz!=100: env["PMW_PROBE_MHZ"]=str(mhz)
+                run=subprocess.run(["tclsh",str(mock_path),str(script),str(work)],env=env,capture_output=True,text=True,timeout=15)
+                self.assertEqual(run.returncode,expected,run.stdout+run.stderr)
+                if mhz==90:
+                    self.assertIn("must be 100 or 95",run.stderr)
+                    self.assertNotIn("synth_design",run.stdout)
+                    continue
+                settings=dict(line.split("=") for line in (work/"probe_settings.rpt").read_text().splitlines())
+                self.assertEqual(settings,dict(core_clock_mhz=str(mhz),clock_period_ns=f"{1000/mhz:.3f}",post_place_phys_opt_explore=str(opt)))
+                self.assertIn("report_timing -delay_type max -max_paths 24 -nworst 1 -file critical_paths_routed.rpt",run.stdout)
+                if opt:
+                    self.assertLess(run.stdout.index("phys_opt_design -directive Explore"),run.stdout.index("route_design"))
+                    self.assertEqual((work/"probe_clock.xdc").read_text().strip(),"create_clock -name core_clk -period 10.526 [get_ports clk]")
+                else:
+                    self.assertIn("channelizer_clock.xdc",run.stdout)
+                    self.assertNotIn("phys_opt_design",run.stdout)
+                if hold_fail:
+                    self.assertIn("100 MHz hold timing failed",run.stderr)
+
     def test_input_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             output=Path(tmp)/"input.zip"
