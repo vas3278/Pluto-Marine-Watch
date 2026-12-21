@@ -45,5 +45,21 @@ class HdlStagingTests(unittest.TestCase):
                     self.assertEqual(hashlib.sha256((pmw/name).read_bytes()).hexdigest(),digest)
                 with self.assertRaises(ValueError):
                     staging.prepare_tree(hdl,output,"compact")
+                from fpga.synthesis.prepare_channelizer import prepare
+                standalone=prepare(root/"standalone","standard",standard_capacity=30)
+                for requested in (30,36):
+                    out=root/f"standard-{requested}"
+                    staging.prepare_tree(hdl,out,"standard",standard_capacity=requested)
+                    board=out/"projects/pluto/pmw"
+                    manifest=json.loads((board/"integration-manifest.json").read_text())
+                    self.assertEqual(manifest["hardware_channels"],requested)
+                    self.assertEqual(manifest["hardware_iq_channels"],requested)
+                    self.assertIn(f"#define PMW_DT_ROUTE_CAPACITY {requested}",
+                                  (board/"pmw_profile_dt.h").read_text())
+                    if requested==30:
+                        for name in ("profile.json","receiver_profile.vh","fir.mem","audio.mem","twiddle.mem"):
+                            self.assertEqual((board/name).read_bytes(),(standalone/name).read_bytes())
+                with self.assertRaisesRegex(ValueError,"capacity"):
+                    staging.prepare_tree(hdl,root/"bad-compact","compact",standard_capacity=30)
 
 if __name__=="__main__":unittest.main()

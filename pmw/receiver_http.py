@@ -20,6 +20,8 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
     config=receiver_config
     if config is None and channel_plan is None:
         config=build(factory_request(),allow_extended_tuning=True)
+    channel_limit=config["hardware_channels"] if config and config["profile"]=="standard" else None
+    preview_limit=channel_limit if channel_limit is not None else STANDARD_CHANNELS
     configured=tuple(config["routes"] if config is not None else channel_plan["channels"])
     plan_status=config["status"] if config is not None else channel_plan.get("status")
     voice_frequencies={c["frequency_hz"] for c in configured if route_kind(c["mode"])=="voice"}
@@ -66,7 +68,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                 try:
                     raw=self.rfile.read(length)
                     if len(raw)!=length:raise ValueError("incomplete request")
-                    return self.reply(prepare(json.loads(raw.decode("utf-8"))))
+                    return self.reply(prepare(json.loads(raw.decode("utf-8")),standard_capacity=preview_limit))
                 except (UnicodeError,json.JSONDecodeError,RecursionError):
                     return self.reply({"error":"invalid JSON"},400)
                 except (ValueError,TypeError,KeyError) as exc:
@@ -86,12 +88,12 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                     running=status_provider() if status_provider else {}
                     profile=config["profile"] if config is not None else None
                     return self.reply(dict(profile=profile, plan_id=config["plan_id"] if config else None,
-                        channel_limit=STANDARD_CHANNELS if profile=="standard" else None,
+                        channel_limit=channel_limit,
                         configured_routes=list(configured),input_configured=receiver_config is not None,
                         input_state=running.get("radio","not_connected"), hardware_approved=False,
                         activation_ready=False))
                 if url.path=="/api/v1/plans/catalog":
-                    return self.reply(catalog())
+                    return self.reply(catalog(standard_capacity=preview_limit))
                 if url.path in ("/","/classic"):
                     return self.reply(Path(__file__).with_name("index.html" if url.path=="/" else "receiver.html").read_bytes(),kind="text/html; charset=utf-8")
                 if url.path in ("/auto_queue.js","/auto_listen.js","/channel_history.js","/plan_editor.js"):
@@ -165,7 +167,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                 if url.path=="/api/v1/channels":
                     activity=log.channel_activity()
                     metrics=metric_provider() if metric_provider else {}
-                    return self.reply({"device_id":device_id,"plan_status":plan_status,"channel_limit":STANDARD_CHANNELS if config and config["profile"]=="standard" else None,"channels":[dict(ch,**activity.get(ch["frequency_hz"],dict(last_cursor=0,received_utc=None,last_event=None)),metrics=metrics.get(ch["frequency_hz"])) for ch in configured]})
+                    return self.reply({"device_id":device_id,"plan_status":plan_status,"channel_limit":channel_limit,"channels":[dict(ch,**activity.get(ch["frequency_hz"],dict(last_cursor=0,received_utc=None,last_event=None)),metrics=metrics.get(ch["frequency_hz"])) for ch in configured]})
                 if url.path=="/api/v1/events":
                     frequency=int(query["frequency_hz"][0]) if "frequency_hz" in query else None
                     return self.reply(event_summaries(log,frequency,int(query.get("limit",["50"])[0])))

@@ -67,7 +67,7 @@ struct pmw_rx {
 	unsigned int route_count;
 	struct pid *route_owner;
 	void __iomem *regs;
-	u32 profile;
+	u32 profile, route_capacity;
 };
 static void pmw_complete(void *arg)
 {
@@ -134,7 +134,7 @@ static ssize_t routes_store(struct device *dev, struct device_attribute *attr,
 	char *copy, *cursor, *word;
 	int ret = -EINVAL;
 
-	if (!size || size > PMW_MAX_ROUTES * 5 || memchr(buf, '\0', size))
+	if (!size || size > rx->route_capacity * 5 || memchr(buf, '\0', size))
 		return -EINVAL;
 	copy = kmemdup_nul(buf, size, GFP_KERNEL);
 	if (!copy)
@@ -143,7 +143,7 @@ static ssize_t routes_store(struct device *dev, struct device_attribute *attr,
 	while ((word = strsep(&cursor, " \t\r\n"))) {
 		if (!*word)
 			continue;
-		if (count == PMW_MAX_ROUTES || kstrtou32(word, 10, &words[count]) ||
+		if (count == rx->route_capacity || kstrtou32(word, 10, &words[count]) ||
 		    words[count] > (PMW_ROUTE_BIN | PMW_ROUTE_DIGITAL) ||
 		    (count && (words[count] & PMW_ROUTE_BIN) <=
 			      (words[count - 1] & PMW_ROUTE_BIN)))
@@ -194,6 +194,14 @@ free:
 	return ret;
 }
 static DEVICE_ATTR_WO(routes);
+static ssize_t route_capacity_show(struct device *dev,
+				   struct device_attribute *attr, char *buf)
+{
+	struct pmw_rx *rx = dev_get_drvdata(dev);
+
+	return sprintf(buf, "%u\n", rx->route_capacity);
+}
+static DEVICE_ATTR_RO(route_capacity);
 
 static int pmw_open(struct inode *inode, struct file *file)
 {
@@ -369,6 +377,14 @@ static int pmw_probe(struct platform_device *pdev)
 	    readl(rx->regs + PMW_REG_ABI) != 1 ||
 	    readl(rx->regs + PMW_REG_PROFILE) != rx->profile)
 		return -ENODEV;
+	rx->route_capacity = PMW_MAX_ROUTES;
+	if (rx->dynamic_routes &&
+	    of_find_property(pdev->dev.of_node, "pmw,route-capacity", NULL)) {
+		if (of_property_read_u32(pdev->dev.of_node, "pmw,route-capacity",
+					 &rx->route_capacity) ||
+		    (rx->route_capacity != 30 && rx->route_capacity != PMW_MAX_ROUTES))
+			return -EINVAL;
+	}
 	rx->chan = dma_request_chan(&pdev->dev, "rx");
 	if (IS_ERR(rx->chan))
 		return PTR_ERR(rx->chan);
@@ -393,7 +409,9 @@ static int pmw_probe(struct platform_device *pdev)
 		goto free_slots;
 	if (rx->dynamic_routes) {
 		dev_set_drvdata(rx->misc.this_device, rx);
-		ret = device_create_file(rx->misc.this_device, &dev_attr_routes);
+		ret = device_create_file(rx->misc.this_device, &dev_attr_route_capacity);
+		if (!ret)
+			ret = device_create_file(rx->misc.this_device, &dev_attr_routes);
 		if (ret) {
 			misc_deregister(&rx->misc);
 			goto free_slots;

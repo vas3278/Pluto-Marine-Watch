@@ -17,3 +17,28 @@ receiver runtime, web UI or tests does not change an already running probe.
    a PMW-labelled image from stock binaries. No bootloader update.
 4. Only package a bench image after hardware-specific build and timing
    gates succeed. Current scripts are preparation, not a PMW build.
+
+### Full Pluto board input, Standard 30
+
+The receiver core closed 100 MHz out of context at `3928103` (Vivado
+2022.2, setup +0.052 ns and hold +0.041 ns). That checkpoint is reference
+evidence, not a Pluto bitstream. The board build uses the same RTL and
+profile fingerprint, rebuilding against the pinned ADI HDL tree.
+
+```sh
+python firmware/package_pluto_board.py --hdl /path/to/pinned/hdl --out PMW_Pluto_Standard30_Vivado_INPUT.zip
+```
+
+Extract to a new short local path. Run `build_pmw_pluto.cmd` from the
+Vivado 2022.2 command prompt, or launch it via `exec cmd.exe /c start
+build_pmw_pluto.cmd` in Vivado Tcl after changing to the extraction
+directory. Return the board reports even if the build fails.
+
+The staging manifest carries the hardware capacity and profile digest.
+`pmw_profile_dt.h` is an inert export of the same identity for subsequent
+device-tree work, not an installed overlay. Once the board design has
+been validated, the DT must pair `pmw,profile-id` with
+`pmw,route-capacity = <30>`, and the Standard receiver service must use
+`--standard-capacity 30`. A standalone or full board checkpoint is not
+a flashable image; do not install firmware until the board build and
+Linux/DT packaging have been checked.

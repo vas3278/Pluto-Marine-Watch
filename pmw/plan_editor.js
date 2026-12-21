@@ -3,7 +3,7 @@
  const el=id=>document.getElementById(id);
  const fmt=f=>(f/1e6).toFixed(3);
  const cell=(row,value)=>{const x=row.insertCell();x.textContent=value??"—";return x};
- let full=[],chosen=[],limit=36,validated=null,revision=0;
+ let full=[],chosen=[],limit=null,validated=null,revision=0;
  async function get(path){const r=await fetch(path,{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}
  function routes(id,rows){
   const body=el(id);body.replaceChildren();
@@ -73,7 +73,8 @@
   el("plan-current").textContent=p.configured_routes.length+(p.channel_limit?" / "+p.channel_limit:"")+" частот. "+state+".";
  }).catch(()=>{el("plan-current").textContent="Текущий план недоступен."});
  get("/api/v1/plans/catalog").then(p=>{
-  full=p.channels;limit=p.standard_limit;drawCatalog();
+  full=p.channels;limit=p.standard_limit;
+  el("plan-limit").textContent=String(limit);drawCatalog();
   el("plan-factory").disabled=false;el("plan-clear").disabled=false;
  }).catch(()=>{el("plan-selection").textContent="Морской каталог недоступен."});
 })();

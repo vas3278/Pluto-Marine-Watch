@@ -1,3 +1,34 @@
+# Add the generated profile and use a Verilog module-reference boundary
+# (Vivado IP Integrator does not accept a SystemVerilog top as a module ref).
+set pmw_dir [file dirname [file normalize [info script]]]
+set pmw_sv [open [file join $pmw_dir pmw_pluto_rx.sv] r]
+set pmw_wrapper [read $pmw_sv]
+close $pmw_sv
+set pmw_ports {clk rst adc_clk adc_valid adc_iq s_axi_awaddr s_axi_awvalid
+  s_axi_awready s_axi_wdata s_axi_wstrb s_axi_wvalid s_axi_wready s_axi_bresp
+  s_axi_bvalid s_axi_bready s_axi_araddr s_axi_arvalid s_axi_arready s_axi_rdata
+  s_axi_rresp s_axi_rvalid s_axi_rready adc_armed adc_full adc_overflow m_axis_tdata
+  m_axis_tkeep m_axis_tvalid m_axis_tlast m_axis_tready fault}
+set pmw_map {}
+foreach pin $pmw_ports {lappend pmw_map ".${pin}($pin)"}
+if {[string first {receiver_inst(.*)} $pmw_wrapper] < 0} {error "Unexpected PMW wrapper"}
+set pmw_v [file join $pmw_dir pmw_pluto_bd_wrapper.v]
+set pmw_ch [open $pmw_v w]
+puts -nonewline $pmw_ch [string map [list {receiver_inst(.*)} "receiver_inst([join $pmw_map ,])"] $pmw_wrapper]
+close $pmw_ch
+set pmw_sources {}
+foreach sv [glob -directory $pmw_dir *.sv] {
+  if {[file tail $sv] ne "pmw_pluto_rx.sv"} {lappend pmw_sources $sv}
+}
+add_files -norecurse [concat $pmw_sources $pmw_v]
+set_property include_dirs [list $pmw_dir] [current_fileset]
+foreach mem {fir.mem twiddle.mem audio.mem} {
+  set init [file join $pmw_dir $mem]
+  if {![file isfile $init]} {error "Missing coefficient file $init"}
+  add_files -norecurse $init
+  set_property FILE_TYPE {Memory Initialization Files} [get_files $init]
+}
+update_compile_order -fileset sources_1
 # Development-only extension of pinned ADI Pluto system_bd.tcl.
 # Source after stock BD construction; add pmw_pluto_rx and RTL sources first.
 # No Device Tree activation until Vivado validation and resource signoff.
@@ -41,3 +72,5 @@ ad_mem_hp0_interconnect sys_cpu_clk pmw_rx_dma/m_dest_axi
 ad_cpu_interrupt ps-10 mb-10 pmw_rx_dma/irq
 validate_bd_design
 save_bd_design
+
+set ::pmw_bd_hook_complete 1

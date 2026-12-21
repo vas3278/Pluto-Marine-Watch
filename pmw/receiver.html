@@ -27,7 +27,7 @@ button,a{cursor:pointer}a{color:var(--accent)}label{display:inline-block;margin:
 <section id="plan-editor"><h2>Частотный план</h2>
 <p id="plan-current" role="status">Читаем конфигурацию приёмника…</p>
 <details><summary>Текущий список маршрутов</summary><div class="scroll"><table><thead><tr><th>Канал</th><th>Частота, МГц</th><th>Режим</th><th>Приоритет</th><th>Слот DMA</th></tr></thead><tbody id="plan-routes"></tbody></table></div></details>
-<p class="muted">Морской каталог содержит 93 кандидатные частоты. Standard допускает до 36 активных физических частот, включая цифровые. Выбор ниже готовит отдельный файл; эфир и архив не меняются.</p>
+<p class="muted">Морской каталог содержит 93 кандидатные частоты. Standard допускает до <span id="plan-limit">…</span> активных физических частот, включая цифровые. Выбор ниже готовит отдельный файл; эфир и архив не меняются.</p>
 <details><summary>Полный морской каталог</summary>
 <div class="plan-actions"><button type="button" id="plan-factory" disabled>Заводские приоритеты</button><button type="button" id="plan-clear" disabled>Очистить выбор</button><button type="button" id="plan-use" disabled>Перенести выбор в черновик</button></div>
 <p id="plan-selection" role="status"></p>

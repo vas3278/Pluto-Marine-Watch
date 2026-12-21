@@ -17,18 +17,19 @@ from .audio_events import AudioEvents
 from .live_audio import LiveAudio
 from .receiver_log import ReceiverLog
 from .receiver_http import handler
-from .plan_builder import build, factory_request
-from .route_control import stage
+from .plan_builder import STANDARD_CAPACITIES, STANDARD_CHANNELS, build, factory_request
+from .route_control import stage, verify_device_capacity
 from .dma_adapter import DMAAdapter, records
 from .dma_compact import compact_records
 from .dma_pages import DMAPageReader
 
 class ReceiverService:
-    def __init__(self,log,plan,device_id="pluto",profile="standard",allow_extended_tuning=True):
+    def __init__(self,log,plan,device_id="pluto",profile="standard",allow_extended_tuning=True,
+                 *,standard_capacity=STANDARD_CHANNELS):
         self.log=log
         self.device_id=device_id
         self.boot_id=uuid.uuid4().hex
-        self.config=build(plan,profile,allow_extended_tuning=allow_extended_tuning)
+        self.config=build(plan,profile,allow_extended_tuning=allow_extended_tuning,standard_capacity=standard_capacity)
         self.routes=self.config["routes"]
         self.live=LiveAudio(capacity=1024)
         self.audio=AudioEvents(log,device_id,self.boot_id,
@@ -46,7 +47,7 @@ class ReceiverService:
     def snapshot(self):
         with self.lock:
             return dict(radio=self.state,boot_id=self.boot_id,profile=self.config["profile"],plan_id=self.config["plan_id"],
-                        ingest_blocks=self.blocks,last_error=self.last_error,
+                        hardware_channels=self.config.get("hardware_channels"),ingest_blocks=self.blocks,last_error=self.last_error,
                         digital_iq_samples=self.iq_samples, digital_decoder="not_connected")
 
     def ingest_pcm(self,ch,index,pcm,active):
@@ -131,6 +132,7 @@ def main():
     p.add_argument("--input-format",choices=("pmw1","dma32","dma_compact","dma_pages"),default="pmw1")
     p.add_argument("--device-id",default="pluto")
     p.add_argument("--profile",choices=("standard","compact"),default="standard")
+    p.add_argument("--standard-capacity",type=int,choices=STANDARD_CAPACITIES,default=STANDARD_CHANNELS)
     p.add_argument("--port",type=int,default=8090)
     p.add_argument("--ui-bind",default="127.0.0.1",help="Explicit trusted USB/LAN interface address; no authentication yet")
     p.add_argument("--machine-port",type=int,default=8091)
@@ -140,14 +142,17 @@ def main():
     p.add_argument("--confirm-bench-rf-configured",action="store_true",
                    help="Confirm external RF setup matches the plan LO; this service does not retune")
     args=p.parse_args()
+    if args.profile!="standard" and args.standard_capacity!=STANDARD_CHANNELS:
+        p.error("--standard-capacity 30 requires Standard")
     if args.bench_route_control and (args.profile!="standard" or args.input_format!="dma_pages"
                                     or not args.confirm_bench_rf_configured):
         p.error("bench route programming requires Standard, dma_pages and explicit RF setup confirmation")
     if args.confirm_bench_rf_configured and not args.bench_route_control:
         p.error("RF setup confirmation is only used with --bench-route-control")
-    plan=json.loads(args.plan.read_text(encoding="utf-8")) if args.plan else factory_request(args.profile)
+    plan=json.loads(args.plan.read_text(encoding="utf-8")) if args.plan else factory_request(args.profile,standard_capacity=args.standard_capacity)
     log=ReceiverLog(args.db,args.quota_bytes,args.physical_limit,args.reserve_bytes)
-    service=ReceiverService(log,plan,args.device_id,args.profile,allow_extended_tuning=args.plan is None or args.allow_extended_tuning)
+    service=ReceiverService(log,plan,args.device_id,args.profile,allow_extended_tuning=args.plan is None or args.allow_extended_tuning,
+                            standard_capacity=args.standard_capacity)
     def ingest():
         try:
             if args.input_format=="dma_pages" and args.profile=="standard":
@@ -160,6 +165,7 @@ def main():
                     control=Path(f"/sys/dev/char/{os.major(device.st_rdev)}:{os.minor(device.st_rdev)}/routes")
                     if not args.bench_route_control.samefile(control):
                         raise ValueError("route control does not belong to the selected DMA device")
+                    verify_device_capacity(control,service.config["hardware_channels"])
                     stage(control,service.config)
             with open(args.input,"rb") as stream:
                 service.consume(stream,args.input_format)

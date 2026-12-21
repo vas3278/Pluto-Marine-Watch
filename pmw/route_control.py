@@ -2,7 +2,7 @@
 
 RF/LO control, hardware approval and live activation are deliberately out of scope.
 """
-from .plan_builder import ROUTE_CONTROL_ABI, STANDARD_CAPACITIES
+from .plan_builder import ROUTE_CONTROL_ABI, STANDARD_CAPACITIES, STANDARD_CHANNELS
 
 def payload(config):
     capacity=config.get("hardware_channels")
@@ -25,6 +25,19 @@ def payload(config):
         words.append(bin_id | ((kind=="digital")<<9))
         previous=bin_id
     return (" ".join(map(str,words))+"\n").encode("ascii")
+
+def verify_device_capacity(control, expected):
+    try:
+        value=control.with_name("route_capacity").read_text(encoding="ascii")
+    except FileNotFoundError:
+        if expected==STANDARD_CHANNELS:
+            return  # Existing Standard 36 kernel ABI.
+        raise ValueError("device does not report Standard route capacity") from None
+    if value.strip() not in {str(n) for n in STANDARD_CAPACITIES}:
+        raise ValueError("invalid device route capacity")
+    if int(value)!=expected:
+        raise ValueError("device route capacity does not match configured Standard capacity")
+
 
 def stage(control,config):
     """One bounded sysfs write. The kernel verifies the full committed table."""

@@ -46,6 +46,7 @@ def main():
     p.add_argument("--input",type=Path)
     p.add_argument("--input-format",choices=("pmw1","dma32","dma_compact","dma_pages"),default="pmw1")
     p.add_argument("--profile",choices=("standard","compact"),default="standard")
+    p.add_argument("--standard-capacity",type=int,choices=(30,36),default=36)
     p.add_argument("--plan",type=Path,help="Explicit receiver plan request")
     p.add_argument("--allow-extended-tuning",action="store_true")
     p.add_argument("--bench-route-control",type=Path)
@@ -55,6 +56,8 @@ def main():
     p.add_argument("--machine-port",type=int,default=8091)
     a=p.parse_args()
     try:
+        if a.standard_capacity!=36 and (a.profile!="standard" or not a.input):
+            raise ValueError("--standard-capacity 30 requires Standard with --input")
         report=preflight(a.storage,a.quota_bytes,a.physical_limit,a.reserve_bytes)
         print(json.dumps(report,indent=2),flush=True)
         if a.action=="check":return 0
@@ -64,7 +67,8 @@ def main():
               "--port",str(a.port),"--machine-port",str(a.machine_port)]
         if a.input:
             args+=["--input",str(a.input.resolve(strict=True)),"--input-format",a.input_format,
-                   "--ui-bind",a.ui_bind,"--profile",a.profile]
+                   "--ui-bind",a.ui_bind,"--profile",a.profile,
+                   "--standard-capacity",str(a.standard_capacity)]
             if a.plan:args+=["--plan",str(a.plan.resolve(strict=True))]
             if a.allow_extended_tuning:args+=["--allow-extended-tuning"]
             if a.bench_route_control:
