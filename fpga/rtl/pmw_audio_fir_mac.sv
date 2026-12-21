@@ -151,7 +151,10 @@ module pmw_audio_fir_mac_pipelined #(
  reg [CHANNELS-1:0] seen;
  reg outstanding[0:CHANNELS-1];
  integer reset_idx;
- reg [63:0] last_frame[0:CHANNELS-1];
+ // Preserve the original 64-bit modular comparison, but move the
+ // constant add off the contiguity-to-history write control path.
+ localparam [63:0] HOP_UNSIGNED=HOP;
+ reg [63:0] expected_frame[0:CHANNELS-1];
  reg [4:0] tick_state[0:CHANNELS-1];
  reg [6:0] history_count[0:CHANNELS-1];
  reg [6:0] write_pos[0:CHANNELS-1];
@@ -163,7 +166,7 @@ module pmw_audio_fir_mac_pipelined #(
  reg [6:0] queue_pos[0:DEPTH-1],queue_count[0:DEPTH-1];
  reg [2:0] queue_phase[0:DEPTH-1];
  reg [QW:0] head_ptr,tail_ptr;
- wire contiguous=seen[channel_id]&&(frame_index-last_frame[channel_id]==HOP);
+ wire contiguous=seen[channel_id]&&(frame_index==expected_frame[channel_id]);
  wire [4:0] tick_now=contiguous?tick_state[channel_id]:0;
  wire [6:0] pos_now=seen[channel_id]?write_pos[channel_id]:0;
  wire [6:0] count_now=contiguous?history_count[channel_id]:0;
@@ -238,7 +241,7 @@ module pmw_audio_fir_mac_pipelined #(
  end else begin
  if(out_valid&&out_ready) out_valid<=0;
  if(accept) begin
- seen[channel_id]<=1;last_frame[channel_id]<=frame_index;
+ seen[channel_id]<=1;expected_frame[channel_id]<=frame_index+HOP_UNSIGNED;
  write_pos[channel_id]<=pos_now+1'b1;
  history_count[channel_id]<=count_now<64?count_now+1'b1:count_now;
  if(tick_now<8) begin

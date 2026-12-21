@@ -60,14 +60,33 @@ module pmw_receiver_dma #(
    assign {collector_channel,collector_frame,collector_i,collector_q}=
           {digital_channel,digital_frame,digital_i,digital_q};
  end endgenerate
+ wire pcm_dma_valid,pcm_dma_ready;
+ wire [6:0] pcm_dma_channel;
+ wire [63:0] pcm_dma_frame;
+ wire [15:0] pcm_dma_data;
+ generate if(DYNAMIC_ROUTES) begin: pcm_ready_cut
+   // Carry timestamp and channel with the sample. The DMA ordinal advances
+   // on its own consumption handshake, not on enqueue from the FIR.
+   pmw_iq_elastic #(.WIDTH(87)) pcm_queue(
+     .clk(clk),.rst(rst),
+     .in_valid(pcm_valid),.in_ready(pcm_ready),
+     .in_data({pcm_channel,pcm_frame,pcm_data}),
+     .out_valid(pcm_dma_valid),.out_ready(pcm_dma_ready),
+     .out_data({pcm_dma_channel,pcm_dma_frame,pcm_dma_data}));
+ end else begin: pcm_bypass
+   assign pcm_ready=pcm_dma_ready;
+   assign pcm_dma_valid=pcm_valid;
+   assign {pcm_dma_channel,pcm_dma_frame,pcm_dma_data}=
+          {pcm_channel,pcm_frame,pcm_data};
+ end endgenerate
  pmw_dma_compact_transport #(.CHANNELS(CHANNELS),.IQ_CHANNELS(IQ_CHANNELS),.HOP(N/2),
  .DIGITAL_IDS(DIGITAL_IDS),.DYNAMIC_ROUTES(DYNAMIC_ROUTES)) transport_inst(
  .clk(clk),.rst(rst),.core_fault(core_fault||input_fault),
- .pcm_ready(pcm_ready),.digital_ready(collector_ready),.pcm_valid(pcm_valid),
+ .pcm_ready(pcm_dma_ready),.digital_ready(collector_ready),.pcm_valid(pcm_dma_valid),
  .digital_valid(collector_valid),.metric_valid(metric_valid),
- .pcm_channel(pcm_channel),.digital_channel(collector_channel),.metric_channel(metric_channel),
- .pcm_frame(pcm_frame),.digital_frame(collector_frame),.metric_frame(metric_frame),
- .pcm_data(pcm_data),.digital_i(collector_i),.digital_q(collector_q),
+ .pcm_channel(pcm_dma_channel),.digital_channel(collector_channel),.metric_channel(metric_channel),
+ .pcm_frame(pcm_dma_frame),.digital_frame(collector_frame),.metric_frame(metric_frame),
+ .pcm_data(pcm_dma_data),.digital_i(collector_i),.digital_q(collector_q),
  .block_power_sum(block_power_sum),.noise_power_sum(noise_power_sum),
  .rx_active(rx_active),.event_start(event_start),.event_end(event_end),.gap_detected(gap_detected),
  .sticky_fault(transport_fault),.m_axis_tdata(compact_data),.m_axis_tkeep(compact_keep),
