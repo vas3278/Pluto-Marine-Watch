@@ -1,5 +1,15 @@
 # TODO — Pluto Marine Watch
-Актуализация: 2026-12-07. Рабочая ветка: `architecture-marine-profiles`. Это единый рабочий план; архитектурные документы остаются источником требований. Не менять main и номер релиза без согласования. Выполнять задачи самостоятельно в порядке зависимостей, коммитить небольшими проверяемыми порциями, исправлять красный CI до перехода дальше. Не ждать отдельного разрешения на очередной шаг в пределах согласованной архитектуры.
+Актуализация: 2026-12-21. Рабочая ветка: `architecture-marine-profiles`. Это единый рабочий план; архитектурные документы остаются источником требований. Не менять main и номер релиза без согласования. Выполнять задачи самостоятельно в порядке зависимостей, коммитить небольшими проверяемыми порциями, исправлять красный CI до перехода дальше. Не ждать отдельного разрешения на очередной шаг в пределах согласованной архитектуры.
+
+## Текущая очередь — Standard 16/30 и полная плата Pluto
+
+Действующая очередь и критерии: [сверка со всем ТЗ 0.4.0](docs/STANDARD16_ACCEPTANCE.md). Цифры 36/37 в исторических этапах ниже относятся к отдельному профилю 36, не к текущему пакету платы.
+
+- [x] Отдельное ядро `3928103` прошло 100 МГц после трассировки: WNS +0,052 нс, WHS +0,041 нс, 0 нарушений, 0 непроложенных сетей; 15 443 LUT, 48 BRAM36, 61 DSP. Профиль 30, сохраняем 93 позиции каталога, заводской план 24+6.
+- [x] Полный входной пакет платы `ed082e3`: тот же HDL, pinned ADI HDL, сборочный Tcl, ARM/Web на 30. Host 80 PASS; 47 DSP/стейджинг PASS, один Windows-only skip; Icarus elaboration и Tcl mocks PASS. Не запускали реальный full-board Vivado, kernel или CI.
+- [ ] Получить отчёт полной платы: проверить 100 МГц, запас ресурсов с ADI, clock/CDC/skew, DRC, AXI/IRQ, непрерывность маршрутизации.
+- [ ] После проверки платы: получить .bit, согласовать DT/драйвер/ядро/ARM, собрать FIT/FRM с лимитом раздела и проверенным откатом.
+- [ ] Стенд Pluto: реальный I/Q и DMA, смена эпохи, RTL/модель и веб под нагрузкой. До выпуска — RF, локальные AIS/DSC, голос/архив, 24 ч автономности и recovery. 36, Compact и off-grid не подменяют текущий профиль.
 
 ## 0. Исходная точка и критерии статуса
 - [x] Кандидатный частотный план: 93 физических частоты, включая обе стороны дуплекса: 87 NFM + 6 цифровых маршрутов; не нормативно верифицирован.
@@ -9,14 +19,14 @@
 - [x] Прототип автономного сервиса Pluto: архив SQLite, pre-roll, события, WAV, браузер, отдельный машинный HTTP, durable cursor, desktop inbox.
 - [x] CI [47561648625](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47561648625): Linux/Windows, native extractor, RTL; [47549638248](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47549638248): elaboration обеих конфигураций.
 - [x] Контракт интеграции ADI/DMA: [installation/05_ADI_DMA_INTEGRATION.md](installation/05_ADI_DMA_INTEGRATION.md).
-- [ ] **Не выполнены:** реальный Vivado synth/place/route и физический CDC signoff, физический DMA, полное ядро/FIT, работа на Pluto, AIS/DSC декодеры, production storage, готовая прошивка. Не маркировать эти этапы PASS по результатам симуляции.
+- [ ] **Не выполнены на полной плате:** Vivado synth/place/route и физический CDC signoff, физический DMA, загрузочный образ FIT, работа на Pluto, AIS/DSC декодеры, production storage, готовая прошивка. Не маркировать эти этапы PASS по результатам симуляции.
 Статусы: checkbox означает выполненный конкретный критерий; код без тестов — реализован, но не закрыт; отдельные статусы simulation / elaboration / synth / routed / hardware. Для каждого закрытия сохранять commit, CI run, команду, результаты и ограничения. Отрицательный результат аппаратного испытания тоже фиксировать.
 
 ## P0. Универсальные рабочие планы (новое согласованное требование)
 - [ ] Единый построитель списка/формул сетки, 1..36 активных физических частот в Standard, произвольная смесь голосовых/цифровых; отчёт причин отказа и ресурсных ограничений.
-- [ ] Сохранить полный каталог из 93 частот (87 voice + 6 digital) на ARM; заводской Standard выбирает до 36 из него. Нормативная проверка отдельно.
+- [ ] Сохранить полный каталог из 93 частот (87 voice + 6 digital) на ARM; заводской Standard/30 выбирает 30 из него, Standard/36 остаётся отдельным профилем. Нормативная проверка отдельно.
 - [ ] Общие метрики всех маршрутов до разделения PCM/IQ, единые route IDs и plan ID, безопасная смена эпохи.
-- [ ] Проверка крайних распределений 36/0 и 0/36, фактического бюджета FPGA/DMA/ARM, off-grid DDC или finer-grid; не обещать поддержку без проверки.
+- [ ] Проверка крайних распределений 30/0 и 0/30 для текущей платы (36/0 и 0/36 для отдельного профиля), фактического бюджета FPGA/DMA/ARM, off-grid DDC или finer-grid; не обещать поддержку без проверки.
 - [ ] Активация только при совпадении плана с подтверждённым capability manifest и конфигурацией FPGA. См. docs/UNIVERSAL_PLANS.md.
 - [ ] Исторические числа 90/3 ниже относятся к прежней конфигурации и подлежат обновлению при миграции RTL.
 
@@ -32,7 +42,7 @@
 - [ ] Проверить готовность PCM/IQ, очередь 128 метрик при одновременных измерениях 36 активных каналов, FIFO overflow, reset/gap, отсутствие мёртвых блокировок и starvation.
 - [ ] При ошибке timestamp не допускать тихого принятия данных с искусственным ordinal: sticky fault, инвалидация страницы/эпохи и явный GAP на стороне сервиса. Проверить границы PCM floor(index*25/8)*hop, IQ index*hop, порядок метрик и водяные знаки.
 - [ ] PMD1: тест размера 8192, пропуск/повтор страницы, неполное чтение, пересечение PMW2 записи через границу, fault до/после trailer, остановка без следующей страницы. Добавить независимый статус fault, контролируемый final drain; согласовать версионированный формат partial/padding/valid length, не нарушать текущий PMD1.
-- [ ] Проверить генерацию DIGITAL_MASK/DIGITAL_IDS (AIS/DSC) и audio.mem по частотному плану; проверять активную ёмкость 36 и соответствие route IDs в FPGA и ARM, неподдерживаемые mode явно отклонять.
+- [ ] Проверить генерацию DIGITAL_MASK/DIGITAL_IDS (AIS/DSC) и audio.mem по частотному плану; проверять активную ёмкость по профилю (30 для первой платы) и соответствие route IDs в FPGA и ARM, неподдерживаемые mode явно отклонять.
 ### 3. Синтез и оптимизация (критический gate)
 - [ ] Зафиксировать Vivado, part XC7Z010CLG225-1, версии исходников и команды. Запустить `prepare_channelizer.py` / `synth_receiver.tcl` для Standard 04. Compact отдельно после согласования. Сначала standalone, затем полная плата.
 - [ ] Сохранить synth/route LUT, FF, DSP48, BRAM, WNS/TNS, hold slack, clocks/CDC/DRC; проверить 100 МГц и ресурсный резерв под ADI IP. Реальная ёмкость/свободные ресурсы определяются отчётом и ревизией платы, не расчётной таблицей.
@@ -152,7 +162,7 @@
 - [ ] External storage: quota/WAL/reserve, fault when USB disconnects; quantify CPU/RSS and per-sample dispatch, optimize bounded ingestion/native code if needed. No writes to flash by default.
 - [ ] Local Marine/Geek browser tests: pins sorted by latest RX, unpin/reorder, splitters/presets, playback previous/next, empty channel clears audio, auto overlap 2s pause, current active listening, expiry/gap and reconnect. Real headless browser + bench audio; no ASR.
 - [ ] AIS/DSC local decode with independent vectors, FCS/error rejection, raw + parsed events and local UI; retain six digital routes, do not claim decoded ASM/AMRD without implementation.
-- [ ] Hardware acceptance: early Pluto revision, out-of-spec VHF sensitivity, near/far, 36 active Standard routes simultaneous, external archive, browser and machine stream, reboot/recovery; save raw evidence and duration. ASR/translation only after listening/hardware gate.
+- [ ] Hardware acceptance: early Pluto revision, out-of-spec VHF sensitivity, near/far, all 30 Standard routes simultaneously on the first board profile, external archive, browser and machine stream, reboot/recovery; save raw evidence and duration. ASR/translation only after listening/hardware gate.
 
 ### Блокеры и правила
 Vivado and physical Pluto unavailable in current environment; CI compilation and RTL are not board tests. No flashable firmware, no version bump, main untouched. Every small commit gets verified in CI; failed or pending checks explicitly recorded. Current next task: check fingerprint and wrapper CI, then make pinned HDL source preparation reproducible, resolve actual BD addresses and compile full kernel.
