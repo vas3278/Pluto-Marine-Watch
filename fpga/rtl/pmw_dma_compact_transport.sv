@@ -114,7 +114,8 @@ module pmw_dma_compact_transport #(
  .sample_channel(pcm_channel),.sample_index(ordinal_now),.sample_data(pcm_data),
  .block_valid(pcm_block_valid),.block_ready(pcm_block_ready),.block_channel(pcm_block_channel),
  .block_start(pcm_block_start),.block_data(pcm_block_data),.sticky_fault(pcm_fault));
- pmw_dma_block_collect #(.CHANNELS(IQ_CHANNELS),.SAMPLE_W(48),.LOW_AREA(LOW_AREA)) iq_collect(
+ pmw_dma_block_collect #(.CHANNELS(IQ_CHANNELS),.SAMPLE_W(48),.LOW_AREA(LOW_AREA),
+ .SPLIT_INDEX_CHECK(DYNAMIC_ROUTES&&LOW_AREA)) iq_collect(
  .clk(clk),.rst(rst),.sample_valid(digital_valid&&iq_ok),.sample_ready(iq_collect_ready),
  .sample_channel(iq_collect_channel),.sample_index(digital_frame/HOP),.sample_data({digital_q,digital_i}),
  .block_valid(iq_block_valid),.block_ready(iq_block_ready),.block_channel(iq_block_rank),

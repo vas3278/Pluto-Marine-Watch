@@ -2,7 +2,7 @@
 // Explicit input indices are absolute sample ordinals (not raw ADC ticks).
 // IMPLICIT_INDEX is for the low-area PCM stream with no external ordinal.
 module pmw_dma_block_collect #(
- parameter integer CHANNELS=90,SAMPLE_W=16,IDW=7,LOW_AREA=0,IMPLICIT_INDEX=0
+ parameter integer CHANNELS=90,SAMPLE_W=16,IDW=7,LOW_AREA=0,IMPLICIT_INDEX=0,SPLIT_INDEX_CHECK=0
 )(
  input wire clk,rst,sample_valid,
  output wire sample_ready,
@@ -99,7 +99,22 @@ module pmw_dma_block_collect #(
  end
  end endgenerate
  // Keep memory accesses outside reset logic to allow BRAM inference.
- wire index_ok=IMPLICIT_INDEX||(sample_index==(seen[sample_channel]?next_index[sample_channel]:64'd0));
+ wire index_ok;
+ generate if(SPLIT_INDEX_CHECK&&!IMPLICIT_INDEX) begin: parallel_index_check
+   wire [63:0] expected=next_index[sample_channel];
+   // Keep the byte matches as separate LUT cones. A monolithic equality
+   // had mapped to a long CARRY4 chain feeding the RAM write enables.
+   (* keep = "true" *) wire [7:0] byte_match;
+   genvar byte_no;
+   for(byte_no=0;byte_no<8;byte_no=byte_no+1) begin: match_bytes
+     assign byte_match[byte_no]=!(|(sample_index[byte_no*8+:8]^expected[byte_no*8+:8]));
+   end
+   // First samples must still start at zero. Select the comparison result,
+   // not 64 bits of expected ordinal, on the per-channel seen flag.
+   assign index_ok=seen[sample_channel] ? (&byte_match) : (sample_index==64'd0);
+ end else begin: original_index_check
+   assign index_ok=IMPLICIT_INDEX||(sample_index==(seen[sample_channel]?next_index[sample_channel]:64'd0));
+ end endgenerate
  wire write_sample= !rst && sample_valid && sample_ready && index_ok;
  always @(posedge clk) begin
  if(write_sample) memory_store[{write_idx,fill_count[sample_channel]}]<=sample_data;

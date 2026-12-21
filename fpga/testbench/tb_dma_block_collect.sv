@@ -39,6 +39,19 @@ module tb_dma_block_collect;
    if(block_valid&&{implicit_channel,implicit_start,implicit_data}!=={block_channel,block_start,block_data})
      $fatal(1,"implicit PCM data or timestamp mismatch");
  end
+ wire split_ready,split_valid,split_fault;
+ wire [1:0] split_channel;
+ wire [63:0] split_start;
+ wire [511:0] split_data;
+ pmw_dma_block_collect #(.CHANNELS(3),.IDW(2),.LOW_AREA(1),.SPLIT_INDEX_CHECK(1)) split_index(
+ .sample_ready(split_ready),.block_valid(split_valid),.sticky_fault(split_fault),
+ .block_channel(split_channel),.block_start(split_start),.block_data(split_data),.*);
+ always @(posedge clk) if(!rst) begin
+   if({split_ready,split_valid,split_fault}!=={alt_ready,alt_valid,alt_fault})
+     $fatal(1,"split IQ check changed the handshake or fault");
+   if(split_valid&&{split_channel,split_start,split_data}!=={alt_channel,alt_start,alt_data})
+     $fatal(1,"split IQ check changed data or the block timestamp");
+ end
  integer sent_count=0,finished_count=0,cycle_idx=0,sample_idx;
  integer received_count[0:2];
  reg stalled=0,accepted=0;
@@ -66,7 +79,11 @@ module tb_dma_block_collect;
    if(implicit_pcm.advance_completed(n)!==expected) $fatal(1,"implicit PCM counter carry n=%h",n);
  end
  endtask
- integer boundary,second_slot;
+ function automatic split_fail_safe(input [4:0] count);
+   split_fail_safe=split_fault===1'b1&&split_index.seen[1]===1'b1&&
+     split_index.fill_count[1]===count&&split_index.next_index[1]===64'(count);
+ endfunction
+ integer boundary,second_slot,flipped_bit;
  reg [58:0] base,ordinal;
  task check_adjust(input [58:0] n,input mode);
  reg [58:0] expected;
@@ -122,6 +139,26 @@ module tb_dma_block_collect;
  end
  if(sent_count!=96||finished_count!=3||sticky_fault||implicit_fault) $fatal(1,"collector reset totals");
  $display("PASS block collectors: 480 samples, 15 blocks, stalls, reset, carry and explicit discontinuity");
+ // Reject single-bit corruption at every position both before and after
+ // the channel is seen. Bad beats must not advance the count or write RAM.
+ compare_implicit=0;rst=1;sample_valid=0;repeat(2) @(negedge clk);rst=0;
+ sample_valid=1;sample_channel=1;
+ for(flipped_bit=0;flipped_bit<64;flipped_bit=flipped_bit+1) begin
+   sample_index=64'd1<<flipped_bit;
+   @(negedge clk);
+   if(!split_fault||split_index.seen[1]||split_index.fill_count[1]!==0)
+     $fatal(1,"bad first IQ ordinal accepted bit=%0d",flipped_bit);
+ end
+ sample_index=0;@(negedge clk);
+ if(!split_fail_safe(1)) $fatal(1,"valid first beat after invalid IQ was lost");
+ for(flipped_bit=0;flipped_bit<64;flipped_bit=flipped_bit+1) begin
+   sample_index=64'd1^(64'd1<<flipped_bit);
+   @(negedge clk);
+   if(!split_fail_safe(1)) $fatal(1,"bad continuation IQ ordinal accepted bit=%0d",flipped_bit);
+ end
+ sample_index=1;@(negedge clk);sample_valid=0;
+ if(!split_fail_safe(2)) $fatal(1,"valid continuation after invalid IQ was lost");
+ $display("PASS split IQ check rejects all 128 single-bit corruptions; valid samples resume, fault stays sticky");
  $finish;
  end
 endmodule
