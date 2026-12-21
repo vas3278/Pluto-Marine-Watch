@@ -65,6 +65,21 @@ module pmw_dma_compact_transport #(
  wire [63:0] ordinal_now=(!IMPLICIT_PCM_INDEX&&pcm_seen[pcm_channel])?pcm_ordinal[pcm_channel]:64'd0;
  wire [63:0] frame_now=pcm_seen[pcm_channel]?expected_frame[pcm_channel]:0;
  wire [4:0] phase_now=pcm_seen[pcm_channel]?pcm_phase[pcm_channel]:0;
+ // Standard's HOP=256 preserves the low eight bits. After dropping
+ // those bits, add 3 or 4 in the low word and compute both upper
+ // carries directly from the old words, not from either partial sum.
+ function automatic [63:0] advance_standard_pcm_frame(input [63:0] current,input four_hops);
+   reg carry24,carry44;
+   begin
+     // The low 16-bit word must be >= 0xfffc for +4 or >= 0xfffd for +3.
+     carry24=(&current[23:10])&&(four_hops||(|current[9:8]));
+     carry44=carry24&&(&current[43:24]);
+     advance_standard_pcm_frame[7:0]=current[7:0];
+     advance_standard_pcm_frame[23:8]=current[23:8]+(four_hops?16'd4:16'd3);
+     advance_standard_pcm_frame[43:24]=current[43:24]+{19'd0,carry24};
+     advance_standard_pcm_frame[63:44]=current[63:44]+{19'd0,carry44};
+   end
+ endfunction
  wire pcm_collect_ready,iq_collect_ready,pcm_fault,iq_fault;
  wire pcm_block_valid,pcm_block_ready,iq_block_valid,iq_block_ready;
  wire [6:0] pcm_block_channel,iq_block_rank;
@@ -85,7 +100,10 @@ module pmw_dma_compact_transport #(
  pcm_seen[pcm_channel]<=1;
  if(!IMPLICIT_PCM_INDEX) pcm_ordinal[pcm_channel]<=ordinal_now+1'b1;
  // floor(n*25/8) has increments 3,3,3,3,3,3,3,4.
- expected_frame[pcm_channel]<=frame_now+(phase_now==7?4*HOP:3*HOP);
+ if(IMPLICIT_PCM_INDEX&&HOP==256)
+   expected_frame[pcm_channel]<=advance_standard_pcm_frame(frame_now,phase_now==7);
+ else
+   expected_frame[pcm_channel]<=frame_now+(phase_now==7?4*HOP:3*HOP);
  pcm_phase[pcm_channel]<=phase_now==7?0:phase_now+1'b1;
  end
  end

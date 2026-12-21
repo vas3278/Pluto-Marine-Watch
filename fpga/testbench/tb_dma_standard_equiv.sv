@@ -51,7 +51,29 @@ module tb_dma_standard_equiv;
    end
  end
  always @(negedge clk) page_ready=(cycle_idx%5!=0)&&(cycle_idx%137<109);
+ task automatic compare_advance(input [63:0] frame,input four_hops);
+   reg [63:0] expected;
+   begin
+     expected=frame+(four_hops?64'd1024:64'd768);
+     if(transport_path[1].transport.advance_standard_pcm_frame(frame,four_hops)!==expected)
+       $fatal(1,"PCM timestamp carry mismatch: input=%h, four_hops=%b",frame,four_hops);
+   end
+ endtask
+ integer bit_no,delta,samples_checked=0;
+ reg [63:0] base,frame;
  initial begin
+   // Carry boundaries for all bit positions, including unaligned bits
+   // and the modulo-2^64 wrap. Check both increments at every point.
+   for(bit_no=0;bit_no<65;bit_no=bit_no+1) begin
+     base=64'd1<<bit_no;
+     for(delta=-1025;delta<=1;delta=delta+1) begin
+       frame=base+64'(delta);
+       compare_advance(frame,0);
+       compare_advance(frame,1);
+       samples_checked=samples_checked+2;
+     end
+   end
+   $display("PASS segmented PCM frame step: %0d boundary cases",samples_checked);
    for(dma_epoch=0;dma_epoch<2;dma_epoch=dma_epoch+1) begin
      rst=1;repeat(4) @(negedge clk);rst=0;
      for(sample_no=0;sample_no<128;sample_no=sample_no+1) begin
