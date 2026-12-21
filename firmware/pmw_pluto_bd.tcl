@@ -80,7 +80,29 @@ ad_connect sys_cpu_clk pmw_rx_dma/m_dest_axi_aclk
 ad_connect sys_cpu_resetn pmw_rx_dma/m_dest_axi_aresetn
 ad_cpu_interconnect 0x43c10000 pmw_rx s_axi
 ad_cpu_interconnect 0x7c450000 pmw_rx_dma
-ad_mem_hp0_interconnect sys_cpu_clk pmw_rx_dma/m_dest_axi
+# HP0 has one master. Mirror stock Pluto's direct HP1 connection instead of
+# creating an extra fabric interconnect (the ADI helper's initial call only
+# attaches the PS side and otherwise leaves S00_AXI floating).
+ad_ip_parameter sys_ps7 CONFIG.PCW_USE_S_AXI_HP0 {1}
+ad_connect sys_cpu_clk sys_ps7/S_AXI_HP0_ACLK
+ad_connect pmw_rx_dma/m_dest_axi sys_ps7/S_AXI_HP0
+set pmw_hp0_dma_pin [get_bd_intf_pins -quiet pmw_rx_dma/m_dest_axi]
+set pmw_hp0_ps_pin [get_bd_intf_pins -quiet sys_ps7/S_AXI_HP0]
+if {[llength $pmw_hp0_dma_pin] != 1 || [llength $pmw_hp0_ps_pin] != 1} {
+  error "PMW DMA or PS HP0 interface is missing"
+}
+set pmw_hp0_dma_net [get_bd_intf_nets -quiet -of_objects $pmw_hp0_dma_pin]
+set pmw_hp0_ps_net [get_bd_intf_nets -quiet -of_objects $pmw_hp0_ps_pin]
+if {[llength $pmw_hp0_dma_net] != 1 || $pmw_hp0_dma_net ne $pmw_hp0_ps_net} {
+  error "PMW DMA destination is not connected directly to PS HP0"
+}
+set pmw_hp0_space [get_bd_addr_spaces pmw_rx_dma/m_dest_axi]
+set pmw_hp0_ddr [get_bd_addr_segs sys_ps7/S_AXI_HP0/HP0_DDR_LOWOCM]
+if {[llength $pmw_hp0_space] != 1 || [llength $pmw_hp0_ddr] != 1} {
+  error "PMW DMA address space or PS HP0 DDR segment is missing"
+}
+create_bd_addr_seg -range 0x20000000 -offset 0x00000000 \
+  $pmw_hp0_space $pmw_hp0_ddr SEG_sys_ps7_HP0_DDR_LOWOCM
 ad_cpu_interrupt ps-10 mb-10 pmw_rx_dma/irq
 validate_bd_design
 save_bd_design
