@@ -115,9 +115,16 @@ foreach {gray first_stage} {wr_gray wr_sync1 rd_gray rd_sync1} {
   puts "Route/setup/hold/clock coverage/DRC gates passed. Review board_output CDC and clock interaction before bit generation."
 }
 if {![info exists ::pmw_test_only]} {
+  # vivado.bat can return 0 after a Tcl error. Write the actual gate status
+  # independently, using an absolute path because ADI scripts change cwd.
+  set pmw_status_file [file join [file dirname [file normalize [info script]]] pmw_board_tcl_status.txt]
+  set pmw_rc 0
   if {[catch {pmw_build} why options]} {
     puts stderr [dict get $options -errorinfo]
-    exit 1
+    set pmw_rc 1
   }
-  exit 0
+  set pmw_status [open $pmw_status_file w]
+  puts $pmw_status $pmw_rc
+  close $pmw_status
+  exit $pmw_rc
 }

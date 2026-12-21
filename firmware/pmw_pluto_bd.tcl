@@ -21,7 +21,19 @@ foreach sv [glob -directory $pmw_dir *.sv] {
   if {[file tail $sv] ne "pmw_pluto_rx.sv"} {lappend pmw_sources $sv}
 }
 add_files -norecurse [concat $pmw_sources $pmw_v]
-set_property include_dirs [list $pmw_dir] [current_fileset]
+# Module-reference scanning requires project members, not only include_dirs.
+# These localparam headers belong to the wrapper scope; do not make them global.
+foreach name {profile.vh receiver_profile.vh} {
+  set header [file join $pmw_dir $name]
+  if {![file isfile $header]} {error "Missing generated header $header"}
+  add_files -fileset sources_1 -norecurse $header
+  set project_header [get_files -quiet $header]
+  if {[llength $project_header] != 1} {error "Header is not a project member: $header"}
+  set_property FILE_TYPE {Verilog Header} $project_header
+}
+set pmw_include_dirs [get_property include_dirs [current_fileset]]
+if {$pmw_dir ni $pmw_include_dirs} {lappend pmw_include_dirs $pmw_dir}
+set_property include_dirs $pmw_include_dirs [current_fileset]
 foreach mem {fir.mem twiddle.mem audio.mem} {
   set init [file join $pmw_dir $mem]
   if {![file isfile $init]} {error "Missing coefficient file $init"}
