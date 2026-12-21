@@ -1,7 +1,8 @@
 // Two 32-sample slots per dense channel. Output remains stable under stalls.
-// Input indices are absolute sample ordinals (not raw ADC ticks).
+// Explicit input indices are absolute sample ordinals (not raw ADC ticks).
+// IMPLICIT_INDEX is for the low-area PCM stream with no external ordinal.
 module pmw_dma_block_collect #(
- parameter integer CHANNELS=90,SAMPLE_W=16,IDW=7,LOW_AREA=0
+ parameter integer CHANNELS=90,SAMPLE_W=16,IDW=7,LOW_AREA=0,IMPLICIT_INDEX=0
 )(
  input wire clk,rst,sample_valid,
  output wire sample_ready,
@@ -25,12 +26,24 @@ module pmw_dma_block_collect #(
  reg [IDW-1:0] active_channel;
  reg [63:0] start_store[0:2*CHANNELS-1];
  reg [63:0] next_index[0:CHANNELS-1];
+ // For implicit PCM only: fill_count already holds the ordinal's low
+ // five bits. Count just the completed blocks, once per 32 accepted beats.
+ reg [58:0] completed_blocks[0:CHANNELS-1];
  reg [4:0] fill_count[0:CHANNELS-1];
  reg [CHANNELS-1:0] fill_slot,read_slot,seen;
  reg [2*CHANNELS-1:0] ready_slots;
  integer scan_idx,reset_idx;
  reg ready_pick;
  reg [IDW-1:0] pick_channel;
+ wire [58:0] completed_at_pick=IMPLICIT_INDEX?completed_blocks[pick_channel]:next_index[pick_channel][63:5];
+ // Limit the increment's carry chain without changing the wrap at 2^59.
+ function automatic [58:0] advance_completed(input [58:0] completed);
+   begin
+     advance_completed[19:0]=completed[19:0]+20'd1;
+     advance_completed[39:20]=completed[39:20]+{19'd0,(&completed[19:0])};
+     advance_completed[58:40]=completed[58:40]+{18'd0,(&completed[39:0])};
+   end
+ endfunction
  // With contiguous input starting at zero, floor(next_index/32) counts
  // completed blocks. Subtract the one or two still waiting for assembly.
  wire both_ready=ready_slots[2*pick_channel]&&ready_slots[2*pick_channel+1];
@@ -86,8 +99,8 @@ module pmw_dma_block_collect #(
  end
  end endgenerate
  // Keep memory accesses outside reset logic to allow BRAM inference.
- wire write_sample= !rst && sample_valid && sample_ready &&
- (sample_index==(seen[sample_channel]?next_index[sample_channel]:64'd0));
+ wire index_ok=IMPLICIT_INDEX||(sample_index==(seen[sample_channel]?next_index[sample_channel]:64'd0));
+ wire write_sample= !rst && sample_valid && sample_ready && index_ok;
  always @(posedge clk) begin
  if(write_sample) memory_store[{write_idx,fill_count[sample_channel]}]<=sample_data;
  if(!rst && reading && issue_count<32)
@@ -102,12 +115,19 @@ module pmw_dma_block_collect #(
  end else begin
  if(sample_valid&&!channel_ok) sticky_fault<=1;
  if(sample_valid&&sample_ready) begin
- if(sample_index!=(seen[sample_channel]?next_index[sample_channel]:64'd0)) sticky_fault<=1;
+ if(!index_ok) sticky_fault<=1;
  else begin
- seen[sample_channel]<=1;next_index[sample_channel]<=sample_index+1'b1;
+ if(!IMPLICIT_INDEX) begin
+   seen[sample_channel]<=1;next_index[sample_channel]<=sample_index+1'b1;
+ end
  if(!LOW_AREA&&fill_count[sample_channel]==0) start_store[write_idx]<=sample_index;
  fill_count[sample_channel]<=fill_count[sample_channel]+1'b1;
  if(fill_count[sample_channel]==31) begin
+ if(IMPLICIT_INDEX) begin
+   completed_blocks[sample_channel]<=seen[sample_channel]?
+     advance_completed(completed_blocks[sample_channel]):59'd1;
+   seen[sample_channel]<=1;
+ end
  ready_slots[write_idx]<=1;
  fill_slot[sample_channel]<=!fill_slot[sample_channel];
  end
@@ -120,7 +140,7 @@ module pmw_dma_block_collect #(
  // Both operands belong to the same selection edge. Additional writes
  // can advance next_index or change slot occupancy during assembly.
  // While !block_valid, block_start doubles as the private snapshot.
- block_start<=LOW_AREA?{next_index[pick_channel][63:5],4'b0,both_ready}:start_store[read_idx];
+ block_start<=LOW_AREA?{completed_at_pick,4'b0,both_ready}:start_store[read_idx];
  issue_count<=0;capture_count<=0;read_pending<=0;
  end else if(reading) begin
  if(LOW_AREA&&issue_count==0) block_start<={adjust_start(block_start[63:5],block_start[0]),5'b0};

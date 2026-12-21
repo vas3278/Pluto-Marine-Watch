@@ -52,6 +52,9 @@ module pmw_dma_compact_transport #(
  // use the dense ID directly instead of a live rank/popcount table.
  wire pcm_ok=pcm_channel<CHANNELS&&(DYNAMIC_ROUTES||!DIGITAL_IDS[pcm_channel]);
  wire iq_ok=digital_channel<CHANNELS&&(DYNAMIC_ROUTES||DIGITAL_IDS[digital_channel]);
+ // PCM arrives in ordinal order and the actual frame tag is still checked
+ // below. Don't feed a duplicate local counter back into the block writer.
+ localparam integer IMPLICIT_PCM_INDEX=DYNAMIC_ROUTES && LOW_AREA;
  wire [6:0] iq_collect_channel=DYNAMIC_ROUTES?digital_channel:digital_rank(digital_channel);
  reg [63:0] pcm_ordinal[0:CHANNELS-1];
  reg [63:0] expected_frame[0:CHANNELS-1];
@@ -59,7 +62,7 @@ module pmw_dma_compact_transport #(
  reg [CHANNELS-1:0] pcm_seen;
  reg timestamp_fault,metric_overflow;
  integer reset_idx;
- wire [63:0] ordinal_now=pcm_seen[pcm_channel]?pcm_ordinal[pcm_channel]:0;
+ wire [63:0] ordinal_now=(!IMPLICIT_PCM_INDEX&&pcm_seen[pcm_channel])?pcm_ordinal[pcm_channel]:64'd0;
  wire [63:0] frame_now=pcm_seen[pcm_channel]?expected_frame[pcm_channel]:0;
  wire [4:0] phase_now=pcm_seen[pcm_channel]?pcm_phase[pcm_channel]:0;
  wire pcm_collect_ready,iq_collect_ready,pcm_fault,iq_fault;
@@ -79,14 +82,16 @@ module pmw_dma_compact_transport #(
  if(digital_valid&&digital_ready&&digital_frame%HOP!=0) timestamp_fault<=1;
  if(pcm_valid&&pcm_ready) begin
  if(pcm_frame!=frame_now) timestamp_fault<=1;
- pcm_seen[pcm_channel]<=1;pcm_ordinal[pcm_channel]<=ordinal_now+1'b1;
+ pcm_seen[pcm_channel]<=1;
+ if(!IMPLICIT_PCM_INDEX) pcm_ordinal[pcm_channel]<=ordinal_now+1'b1;
  // floor(n*25/8) has increments 3,3,3,3,3,3,3,4.
  expected_frame[pcm_channel]<=frame_now+(phase_now==7?4*HOP:3*HOP);
  pcm_phase[pcm_channel]<=phase_now==7?0:phase_now+1'b1;
  end
  end
  end
- pmw_dma_block_collect #(.CHANNELS(CHANNELS),.SAMPLE_W(16),.LOW_AREA(LOW_AREA)) pcm_collect(
+ pmw_dma_block_collect #(.CHANNELS(CHANNELS),.SAMPLE_W(16),.LOW_AREA(LOW_AREA),
+ .IMPLICIT_INDEX(IMPLICIT_PCM_INDEX)) pcm_collect(
  .clk(clk),.rst(rst),.sample_valid(pcm_valid&&pcm_ok),.sample_ready(pcm_collect_ready),
  .sample_channel(pcm_channel),.sample_index(ordinal_now),.sample_data(pcm_data),
  .block_valid(pcm_block_valid),.block_ready(pcm_block_ready),.block_channel(pcm_block_channel),
