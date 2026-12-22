@@ -13,6 +13,18 @@ from pmw.plan_builder import build, factory_request, STANDARD_CAPACITIES, STANDA
 from resampler import AudioResampler
 import numpy as np
 
+def write_audio_groups(directory):
+    """Derive 8x32 packed 64-bit rows from the canonical 8x65 scalar file."""
+    words=[int(word,16) for word in (directory/"audio.mem").read_text(encoding="ascii").split()]
+    if len(words)!=520 or any(not 0<=word<=0xffff for word in words):
+        raise ValueError("invalid canonical audio coefficients")
+    rows=[]
+    for phase in range(8):
+        taps=words[phase*65:(phase+1)*65]+[0]*63
+        rows.extend(sum(taps[base+lane]<<(16*lane) for lane in range(4))
+                    for base in range(0,128,4))
+    (directory/"audio_groups.mem").write_bytes("".join(f"{row:016x}\n" for row in rows).encode("ascii"))
+
 def fingerprint(config, directory):
     """Static profile identity, or immutable geometry for runtime-routing Standard."""
     dynamic=config.get("route_control_abi") is not None
@@ -59,6 +71,7 @@ def prepare(directory, profile, plan_path=None, allow_extended_tuning=False, *, 
     for name in ("fir.mem","twiddle.mem","audio.mem"):
         path=directory/name
         path.write_bytes(path.read_text(encoding="ascii").encode("ascii"))
+    write_audio_groups(directory)
     digest,profile_id=fingerprint(config,directory)
     with (directory/"receiver_profile.vh").open("a") as stream:
         stream.write(f"localparam [31:0] PMW_PROFILE_ID=32'h{profile_id:08x};\n")

@@ -14,7 +14,7 @@ class PlutoBoardTclTests(unittest.TestCase):
             folder=Path(work)
             shutil.copyfile(ROOT/"fpga/synthesis/pmw_pluto_rx.sv",folder/"pmw_pluto_rx.sv")
             shutil.copyfile(ROOT/"firmware/pmw_pluto_bd.tcl",folder/"hook.tcl")
-            for name in ("profile.vh","receiver_profile.vh","fir.mem","audio.mem","twiddle.mem"):
+            for name in ("profile.vh","receiver_profile.vh","fir.mem","audio.mem","audio_groups.mem","twiddle.mem"):
                 (folder/name).write_text("// fixture\n")
             mock=folder/"test.tcl"
             mock.write_text("""

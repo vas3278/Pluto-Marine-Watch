@@ -159,8 +159,29 @@ module pmw_audio_fir_mac_pipelined #(
  reg [6:0] history_count[0:CHANNELS-1];
  reg [6:0] write_pos[0:CHANNELS-1];
  // 128 entries per channel allow queued jobs to survive subsequent writes.
- reg signed [15:0] coeff_mem[0:519];
- initial $readmemh(COEFF_FILE,coeff_mem);
+ // One 64-bit group per cycle; lane zero is the least-significant word.
+ // The canonical 8x65 coefficient file and its profile identity stay intact.
+ (* rom_style="block" *) reg [63:0] coefficient_groups[0:255];
+ reg [63:0] coefficient_read;
+ // Canonical board and standalone builds read the packed file directly.
+ // Custom scalar COEFF_FILE values retain their original file format.
+ generate if(COEFF_FILE=="audio.mem") begin: canonical_coefficients
+   initial $readmemh("audio_groups.mem",coefficient_groups);
+ end else begin: custom_coefficients
+ initial begin: pack_coefficients
+   reg [15:0] scalar_coefficients[0:519];
+   integer phase_idx, group_idx, word_idx;
+   $readmemh(COEFF_FILE,scalar_coefficients);
+   for(phase_idx=0;phase_idx<8;phase_idx=phase_idx+1)
+     for(group_idx=0;group_idx<32;group_idx=group_idx+1)
+       for(word_idx=0;word_idx<4;word_idx=word_idx+1)
+         if(4*group_idx+word_idx<65)
+           coefficient_groups[32*phase_idx+group_idx][16*word_idx+:16]=
+               scalar_coefficients[65*phase_idx+4*group_idx+word_idx];
+         else
+           coefficient_groups[32*phase_idx+group_idx][16*word_idx+:16]=16'd0;
+ end
+ end endgenerate
  reg [W-1:0] queue_channel[0:DEPTH-1];
  reg [63:0] queue_frame[0:DEPTH-1];
  reg [6:0] queue_pos[0:DEPTH-1],queue_count[0:DEPTH-1];
@@ -213,7 +234,10 @@ module pmw_audio_fir_mac_pipelined #(
  assign bank_data[b*16+:16]=q;
  end endgenerate
  always @(posedge clk) if(!rst && working && issue_base<=64)
- read_rotation<=issue_pos[1:0];
+ begin
+   read_rotation<=issue_pos[1:0];
+   coefficient_read<=coefficient_groups[{job_phase,issue_base[6:2]}];
+ end
  // The issue tag travels with the synchronous bank data through every stage.
  // One group per cycle; the feedback path is a single 48-bit addition.
  genvar l;
@@ -221,13 +245,12 @@ module pmw_audio_fir_mac_pipelined #(
  localparam [1:0] LANE=l;
  wire [1:0] bank_idx=read_rotation-LANE;
  wire [7:0] tap={1'b0,tap_base}+l;
- wire [9:0] coef_index=({7'b0,job_phase}<<6)+job_phase+tap;
  wire tap_present=tap<65 && tap<=job_count;
  always @(posedge clk) begin
  if(read_valid) begin
  // An unfilled delay tap is undefined even when its coefficient is zero.
  history_operand[l]<=tap_present?$signed(bank_data[bank_idx*16+:16]):16'sd0;
- coefficient_operand[l]<=tap_present?coeff_mem[coef_index]:16'sd0;
+ coefficient_operand[l]<=tap_present?coefficient_read[l*16+:16]:16'sd0;
  end
  if(operand_valid) product[l]<=history_operand[l]*coefficient_operand[l];
  end

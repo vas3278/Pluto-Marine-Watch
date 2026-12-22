@@ -8,6 +8,7 @@ module tb_dma_block_collect;
  wire [1:0] block_channel;
  wire [63:0] block_start;
  wire [511:0] block_data;
+ wire packed_bank; reg packed_read_en=0,packed_read_bank=0; reg [4:0] packed_read_word=0; wire [63:0] packed_read_data;
  pmw_dma_block_collect #(.CHANNELS(3),.IDW(2)) dut(.*);
  wire alt_ready,alt_valid,alt_fault;
  wire [1:0] alt_channel;

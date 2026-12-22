@@ -5,7 +5,8 @@ module pmw_fir_frontend #(
     parameter integer AW=$clog2(DEPTH),
     parameter integer OW=$clog2(BINS*TAPS),
     parameter integer GW=$clog2(BINS/LANES),
-    parameter COEFF_FILE="fir.mem"
+    parameter COEFF_FILE="fir.mem",
+    parameter integer LOW_AREA=0
 )(
     input wire clk,rst,write_valid,
     input wire [31:0] write_iq,
@@ -57,7 +58,7 @@ module pmw_fir_frontend #(
     wire raw_valid,raw_done;
     assign result_valid=raw_valid && !overflow;
     assign frame_done=raw_done && !overflow;
-    pmw_parallel_fir #(.BINS(BINS),.LANES(LANES),.TAPS(TAPS)) fir(
+    pmw_parallel_fir #(.BINS(BINS),.LANES(LANES),.TAPS(TAPS),.LOW_AREA(LOW_AREA)) fir(
         .clk(clk),.rst(rst),.start(start),.ready(read_result && !overflow),
         .samples_i(samples_i),.samples_q(samples_q),.coefficients(coefficients),
         .offsets(offsets),.busy(busy),.done(raw_done),.request(request),

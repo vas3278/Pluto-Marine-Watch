@@ -31,7 +31,7 @@ module pmw_channelizer_stream #(
  reg loading,launch,overlap,pending;
  reg [63:0] pending_frame;
  reg [W-1:0] cursor;
- pmw_fir_frontend #(.BINS(N),.LANES(LANES),.TAPS(TAPS),.COEFF_FILE(COEFF_FILE)) fir(
+ pmw_fir_frontend #(.BINS(N),.LANES(LANES),.TAPS(TAPS),.COEFF_FILE(COEFF_FILE),.LOW_AREA(DYNAMIC_ROUTES)) fir(
  .clk(clk),.rst(rst),.write_valid(write_valid),.write_iq(write_iq),
  .overflow(overflow),.result_valid(fvalid),.result_group(group_index),
  .sums_i(si),.sums_q(sq),.frame_index(frame_index),.frame_done(fdone));

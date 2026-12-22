@@ -31,7 +31,7 @@ module pmw_voice_pipeline #(
  wire signed [15:0] fm_audio;
  wire audio_ready, fm_overflow;
  wire admitted=in_valid&&(channel_id<CHANNELS);
- pmw_fm_demod #(.W(IDW),.N(CHANNELS),.HOP(HOP),.FOLDED_PHASE(FOLDED_FM)) demod_inst(
+ pmw_fm_demod #(.W(IDW),.N(CHANNELS),.HOP(HOP),.FOLDED_PHASE(FOLDED_FM),.POWER_OUTPUT(ENABLE_METRICS||!FOLDED_FM)) demod_inst(
  .clk(clk),.rst(rst),.valid(admitted),.bin(channel_id),.frame_index(frame_index),
  .iq_i(iq_i),.iq_q(iq_q),.out_valid(fm_valid),.out_phase_valid(fm_phase_valid),
  .out_bin(fm_channel),.out_frame(fm_frame),.out_power(fm_power),.audio(fm_audio),.overflow(fm_overflow));

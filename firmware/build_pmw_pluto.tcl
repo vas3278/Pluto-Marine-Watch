@@ -73,7 +73,7 @@ proc pmw_build {} {
   # A regular managed XDC does not support foreach/if Tcl control flow.
   set pre_opt [file join $out pmw_pre_opt.tcl]
   set ch [open $pre_opt w]
-  puts $ch [list report_utilization -hierarchical -hierarchical_depth 5 -file [file join $out utilization_linked.rpt]]
+  puts $ch [list report_utilization -hierarchical -hierarchical_depth 12 -file [file join $out utilization_linked.rpt]]
   puts $ch {
     # Bound asynchronous Gray data paths without blanket clock exceptions.
     # 10 ns is the faster of the pinned stock RX (16.27 ns) and FCLK0 (10 ns).
@@ -98,14 +98,21 @@ proc pmw_build {} {
       if {[llength [lsort -unique $src_q]] != 11} {
         error "PMW Gray CDC $first_stage: expected 11 independent source flops"
       }
-      set_max_delay -datapath_only -from $src_q -to $dst_d 10.0
-      set_bus_skew -from $src_q -to $dst_d 10.0
+      # Vivado resolves sequential cells to legal timing endpoints (UG903
+      # Gray bus example). Starting from a Q pin causes path segmentation.
+      set src_cells [get_cells -of_objects $src_q]
+      if {[llength [lsort -unique $src_cells]] != 11 ||
+          [llength [lsort -unique $dst]] != 11} {
+        error "PMW Gray CDC $first_stage: expected 11 unique flops on both sides"
+      }
+      set_max_delay -datapath_only -from $src_cells -to $dst 10.0
+      set_bus_skew -from $src_cells -to $dst 10.0
     }
   }
   close $ch
   set post_opt [file join $out pmw_post_opt.tcl]
   set ch [open $post_opt w]
-  puts $ch [list report_utilization -hierarchical -hierarchical_depth 5 -file [file join $out utilization_optimized.rpt]]
+  puts $ch [list report_utilization -hierarchical -hierarchical_depth 12 -file [file join $out utilization_optimized.rpt]]
   close $ch
   set_property STEPS.OPT_DESIGN.TCL.PRE $pre_opt [get_runs impl_1]
   set_property STEPS.OPT_DESIGN.TCL.POST $post_opt [get_runs impl_1]

@@ -3,7 +3,7 @@
 if {[llength $argv] != 1} {error "Specify generated profile directory"}
 set root [file normalize [file join [file dirname [info script]] ..]]
 set out [file normalize [lindex $argv 0]]
-foreach f {profile.vh receiver_profile.vh fir.mem twiddle.mem audio.mem} {
+foreach f {profile.vh receiver_profile.vh fir.mem twiddle.mem audio.mem audio_groups.mem} {
  if {![file exists [file join $out $f]]} {error "Missing generated file $f"}
 }
 cd $out

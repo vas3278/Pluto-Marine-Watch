@@ -3,7 +3,7 @@ module pmw_parallel_fir #(
     parameter integer BINS=256, LANES=4, TAPS=16,
     parameter integer AW=$clog2(BINS*TAPS),
     parameter integer GW=$clog2(BINS/LANES),
-    parameter integer TW=$clog2(TAPS)
+    parameter integer TW=$clog2(TAPS), LOW_AREA=0
 )(
     input wire clk,rst,start,ready,
     input wire [LANES*16-1:0] samples_i,samples_q,coefficients,
@@ -23,11 +23,19 @@ module pmw_parallel_fir #(
     genvar l;
     generate for(l=0;l<LANES;l=l+1) begin: lane
         assign offsets[l*AW+:AW]=tap*BINS+group_index*LANES+l;
-        pmw_fir_mac mac(.clk(clk),.rst(rst),.in_valid(accept),
-            .first(tap==0),.last(tap==TAPS-1),
-            .sample_i(samples_i[l*16+:16]),.sample_q(samples_q[l*16+:16]),
-            .coefficient(coefficients[l*16+:16]),.out_valid(valid_lanes[l]),
-            .sum_i(sums_i[l*48+:48]),.sum_q(sums_q[l*48+:48]));
+        if (LOW_AREA) begin: stream_mac
+            pmw_fir_mac_stream #(.TAPS(TAPS)) mac(.clk(clk),.rst(rst),.in_valid(accept),
+                .first(tap==0),.last(tap==TAPS-1),
+                .sample_i(samples_i[l*16+:16]),.sample_q(samples_q[l*16+:16]),
+                .coefficient(coefficients[l*16+:16]),.out_valid(valid_lanes[l]),
+                .sum_i(sums_i[l*48+:48]),.sum_q(sums_q[l*48+:48]));
+        end else begin: held_mac
+            pmw_fir_mac mac(.clk(clk),.rst(rst),.in_valid(accept),
+                .first(tap==0),.last(tap==TAPS-1),
+                .sample_i(samples_i[l*16+:16]),.sample_q(samples_q[l*16+:16]),
+                .coefficient(coefficients[l*16+:16]),.out_valid(valid_lanes[l]),
+                .sum_i(sums_i[l*48+:48]),.sum_q(sums_q[l*48+:48]));
+        end
     end endgenerate
     always @(posedge clk) begin
         if(rst) begin

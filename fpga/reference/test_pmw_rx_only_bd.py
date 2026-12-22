@@ -57,11 +57,19 @@ proc unknown {cmd args} { puts [list $cmd {*}$args] }
         hook = script.split("puts $ch {\n    # Bound")[1].split("\n  }\n  close $ch")[0]
         self.assertIn("STEPS.OPT_DESIGN.TCL.PRE", script)
         self.assertIn("STEPS.OPT_DESIGN.TCL.POST", script)
-        self.assertIn("-hierarchical_depth 5", script)
+        self.assertIn("-hierarchical_depth 12", script)
         self.tcl("""
 set n 11
+set nsrc 11
 set calls 0
-proc get_cells {args} { return [lrepeat $::n c] }
+proc get_cells {args} {
+  set result {}
+  set prefix dst
+  set count $::n
+  if {[lindex $args 0] eq "-of_objects"} {set prefix src;set count $::nsrc}
+  for {set i 0} {$i < $count} {incr i} {lappend result ${prefix}_$i}
+  return $result
+}
 proc get_nets {args} { return [lindex $args end] }
 proc get_pins {args} {
   if {[lindex $args 0] eq "-leaf"} {
@@ -71,15 +79,27 @@ proc get_pins {args} {
   for {set i 0} {$i < $::n} {incr i} { lappend result D_$i }
   return $result
 }
-proc set_max_delay {args} { incr ::calls }
-proc set_bus_skew {args} { incr ::calls }
+proc validate_cells {args} {
+  foreach {flag prefix} {-from src -to dst} {
+    set ep [lindex $args [expr {[lsearch -exact $args $flag]+1}]]
+    if {[llength $ep] != 11 || [llength [lsearch -all -glob $ep "${prefix}_*"]] != 11} {
+      error "constraints require 11 FF cells at $flag"
+    }
+  }
+  incr ::calls
+}
+proc set_max_delay {args} { validate_cells {*}$args }
+proc set_bus_skew {args} { validate_cells {*}$args }
 proc hook {} {
     # Bound""" + hook + """
 }
 hook
 if {$calls != 4} {error "missing constraints"}
 set n 10
-if {![catch hook]} {error "missing flops accepted"}
+if {![catch hook]} {error "missing destination flops accepted"}
+set n 11
+set nsrc 10
+if {![catch hook]} {error "missing source flops accepted"}
 """)
 
 

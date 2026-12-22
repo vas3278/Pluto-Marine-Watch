@@ -10,6 +10,7 @@ module tb_dma_compact_axis;
  wire pcm_ready,iq_ready,metric_ready,m_axis_tvalid,m_axis_tlast;
  wire [63:0] m_axis_tdata;
  wire [7:0] m_axis_tkeep;
+ reg pcm_bank=0,iq_bank=0; reg [63:0] pcm_word=0,iq_word=0; wire pcm_read_en,iq_read_en,payload_bank; wire [4:0] payload_word;
  pmw_dma_compact_axis dut(.*);
  integer cycle_idx=0,beat_idx=0,total_beats=0,record_idx=0,sample_idx,fd,octet_idx;
  reg pcm_taken=0,iq_taken=0,metric_taken=0,stalled=0;

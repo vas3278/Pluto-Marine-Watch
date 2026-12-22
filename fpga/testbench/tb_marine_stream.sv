@@ -11,7 +11,9 @@ module tb_marine_stream;
  wire [63:0] output_frame;
  `include "marine_params.vh"
  pmw_channelizer_stream #(.N(N),.SHIFT(PHASE_SHIFT),.MASK(MARINE_MASK),
- .COEFF_FILE("marine.mem"),.TWIDDLE_FILE("marine_twiddle.mem")) dut(.*);
+ .COEFF_FILE("marine.mem"),.TWIDDLE_FILE("marine_twiddle.mem")) dut(
+ .route_count(8'd0),.route_lookup_id(),.route_lookup_bin({W{1'b0}}),
+ .route_lookup_valid(1'b0),.route_lookup_digital(1'b0),.output_route_id(),.output_route_digital(),.*);
  integer fi,fo,rc,i,q,eb,ei,eq,ef,cycles,acc,sent,received,completed;
  integer last_done,max_interval;
  initial begin

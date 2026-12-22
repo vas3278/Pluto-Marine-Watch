@@ -151,8 +151,10 @@ def prepare_standard(work, frames=STANDARD_FRAMES, capacity=STANDARD_CHANNELS):
     work=work.resolve()
     work.mkdir(parents=True,exist_ok=True)
     inputs=prepare(work/"standard_epoch_inputs","standard",standard_capacity=capacity)
-    for name in ("fir.mem","twiddle.mem","audio.mem"):
+    for name in ("fir.mem","twiddle.mem"):
         (work/f"standard_epoch_{name}").write_bytes((inputs/name).read_bytes())
+    for name in ("audio.mem","audio_groups.mem"):
+        (work/name).write_bytes((inputs/name).read_bytes())
     cases=[]
     for epoch,config in enumerate(standard_cases(capacity)):
         model=FixedPFB(512,compact=False)

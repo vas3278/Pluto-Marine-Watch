@@ -24,7 +24,7 @@ module tb_standard_epochs;
  `include "standard_epoch_params.vh"
  pmw_receiver_controlled #(.N(N),.SHIFT(PHASE_SHIFT),.CHANNELS(CAPACITY),.IQ_CHANNELS(CAPACITY),
  .DYNAMIC_ROUTES(1),.COEFF_FILE("standard_epoch_fir.mem"),.TWIDDLE_FILE("standard_epoch_twiddle.mem"),
- .AUDIO_FILE("standard_epoch_audio.mem")) dut(.*);
+ .AUDIO_FILE("audio.mem")) dut(.*);
  task send_aw(input [4:0] addr_arg);
  begin
    @(negedge clk);s_axi_awaddr=addr_arg;s_axi_awvalid=1;

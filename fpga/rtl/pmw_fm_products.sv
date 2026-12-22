@@ -2,7 +2,7 @@
 // Products are exact signed integers; angle conversion is a separate stage.
 // A missing frame invalidates the discriminator for that bin, but updates history.
 module pmw_fm_products #(
- parameter integer W=9,N=1<<W,HOP=N/2
+ parameter integer W=9,N=1<<W,HOP=N/2,POWER_OUTPUT=1
 )(
  input wire clk,rst,valid,
  input wire [W-1:0] bin,
@@ -38,7 +38,8 @@ module pmw_fm_products #(
  v1<=v0;
  if(v0) begin
  ii<=i0*pi0;qq<=q0*pq0;qi<=q0*pi0;iq<=i0*pq0;
- pp<=i0*i0;rr<=q0*q0;
+ if(POWER_OUTPUT) begin pp<=i0*i0;rr<=q0*q0;end
+ else begin pp<=0;rr<=0;end
  good1<=good0;b1<=b0;f1<=f0;
  end
  out_valid<=v1;

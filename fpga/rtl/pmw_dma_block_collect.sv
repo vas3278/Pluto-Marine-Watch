@@ -2,7 +2,7 @@
 // Explicit input indices are absolute sample ordinals (not raw ADC ticks).
 // IMPLICIT_INDEX is for the low-area PCM stream with no external ordinal.
 module pmw_dma_block_collect #(
- parameter integer CHANNELS=90,SAMPLE_W=16,IDW=7,LOW_AREA=0,IMPLICIT_INDEX=0,SPLIT_INDEX_CHECK=0
+ parameter integer CHANNELS=90,SAMPLE_W=16,IDW=7,LOW_AREA=0,IMPLICIT_INDEX=0,SPLIT_INDEX_CHECK=0,PACKED=0
 )(
  input wire clk,rst,sample_valid,
  output wire sample_ready,
@@ -14,6 +14,10 @@ module pmw_dma_block_collect #(
  output reg [IDW-1:0] block_channel,
  output reg [63:0] block_start,
  output reg [32*SAMPLE_W-1:0] block_data,
+ output wire packed_bank,
+ input wire packed_read_en,packed_read_bank,
+ input wire [4:0] packed_read_word,
+ output wire [63:0] packed_read_data,
  output reg sticky_fault
 );
  // Narrow synchronous simple dual-port RAM: one sample write and one read per clock.
@@ -116,6 +120,46 @@ module pmw_dma_block_collect #(
    assign index_ok=IMPLICIT_INDEX||(sample_index==(seen[sample_channel]?next_index[sample_channel]:64'd0));
  end endgenerate
  wire write_sample= !rst && sample_valid && sample_ready && index_ok;
+ // The serializer may hold one published bank while this collector assembles
+ // the next. Publication/free of the source sample slot is unchanged.
+ generate if(PACKED) begin: stage
+   reg write_bank;
+   assign packed_bank=!write_bank;
+   reg [63:0] q;
+   assign packed_read_data=q;
+   reg [47:0] residue;
+   reg [4:0] word_idx;
+   wire [1:0] quarter=capture_count[1:0];
+   wire pack_write=reading&&read_pending&&(SAMPLE_W==48 ? quarter!=0 : quarter==3);
+   wire [47:0] full_sample=48'(read_sample);
+   wire [63:0] iq_word=quarter==1 ? {full_sample[15:0],residue}
+       : quarter==2 ? {full_sample[31:0],residue[31:0]}
+       : {full_sample,residue[15:0]};
+   wire [63:0] write_word=SAMPLE_W==48 ? iq_word : {read_sample[15:0],residue};
+   localparam integer ADDR_W=SAMPLE_W==48 ? 5 : 3;
+   (* ram_style="block" *) reg [63:0] words [0:(2<<ADDR_W)-1];
+   always @(posedge clk) begin
+     if(!rst&&pack_write) words[{write_bank,word_idx[ADDR_W-1:0]}]<=write_word;
+     if(!rst&&packed_read_en) q<=words[{packed_read_bank,packed_read_word[ADDR_W-1:0]}];
+   end
+   always @(posedge clk) begin
+     if(rst) begin write_bank<=0;word_idx<=0;end
+     else if(reading&&read_pending) begin
+       if(SAMPLE_W==48) case(quarter)
+         0: residue<=full_sample;
+         1: residue[31:0]<=full_sample[47:16];
+         2: residue[15:0]<=full_sample[47:32];
+         default: ;
+       endcase
+       else residue<={read_sample[15:0],residue[47:16]};
+       if(capture_count==31) begin write_bank<=!write_bank;word_idx<=0;end
+       else if(pack_write) word_idx<=word_idx+1'b1;
+     end
+   end
+ end else begin: direct_payload
+   assign packed_bank=0;
+   assign packed_read_data=0;
+ end endgenerate
  always @(posedge clk) begin
  if(write_sample) memory_store[{write_idx,fill_count[sample_channel]}]<=sample_data;
  if(!rst && reading && issue_count<32)
@@ -124,6 +168,7 @@ module pmw_dma_block_collect #(
  always @(posedge clk) begin
  if(rst) begin
  fill_slot<=0;read_slot<=0;seen<=0;ready_slots<=0;
+ if(PACKED) block_data<=0;
  block_valid<=0;sticky_fault<=0;scan_start<=0;
  reading<=0;read_pending<=0;issue_count<=0;capture_count<=0;active_slot<=0;active_channel<=0;
  for(reset_idx=0;reset_idx<CHANNELS;reset_idx=reset_idx+1) fill_count[reset_idx]<=0;
@@ -162,7 +207,8 @@ module pmw_dma_block_collect #(
  read_pending<=issue_count<32;
  if(issue_count<32) issue_count<=issue_count+1'b1;
  if(read_pending) begin
- if(LOW_AREA) block_data<={read_sample,block_data[32*SAMPLE_W-1:SAMPLE_W]};
+ if(PACKED) begin end
+ else if(LOW_AREA) block_data<={read_sample,block_data[32*SAMPLE_W-1:SAMPLE_W]};
  else block_data[capture_count*SAMPLE_W+:SAMPLE_W]<=read_sample;
  capture_count<=capture_count+1'b1;
  if(capture_count==31) begin

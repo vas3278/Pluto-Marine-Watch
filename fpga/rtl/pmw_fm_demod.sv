@@ -3,7 +3,7 @@
 // Fixed-point gain 5/128; symmetric rounding and saturation.
 module pmw_fm_demod #(
  parameter integer W=9,N=1<<W,HOP=N/2,
- parameter integer FOLDED_PHASE=0
+ parameter integer FOLDED_PHASE=0,POWER_OUTPUT=1
 )(
  input wire clk,rst,valid,
  input wire [W-1:0] bin,
@@ -22,7 +22,7 @@ module pmw_fm_demod #(
  wire signed [48:0] dot,cross_product;
  wire [48:0] power;
  wire signed [23:0] phase;
- pmw_fm_products #(.W(W),.N(N),.HOP(HOP)) products(
+ pmw_fm_products #(.W(W),.N(N),.HOP(HOP),.POWER_OUTPUT(POWER_OUTPUT)) products(
  .clk(clk),.rst(rst),.valid(valid),.bin(bin),.frame_index(frame_index),
  .iq_i(iq_i),.iq_q(iq_q),.out_valid(pv),.phase_valid(pg),.out_bin(pb),
  .out_frame(pf),.dot(dot),.cross_product(cross_product),.power(power));
