@@ -20,7 +20,8 @@ module pmw_async_iq_fifo #(
  always @(posedge core_clk or posedge epoch_reset)
    if(epoch_reset) core_reset_pipe<=2'b11; else core_reset_pipe<={core_reset_pipe[0],1'b0};
  wire adc_reset=adc_reset_pipe[1], core_reset=core_reset_pipe[1];
- reg [31:0] storage [0:DEPTH-1];
+ // Keep the synchronous dual-clock array in a physical block RAM.
+ (* ram_style="block" *) reg [31:0] storage [0:DEPTH-1];
  reg [ADDR_W:0] wr_binary,wr_gray,rd_binary,rd_gray;
  (* ASYNC_REG="TRUE" *) reg [ADDR_W:0] rd_sync1,rd_sync2,wr_sync1,wr_sync2;
  (* ASYNC_REG="TRUE" *) reg [1:0] core_up_sync,adc_up_sync,overflow_sync;

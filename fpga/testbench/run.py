@@ -206,6 +206,16 @@ def main():
         subprocess.run(["vvp",str(work/"epoch_cdc.vvp")],check=True,cwd=work)
         subprocess.run(["iverilog","-g2012","-s","pmw_receiver_controlled","-o",str(work/"controlled.vvp"),*[str(p) for p in sorted((ROOT/"fpga/rtl").glob("*.sv"))]],check=True,cwd=work)
         print("PASS controlled receiver elaboration",flush=True)
+        # Canonical packed FIR fixture, isolated from other benches' files.
+        from e2e import prepare
+        fir_group_work=prepare(work/"packed_fir","standard",standard_capacity=30)
+        (fir_group_work/"aux.mem").write_bytes((fir_group_work/"fir.mem").read_bytes())
+        fir_group_sim=fir_group_work/"fir_rows.vvp"
+        subprocess.run(["iverilog","-g2012","-s","tb_fir_packed_rows","-o",str(fir_group_sim),
+                        *[str(ROOT/"fpga/rtl"/(name+".sv")) for name in
+                          ("pmw_fir_frontend","pmw_fir_mac","pmw_parallel_fir","pmw_iq_ring","pmw_frame_control")],
+                        str(ROOT/"fpga/testbench/tb_fir_packed_rows.sv")],check=True,cwd=fir_group_work)
+        subprocess.run(["vvp",str(fir_group_sim)],check=True,cwd=fir_group_work)
         (work/"frontend.mem").write_text("0001\n"*64)
         export_twiddles(work/"twiddle.mem",256)
         rng=np.random.default_rng(45)

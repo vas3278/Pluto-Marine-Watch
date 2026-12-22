@@ -23,7 +23,7 @@ module tb_standard_epochs;
  localparam integer N=512,SAMPLES=16*N+(FRAMES-1)*(N/2);
  `include "standard_epoch_params.vh"
  pmw_receiver_controlled #(.N(N),.SHIFT(PHASE_SHIFT),.CHANNELS(CAPACITY),.IQ_CHANNELS(CAPACITY),
- .DYNAMIC_ROUTES(1),.COEFF_FILE("standard_epoch_fir.mem"),.TWIDDLE_FILE("standard_epoch_twiddle.mem"),
+ .DYNAMIC_ROUTES(1),.COEFF_FILE("fir.mem"),.TWIDDLE_FILE("standard_epoch_twiddle.mem"),
  .AUDIO_FILE("audio.mem")) dut(.*);
  task send_aw(input [4:0] addr_arg);
  begin

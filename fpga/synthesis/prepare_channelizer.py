@@ -13,6 +13,15 @@ from pmw.plan_builder import build, factory_request, STANDARD_CAPACITIES, STANDA
 from resampler import AudioResampler
 import numpy as np
 
+def write_fir_groups(directory):
+    """Pack aligned groups of eight from the canonical tap-major scalar FIR."""
+    words=[int(word,16) for word in (directory/"fir.mem").read_text(encoding="ascii").split()]
+    if len(words) not in (4096,8192) or any(not 0<=word<=0xffff for word in words):
+        raise ValueError("invalid canonical FIR coefficients")
+    rows=[sum(words[base+lane]<<(16*lane) for lane in range(8))
+          for base in range(0,len(words),8)]
+    (directory/"fir_groups.mem").write_bytes("".join(f"{row:032x}\n" for row in rows).encode("ascii"))
+
 def write_audio_groups(directory):
     """Derive 8x32 packed 64-bit rows from the canonical 8x65 scalar file."""
     words=[int(word,16) for word in (directory/"audio.mem").read_text(encoding="ascii").split()]
@@ -71,6 +80,7 @@ def prepare(directory, profile, plan_path=None, allow_extended_tuning=False, *, 
     for name in ("fir.mem","twiddle.mem","audio.mem"):
         path=directory/name
         path.write_bytes(path.read_text(encoding="ascii").encode("ascii"))
+    write_fir_groups(directory)
     write_audio_groups(directory)
     digest,profile_id=fingerprint(config,directory)
     with (directory/"receiver_profile.vh").open("a") as stream:

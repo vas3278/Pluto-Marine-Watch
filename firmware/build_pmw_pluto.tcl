@@ -31,7 +31,7 @@ proc pmw_bit_gate {} {
 proc pmw_emit_ram_report {channel report} {
   puts $channel [list set pmw_ram_report_file $report]
   puts $channel {
-    if {[catch {report_ram_utilization -file $pmw_ram_report_file} pmw_ram_error]} {
+    if {[catch {report_ram_utilization -include_lutram -file $pmw_ram_report_file} pmw_ram_error]} {
       puts "RAM utilization diagnostic unavailable: $pmw_ram_error"
       set pmw_ram_note [open "${pmw_ram_report_file}.error.txt" w]
       puts $pmw_ram_note $pmw_ram_error

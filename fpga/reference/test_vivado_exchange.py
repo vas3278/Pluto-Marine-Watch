@@ -43,7 +43,7 @@ source $script
             mock_path=tmp/"mock.tcl";mock_path.write_text(mock)
             for mhz,opt,hold_fail,expected in ((100,0,0,0),(95,1,0,0),(100,0,1,1),(90,0,0,1)):
                 work=tmp/f"{mhz}-{opt}-{hold_fail}";work.mkdir()
-                for name in ("profile.vh","fir.mem","twiddle.mem","audio.mem","audio_groups.mem"):
+                for name in ("profile.vh","fir.mem","fir_groups.mem","twiddle.mem","audio.mem","audio_groups.mem"):
                     (work/name).touch()
                 (work/"receiver_profile.vh").write_text("localparam integer DYNAMIC_ROUTES=1;")
                 env=dict(os.environ,PMW_PROBE_PHYS_OPT=str(opt),PMW_TEST_HOLD_FAIL=str(hold_fail))

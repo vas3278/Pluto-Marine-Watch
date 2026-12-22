@@ -56,6 +56,10 @@ class HdlStagingTests(unittest.TestCase):
                     self.assertEqual(manifest["hardware_iq_channels"],requested)
                     self.assertIn(f"#define PMW_DT_ROUTE_CAPACITY {requested}",
                                   (board/"pmw_profile_dt.h").read_text())
+                    fir=[int(x,16) for x in (board/"fir.mem").read_text().split()]
+                    fir_rows=[int(x,16) for x in (board/"fir_groups.mem").read_text().split()]
+                    self.assertEqual(len(fir_rows),1024)
+                    self.assertEqual(fir,[(row>>(16*lane))&0xffff for row in fir_rows for lane in range(8)])
                     coeffs=[int(x,16) for x in (board/"audio.mem").read_text().split()]
                     groups=[int(x,16) for x in (board/"audio_groups.mem").read_text().split()]
                     self.assertEqual(len(groups),256)
@@ -64,7 +68,7 @@ class HdlStagingTests(unittest.TestCase):
                         self.assertEqual(unpacked[:65],coeffs[65*phase:65*(phase+1)])
                         self.assertEqual(unpacked[65:],[0]*63)
                     if requested==30:
-                        for name in ("profile.json","receiver_profile.vh","fir.mem","audio.mem","audio_groups.mem","twiddle.mem"):
+                        for name in ("profile.json","receiver_profile.vh","fir.mem","fir_groups.mem","audio.mem","audio_groups.mem","twiddle.mem"):
                             self.assertEqual((board/name).read_bytes(),(standalone/name).read_bytes())
                 with self.assertRaisesRegex(ValueError,"capacity"):
                     staging.prepare_tree(hdl,root/"bad-compact","compact",standard_capacity=30)

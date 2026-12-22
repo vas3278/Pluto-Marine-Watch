@@ -34,7 +34,7 @@ foreach name {profile.vh receiver_profile.vh} {
 set pmw_include_dirs [get_property include_dirs [current_fileset]]
 if {$pmw_dir ni $pmw_include_dirs} {lappend pmw_include_dirs $pmw_dir}
 set_property include_dirs $pmw_include_dirs [current_fileset]
-foreach mem {fir.mem twiddle.mem audio.mem audio_groups.mem} {
+foreach mem {fir.mem fir_groups.mem twiddle.mem audio.mem audio_groups.mem} {
   set init [file join $pmw_dir $mem]
   if {![file isfile $init]} {error "Missing coefficient file $init"}
   add_files -norecurse $init

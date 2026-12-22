@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import tempfile
 import zipfile
@@ -14,10 +15,11 @@ LAUNCHERS=("build_pmw_pluto.cmd","build_pmw_pluto.tcl","collect_pmw_pluto_report
 HOOK = b"\n# PMW staged board integration (stock ADI checkout is unchanged).\n"
 HOOK += b"source [file join [file dirname [info script]] pmw pmw_pluto_bd.tcl]\n"
 README = """Pluto Marine Watch: RX-only full board Vivado input, not firmware.
-Extract to a fresh short Windows path without spaces and launch with Vivado 2022.2:
-  build_pmw_pluto.cmd
-From Vivado's Tcl console, cd to the extraction folder, then:
-  exec cmd.exe /c start build_pmw_pluto.cmd
+Extract {archive_name} to the fresh folder C:/PMW/{stem}.
+The folder name must match the ZIP basename without .zip.
+Keep build_pmw_pluto.cmd at the root of that folder.
+In Vivado 2022.2, paste this single line into the Tcl console:
+  cd C:/PMW/{stem}; exec cmd.exe /c start build_pmw_pluto.cmd
 
 The build uses pinned ADI HDL and recompiles the receiver from source.
 Stock TX and duplicate streaming paths are removed in the staged design.
@@ -27,7 +29,18 @@ Return PMW_Pluto_BOARD_REPORTS-*.zip whether the run passes or fails.
 Do not flash an isolated .bit or .xsa. Linux/DT and recovery packaging come later.
 """
 
+def readme_for_output(output):
+    """Render a Tcl-safe, Windows-compatible archive and extraction name."""
+    output=Path(output)
+    stem=output.stem
+    if (output.suffix.lower()!=".zip"
+        or not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*",stem)
+        or re.fullmatch(r"CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]",stem.split(".")[0],re.I)):
+        raise ValueError("use a Windows-safe board ZIP basename (letters, digits, dot, underscore or hyphen)")
+    return README.format(archive_name=output.name,stem=stem)
+
 def package(hdl,output, *, standard_capacity=30):
+    readme=readme_for_output(output)
     output=Path(output).resolve()
     if output.exists():
         raise FileExistsError(output)
@@ -59,7 +72,7 @@ def package(hdl,output, *, standard_capacity=30):
             if name.endswith((".cmd",".ps1")):
                 data=data.replace(b"\r\n",b"\n").replace(b"\n",b"\r\n")
             (bundle/name).write_bytes(data)
-        (bundle/"README.txt").write_text(README,encoding="ascii")
+        (bundle/"README.txt").write_text(readme,encoding="ascii")
         files={p.relative_to(bundle).as_posix():p for p in sorted(bundle.rglob("*")) if p.is_file()}
         hashes={name:hashlib.sha256(p.read_bytes()).hexdigest() for name,p in files.items()}
         manifest=dict(format=1,scope="full_pluto_board_vivado_input_not_flashable",

@@ -47,13 +47,35 @@ module pmw_fir_frontend #(
         .clk(clk),.rst(rst),.write_valid(write_valid),.write_iq(write_iq),
         .read_valid(issue),.read_base(read_base),.write_pointer(write_pointer),
         .result_valid(read_result),.samples_i(samples_i),.samples_q(samples_q));
-    reg [15:0] rom [0:BINS*TAPS-1];
-    initial $readmemh(COEFF_FILE,rom);
     genvar l;
-    generate for(l=0;l<LANES;l=l+1) begin: coeff
-        reg [15:0] value;
-        always @(posedge clk) if(issue) value<=rom[issue_offset+l];
-        assign coefficients[l*16+:16]=value;
+    generate if(LOW_AREA && BINS==512 && LANES==8 && TAPS==16) begin: packed_coefficients
+        // At every issue the eight lanes occupy one aligned tap/group row.
+        // Match the IQ RAM's synchronous read; no extra worker cycles.
+        (* rom_style="block" *) reg [127:0] coeff_rows[0:1023];
+        reg [127:0] coeff_read;
+        wire [9:0] coeff_row_address={issue_tap,issue_group};
+        if(COEFF_FILE=="fir.mem") begin: canonical_coefficients
+            initial $readmemh("fir_groups.mem",coeff_rows);
+        end else begin: custom_coefficients
+            initial begin: pack_coefficients
+                reg [15:0] scalar_coefficients[0:8191];
+                integer row_idx, lane_idx;
+                $readmemh(COEFF_FILE,scalar_coefficients);
+                for(row_idx=0;row_idx<1024;row_idx=row_idx+1)
+                    for(lane_idx=0;lane_idx<8;lane_idx=lane_idx+1)
+                        coeff_rows[row_idx][16*lane_idx+:16]=scalar_coefficients[8*row_idx+lane_idx];
+            end
+        end
+        always @(posedge clk) if(issue) coeff_read<=coeff_rows[coeff_row_address];
+        assign coefficients=coeff_read;
+    end else begin: scalar_coefficients
+        reg [15:0] rom [0:BINS*TAPS-1];
+        initial $readmemh(COEFF_FILE,rom);
+        for(l=0;l<LANES;l=l+1) begin: coeff
+            reg [15:0] value;
+            always @(posedge clk) if(issue) value<=rom[issue_offset+l];
+            assign coefficients[l*16+:16]=value;
+        end
     end endgenerate
     wire raw_valid,raw_done;
     assign result_valid=raw_valid && !overflow;
