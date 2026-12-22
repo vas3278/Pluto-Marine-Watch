@@ -50,7 +50,7 @@ RTL requires Icarus; physical FPGA checks require Vivado. Architecture reference
 ## Документация и план
 
 - [TODO.md — подробный рабочий план и критерии приёмки](TODO.md)
-- [Актуальная приёмка Standard 16/30 по ТЗ](docs/STANDARD16_ACCEPTANCE.md): dedicated RX-only board after stock+PMW exceeded the FPGA budget. Area04 retains 30 routes at 100 MHz, packs eight FIR coefficients into each synchronous ROM word and requests block RAM for the ADC FIFO; physical fit and timing await Vivado.
+- [Актуальная приёмка Standard 16/30 по ТЗ](docs/STANDARD16_ACCEPTANCE.md): dedicated RX-only board after stock+PMW exceeded the FPGA budget. Area04 fully routed on Pluto with 30 slots, but missed 100 MHz setup. Area05 focuses on reset fanout and scoped ADC/core CDC; physical timing and CDC signoff remain open.
 - [ADI HDL integration](firmware/ADI_HDL_INTEGRATION.md) and [draft BD extension](firmware/pmw_pluto_bd.tcl)
 - [Buildroot](firmware/BUILDROOT_PMW.md)
 - [Epoch register ABI](protocol/EPOCH_CONTROL.md)

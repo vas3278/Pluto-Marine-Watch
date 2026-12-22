@@ -54,7 +54,7 @@ proc unknown {cmd args} { puts [list $cmd {*}$args] }
 
     def test_unmanaged_gray_hook_checks_and_hierarchy(self):
         script = (FIRMWARE / "build_pmw_pluto.tcl").read_text()
-        hook = script.split("puts $ch {\n    # Bound")[1].split("\n  }\n  close $ch")[0]
+        hook = script.split("puts $ch {\n    # Bound")[1].split("\n  }\n  foreach helper")[0]
         self.assertIn("STEPS.OPT_DESIGN.TCL.PRE", script)
         self.assertIn("STEPS.OPT_DESIGN.TCL.POST", script)
         self.assertIn("-hierarchical_depth 12", script)

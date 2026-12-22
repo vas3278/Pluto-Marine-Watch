@@ -74,7 +74,7 @@ module pmw_receiver_controlled #(
  pmw_epoch_reset_cdc reset_inst(.clk(clk),.adc_clk(adc_clk),
  .reset_request(datapath_reset),.reset_ready(reset_ready),.adc_enable(adc_enable));
  pmw_receiver_cdc #(.N(N),.SHIFT(SHIFT),.CHANNELS(CHANNELS),.IQ_CHANNELS(IQ_CHANNELS),
- .PAGE_WORDS(PAGE_WORDS),.FIFO_AW(FIFO_AW),.MASK(MASK),.DIGITAL_MASK(DIGITAL_MASK),.DIGITAL_IDS(DIGITAL_IDS),.DYNAMIC_ROUTES(DYNAMIC_ROUTES),
+ .PAGE_WORDS(PAGE_WORDS),.FIFO_AW(FIFO_AW),.MASK(MASK),.DIGITAL_MASK(DIGITAL_MASK),.DIGITAL_IDS(DIGITAL_IDS),.DYNAMIC_ROUTES(DYNAMIC_ROUTES),.SHARED_ADC_RESET(1),
  .COEFF_FILE(COEFF_FILE),.TWIDDLE_FILE(TWIDDLE_FILE),.AUDIO_FILE(AUDIO_FILE)) receiver_inst(
  .epoch_reset(datapath_reset),.adc_clk(adc_clk),.clk(clk),.adc_enable(adc_enable),
  .adc_valid(adc_valid),.adc_iq(adc_iq),

@@ -1,9 +1,11 @@
 // Dual-clock FIFO. One shared asynchronous epoch reset; local synchronous release.
 // A lost ADC sample invalidates the epoch. No automatic restart or silent drop.
 module pmw_async_iq_fifo #(
- parameter integer ADDR_W=10
+ parameter integer ADDR_W=10,SHARED_ADC_RESET=0
 )(
  input wire epoch_reset, adc_clk, core_clk,
+ input wire shared_adc_reset,
+ output wire adc_reset_local,
  input wire adc_enable, adc_valid,
  input wire [31:0] adc_iq,
  input wire core_ready,
@@ -14,12 +16,18 @@ module pmw_async_iq_fifo #(
  output reg [31:0] core_iq
 );
  localparam integer DEPTH=1<<ADDR_W;
- (* ASYNC_REG="TRUE" *) reg [1:0] adc_reset_pipe,core_reset_pipe;
- always @(posedge adc_clk or posedge epoch_reset)
-   if(epoch_reset) adc_reset_pipe<=2'b11; else adc_reset_pipe<={adc_reset_pipe[0],1'b0};
+ (* ASYNC_REG="TRUE" *) reg [1:0] core_reset_pipe;
+ generate if(SHARED_ADC_RESET) begin: shared_reset
+   assign adc_reset_local=shared_adc_reset;
+ end else begin: independent_reset
+   (* ASYNC_REG="TRUE" *) reg [1:0] adc_reset_pipe;
+   always @(posedge adc_clk or posedge epoch_reset)
+     if(epoch_reset) adc_reset_pipe<=2'b11; else adc_reset_pipe<={adc_reset_pipe[0],1'b0};
+   assign adc_reset_local=adc_reset_pipe[1];
+ end endgenerate
  always @(posedge core_clk or posedge epoch_reset)
    if(epoch_reset) core_reset_pipe<=2'b11; else core_reset_pipe<={core_reset_pipe[0],1'b0};
- wire adc_reset=adc_reset_pipe[1], core_reset=core_reset_pipe[1];
+ wire adc_reset=adc_reset_local, core_reset=core_reset_pipe[1];
  // Keep the synchronous dual-clock array in a physical block RAM.
  (* ram_style="block" *) reg [31:0] storage [0:DEPTH-1];
  reg [ADDR_W:0] wr_binary,wr_gray,rd_binary,rd_gray;

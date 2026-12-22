@@ -6,6 +6,8 @@ module tb_async_iq_fifo;
  reg [31:0] adc_iq=0;
  wire adc_full,adc_armed,adc_overflow,core_fault,core_valid;
  wire [31:0] core_iq;
+ wire shared_adc_reset=1'b0;
+ wire adc_reset_local;
  pmw_async_iq_fifo #(.ADDR_W(4)) dut(.*);
  integer sent=0,received=0,ticks=0;
  reg checking=1,stall=0;

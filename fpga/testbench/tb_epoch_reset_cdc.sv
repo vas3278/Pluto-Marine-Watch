@@ -23,6 +23,20 @@ module tb_epoch_reset_cdc;
    adc_clock_on=1;
    repeat(30) @(negedge clk);
    if(!reset_ready) $fatal(1,"second reset missing");
+   // Complete a start-stop round trip on the core clock while the ADC
+   // remains stopped and never sees reset release. Its old ACK cannot pass.
+   adc_clock_on=0;
+   @(negedge clk);reset_request=0;
+   @(negedge clk);reset_request=1;
+   repeat(17) @(negedge clk);
+   if(reset_ready||adc_enable) $fatal(1,"old ACK reused without ADC release edges");
+   #3;adc_clock_on=1;
+   repeat(5) begin
+     @(posedge adc_clk);#1;
+     if(reset_ready) $fatal(1,"ACK before the full ADC hold");
+   end
+   repeat(20) @(negedge clk);
+   if(!reset_ready||adc_enable) $fatal(1,"fresh ADC ACK missing");
    $display("PASS epoch reset CDC");$finish;
  end
  initial begin #5000;$fatal(1,"timeout");end

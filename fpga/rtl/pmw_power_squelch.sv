@@ -137,6 +137,54 @@ module pmw_power_squelch_pipelined #(
    (valid_pipe[1]&&bin==tag_align.route_id)||(valid_pipe[2]&&bin==tag_sum.route_id)||
    (valid_pipe[3]&&bin==tag_delta.route_id)||(valid_pipe[4]&&bin==tag_limit.route_id)||
    (valid_pipe[5]&&bin==tag_finish.route_id);
+ // Payload has no reset and its enables must not depend on reset. An
+ // in-flight payload may advance at assertion, but the control block
+ // flushes every valid bit and suppresses all architectural writes.
+ always @(posedge clk) begin
+  if(valid&&bin<N&&!route_conflict) begin
+    tag_read.route_id<=bin;tag_read.frame_tag<=frame_index;
+    tag_read.was_seen<=seen[bin];tag_read.was_active<=active_state[bin];
+    tag_read.samples<=sample_count[bin];tag_read.attack<=attack_count[bin];
+    tag_read.quiet<=quiet_count[bin];
+    tag_read.is_contiguous<=0;
+    previous_tag<=prior_frame[bin];expected_previous<=frame_index-HOP;
+    sample_read<=sample_power;power_read<=power_acc[bin];noise_read<=noise_est[bin];
+  end
+  if(valid_pipe[0]) begin
+    tag_align<=tag_read;
+    tag_align.is_contiguous<=tag_read.was_seen&&previous_tag==expected_previous;
+    sample_align<=sample_read;power_align<=power_read;noise_align<=noise_read;
+  end
+  if(valid_pipe[1]) begin
+    tag_sum<=tag_align;
+    if(!tag_align.is_contiguous) begin
+      tag_sum.samples<=0;tag_sum.attack<=0;tag_sum.quiet<=0;
+    end
+    value_sum<=(tag_align.is_contiguous?power_align:58'd0)+sample_align;
+    noise_sum<=tag_align.is_contiguous?noise_align:NOISE_INIT;
+  end
+  if(valid_pipe[2]) begin
+    tag_delta<=tag_sum; value_delta<=value_sum; noise_delta<=noise_sum;
+    open_high<=(noise_pad<<6)+(noise_pad<<5);
+    open_low<=(noise_pad<<2)+noise_pad;
+    delta_value<=$signed({1'b0,value_sum})-$signed({1'b0,noise_sum});
+  end
+  if(valid_pipe[3]) begin
+    tag_limit<=tag_delta;value_limit<=value_delta;noise_limit<=noise_delta;
+    open_limit<=open_high+open_low;
+    below_limit<=({7'd0,value_delta}<<1)<=open_low;
+    delta_negative<=delta_value[58];
+    delta_nonzero<=delta_value!=0;
+    delta_absolute<=delta_value[58]?-delta_value[57:0]:delta_value[57:0];
+  end
+  if(valid_pipe[4]) begin
+    tag_finish<=tag_limit;value_finish<=value_limit;noise_finish<=noise_limit;
+    above_finish<=({7'd0,value_limit}<<4)>=open_limit;
+    below_finish<=below_limit;
+    adapt_finish<=delta_nonzero&&value_limit!=0;
+    noise_adjustment<=delta_negative?-rounded_step:rounded_step;
+  end
+ end
  always @(posedge clk) begin
    if(rst) begin
      seen<=0;active_state<=0;valid_pipe<=0;sequence_fault<=0;
@@ -144,49 +192,6 @@ module pmw_power_squelch_pipelined #(
    end else begin
      if(valid&&(bin>=N||route_conflict)) sequence_fault<=1;
      valid_pipe<={valid_pipe[4:0],valid&&bin<N&&!route_conflict};
-     if(valid&&bin<N&&!route_conflict) begin
-       tag_read.route_id<=bin;tag_read.frame_tag<=frame_index;
-       tag_read.was_seen<=seen[bin];tag_read.was_active<=active_state[bin];
-       tag_read.samples<=sample_count[bin];tag_read.attack<=attack_count[bin];
-       tag_read.quiet<=quiet_count[bin];
-       tag_read.is_contiguous<=0;
-       previous_tag<=prior_frame[bin];expected_previous<=frame_index-HOP;
-       sample_read<=sample_power;power_read<=power_acc[bin];noise_read<=noise_est[bin];
-     end
-     if(valid_pipe[0]) begin
-       tag_align<=tag_read;
-       tag_align.is_contiguous<=tag_read.was_seen&&previous_tag==expected_previous;
-       sample_align<=sample_read;power_align<=power_read;noise_align<=noise_read;
-     end
-     if(valid_pipe[1]) begin
-       tag_sum<=tag_align;
-       if(!tag_align.is_contiguous) begin
-         tag_sum.samples<=0;tag_sum.attack<=0;tag_sum.quiet<=0;
-       end
-       value_sum<=(tag_align.is_contiguous?power_align:58'd0)+sample_align;
-       noise_sum<=tag_align.is_contiguous?noise_align:NOISE_INIT;
-     end
-     if(valid_pipe[2]) begin
-       tag_delta<=tag_sum; value_delta<=value_sum; noise_delta<=noise_sum;
-       open_high<=(noise_pad<<6)+(noise_pad<<5);
-       open_low<=(noise_pad<<2)+noise_pad;
-       delta_value<=$signed({1'b0,value_sum})-$signed({1'b0,noise_sum});
-     end
-     if(valid_pipe[3]) begin
-       tag_limit<=tag_delta;value_limit<=value_delta;noise_limit<=noise_delta;
-       open_limit<=open_high+open_low;
-       below_limit<=({7'd0,value_delta}<<1)<=open_low;
-       delta_negative<=delta_value[58];
-       delta_nonzero<=delta_value!=0;
-       delta_absolute<=delta_value[58]?-delta_value[57:0]:delta_value[57:0];
-     end
-     if(valid_pipe[4]) begin
-       tag_finish<=tag_limit;value_finish<=value_limit;noise_finish<=noise_limit;
-       above_finish<=({7'd0,value_limit}<<4)>=open_limit;
-       below_finish<=below_limit;
-       adapt_finish<=delta_nonzero&&value_limit!=0;
-       noise_adjustment<=delta_negative?-rounded_step:rounded_step;
-     end
      metric_valid<=0;event_start<=0;event_end<=0;gap_detected<=0;
      if(valid_pipe[5]) begin
        seen[commit_id]<=1;prior_frame[commit_id]<=tag_finish.frame_tag;

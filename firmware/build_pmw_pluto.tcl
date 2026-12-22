@@ -39,6 +39,80 @@ proc pmw_emit_ram_report {channel report} {
     }
   }
 }
+# Match exact cell-name suffixes, including literal square brackets.
+# No wildcard endpoint is ever passed to a timing exception.
+proc pmw_cdc_cell {all_cells tail} {
+  set matches {}
+  set tail_parts [split $tail /]
+  foreach item $all_cells {
+    set parts [split [get_property NAME $item] /]
+    if {[lrange $parts end-[expr {[llength $tail_parts]-1}] end] eq $tail_parts} {
+      lappend matches $item
+    }
+  }
+  if {[llength $matches] != 1} {error "PMW CDC: expected exactly one cell for $tail, got $matches"}
+  return [lindex $matches 0]
+}
+proc pmw_cdc_pin {cell ref_pin} {
+  set pins [get_pins -quiet -of_objects $cell -filter [format {REF_PIN_NAME == %s} $ref_pin]]
+  if {[llength $pins] != 1} {error "PMW CDC: expected exactly one $ref_pin pin on $cell"}
+  return [lindex $pins 0]
+}
+proc pmw_cdc_clock_check {cell expected} {
+  set c [get_clocks -quiet -of_objects [pmw_cdc_pin $cell C]]
+  if {[llength $c] != 1 || [get_property NAME $c] ne $expected} {
+    error "PMW CDC: $cell must have exactly the clock $expected; got $c"
+  }
+}
+proc pmw_exact_cdc {audit_file} {
+  set cells [get_cells -quiet -hierarchical -filter {NAME =~ */pmw_rx/inst/*}]
+  set audit [open $audit_file w]
+  puts $audit "Area05 first-stage single-bit CDC: 10 ns datapath; raw epoch assertion only to hold synchronizer PRE pins"
+  foreach {from_tail to_tail from_clock to_clock ref_pin} {
+    {reset_inst/request_token_reg}      {reset_inst/request_token_sync_reg[0]} clk_fpga_0 rx_clk D
+    {reset_inst/adc_reset_ack_reg}      {reset_inst/ack_sync_reg[0]}            rx_clk clk_fpga_0 D
+    {receiver_inst/epoch_failed_reg}    {receiver_inst/fault_sync_reg[0]}       clk_fpga_0 rx_clk D
+    {fifo_inst/core_reset_pipe_reg[1]}  {fifo_inst/core_up_sync_reg[0]}         clk_fpga_0 rx_clk D
+    {reset_inst/hold_sync_reg[1]}       {fifo_inst/adc_up_sync_reg[0]}          rx_clk clk_fpga_0 D
+    {fifo_inst/adc_overflow_reg}        {fifo_inst/overflow_sync_reg[0]}        rx_clk clk_fpga_0 D
+    {control_inst/core_inst/run_enable_reg} {reset_inst/hold_sync_reg[0]}      clk_fpga_0 rx_clk PRE
+    {control_inst/core_inst/run_enable_reg} {reset_inst/hold_sync_reg[1]}      clk_fpga_0 rx_clk PRE
+  } {
+    set dst [pmw_cdc_cell $cells $to_tail]
+    pmw_cdc_clock_check $dst $to_clock
+    if {![string is true -strict [get_property ASYNC_REG $dst]]} {
+      error "PMW CDC: destination lacks ASYNC_REG: $dst"
+    }
+    set sink [pmw_cdc_pin $dst $ref_pin]
+    # Permit the RTL's single-source combinational inversion. A raw reset
+    # source may be replicated by synthesis; require its exact driver role.
+    set drivers [all_fanin -flat -startpoints_only -only_cells -to $sink]
+    if {[llength $drivers] != 1} {
+      error "PMW CDC: unexpected startpoints for $sink: $drivers (expected one $from_tail)"
+    }
+    set src [lindex $drivers 0]
+    set source_name [get_property NAME $src]
+    if {$ref_pin eq "D"} {
+      set expected_src [pmw_cdc_cell $cells $from_tail]
+      if {$source_name ne [get_property NAME $expected_src]} {
+        error "PMW CDC: unexpected startpoints for $sink: $drivers (expected $expected_src)"
+      }
+    } elseif {![regexp {/pmw_rx/inst/.*/control_inst/core_inst/run_enable_reg(_replica(_[0-9]+)?)?$} $source_name]} {
+      error "PMW CDC: unexpected run_enable source for $sink: $source_name"
+    }
+    pmw_cdc_clock_check $src $from_clock
+    if {$ref_pin eq "D"} {
+      set_max_delay -datapath_only -from $src -to $sink 10.0
+      puts $audit "max_delay 10.0 ns $from_clock -> $to_clock: $src -> $sink"
+    } else {
+      # Async assertion is intentional only at the two preset pins of
+      # the local ADC reset synchronizer. Its Q-to-D release stays timed.
+      set_false_path -from $src -to $sink
+      puts $audit "async reset preset only $from_clock -> $to_clock: $src -> $sink"
+    }
+  }
+  close $audit
+}
 proc pmw_build {} {
   if {[version -short] ne "2022.2"} {error "Use Vivado 2022.2 with Zynq-7000 support."}
   set root [file dirname [file normalize [info script]]]
@@ -123,6 +197,10 @@ proc pmw_build {} {
       set_bus_skew -from $src_cells -to $dst 10.0
     }
   }
+  foreach helper {pmw_cdc_cell pmw_cdc_pin pmw_cdc_clock_check pmw_exact_cdc} {
+    puts $ch [list proc $helper [info args $helper] [info body $helper]]
+  }
+  puts $ch [list pmw_exact_cdc [file join $out pmw_cdc_exceptions.rpt]]
   close $ch
   set post_opt [file join $out pmw_post_opt.tcl]
   set ch [open $post_opt w]
@@ -140,6 +218,17 @@ proc pmw_build {} {
   write_checkpoint [file join $out pmw_pluto_routed.dcp]
   report_timing_summary -report_unconstrained -file [file join $out timing_summary.rpt]
   check_timing -verbose -file [file join $out check_timing.rpt]
+  report_timing -delay_type min_max -max_paths 100 -file [file join $out timing_paths_top.rpt]
+  foreach {from to label} {rx_clk clk_fpga_0 adc_to_core clk_fpga_0 rx_clk core_to_adc clk_fpga_0 clk_fpga_0 core_only} {
+    set from_obj [get_clocks -quiet $from]
+    set to_obj [get_clocks -quiet $to]
+    if {[llength $from_obj] != 1 || [llength $to_obj] != 1} {
+      error "Missing expected routed CDC clocks $from -> $to"
+    }
+    report_timing -from $from_obj -to $to_obj -delay_type min_max -max_paths 100 \
+      -file [file join $out timing_paths_${label}.rpt]
+  }
+  report_high_fanout_nets -max_nets 100 -file [file join $out high_fanout.rpt]
   report_route_status -file [file join $out route_status.rpt]
   report_drc -file [file join $out drc.rpt]
   report_utilization -file [file join $out utilization.rpt]

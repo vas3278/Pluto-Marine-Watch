@@ -3,7 +3,7 @@
 // Fault is exported independently of DMA, which may have no complete page.
 module pmw_receiver_cdc #(
  parameter integer N=512,SHIFT=8,CHANNELS=93,IQ_CHANNELS=3,PAGE_WORDS=1024,FIFO_AW=10,
- parameter integer DYNAMIC_ROUTES=0,
+ parameter integer DYNAMIC_ROUTES=0,SHARED_ADC_RESET=0,
  parameter [N-1:0] MASK=0,DIGITAL_MASK=0,
  parameter [CHANNELS-1:0] DIGITAL_IDS=0,
  parameter COEFF_FILE="fir.mem",TWIDDLE_FILE="twiddle.mem",AUDIO_FILE="audio.mem"
@@ -25,6 +25,7 @@ module pmw_receiver_cdc #(
  always @(posedge clk or posedge epoch_reset)
    if(epoch_reset) reset_pipe<=2'b11; else reset_pipe<={reset_pipe[0],1'b0};
  wire rst=reset_pipe[1];
+ wire adc_reset_local;
  wire cdc_fault,core_valid,receiver_fault;
  wire [31:0] core_iq;
  reg epoch_failed;
@@ -36,10 +37,11 @@ module pmw_receiver_cdc #(
  // Return the independent core fault to the ADC domain. A fault terminates
  // acquisition, not an ordinary flow-control pause.
  (* ASYNC_REG="TRUE" *) reg [1:0] fault_sync;
- always @(posedge adc_clk or posedge epoch_reset)
-   if(epoch_reset) fault_sync<=0; else fault_sync<={fault_sync[0],fault};
- pmw_async_iq_fifo #(.ADDR_W(FIFO_AW)) fifo_inst(
+ always @(posedge adc_clk or posedge adc_reset_local)
+   if(adc_reset_local) fault_sync<=0; else fault_sync<={fault_sync[0],epoch_failed};
+ pmw_async_iq_fifo #(.ADDR_W(FIFO_AW),.SHARED_ADC_RESET(SHARED_ADC_RESET)) fifo_inst(
  .epoch_reset(epoch_reset),.adc_clk(adc_clk),.core_clk(clk),
+ .shared_adc_reset(!adc_enable),.adc_reset_local(adc_reset_local),
  .adc_enable(adc_enable&&!fault_sync[1]),.adc_valid(adc_valid),.adc_iq(adc_iq),
  .core_ready(!rst&&!fault),.adc_full(adc_full),.adc_armed(adc_armed),
  .adc_overflow(adc_overflow),.core_fault(cdc_fault),.core_valid(core_valid),.core_iq(core_iq));
