@@ -182,11 +182,10 @@ module pmw_audio_fir_mac_pipelined #(
            coefficient_groups[32*phase_idx+group_idx][16*word_idx+:16]=16'd0;
  end
  end endgenerate
- // One synchronous read on the original pop edge. Payload is never
- // consumed after reset until a fresh pop, so the BRAM latch needs no reset.
- localparam integer JOB_W=W+81;
- (* ram_style="block" *) reg [JOB_W-1:0] job_queue[0:DEPTH-1];
- reg [JOB_W-1:0] job_payload;
+ reg [W-1:0] queue_channel[0:DEPTH-1];
+ reg [63:0] queue_frame[0:DEPTH-1];
+ reg [6:0] queue_pos[0:DEPTH-1],queue_count[0:DEPTH-1];
+ reg [2:0] queue_phase[0:DEPTH-1];
  reg [QW:0] head_ptr,tail_ptr;
  wire contiguous=seen[channel_id]&&(frame_index==expected_frame[channel_id]);
  wire [4:0] tick_now=contiguous?tick_state[channel_id]:0;
@@ -198,20 +197,10 @@ module pmw_audio_fir_mac_pipelined #(
  assign in_ready=channel_id<CHANNELS && (outstanding[channel_id]==0) && (!queue_full||tick_now>=8);
  wire accept=in_valid&&in_ready;
  reg working;
- wire [W-1:0] job_channel;
- wire [63:0] job_frame;
- wire [6:0] job_pos,job_count;
- wire [2:0] job_phase;
- reg [6:0] tap_base;
- assign {job_channel,job_frame,job_pos,job_count,job_phase}=job_payload;
- wire pop_job=!working && head_ptr!=tail_ptr && (!out_valid||out_ready);
- // Simultaneous reads and writes have different addresses: empty cannot
- // pop, and full cannot enqueue (non-job samples may still be accepted).
- always @(posedge clk) begin
-   if(!rst&&accept&&tick_now<8)
-     job_queue[tail_ptr[QW-1:0]]<={channel_id,frame_index,pos_now,count_now,tick_now[2:0]};
-   if(!rst&&pop_job) job_payload<=job_queue[head_ptr[QW-1:0]];
- end
+ reg [W-1:0] job_channel;
+ reg [63:0] job_frame;
+ reg [6:0] job_pos,job_count,tap_base;
+ reg [2:0] job_phase;
  reg signed [47:0] accumulator;
  reg operand_valid,product_valid,pair_valid,sum_valid,finish_valid,abs_valid,round_valid,sign_valid;
  reg read_last,operand_last,product_last,pair_last,sum_last,negative;
@@ -270,7 +259,7 @@ module pmw_audio_fir_mac_pipelined #(
  if(rst) begin
  seen<=0;head_ptr<=0;tail_ptr<=0;working<=0;out_valid<=0;
  for(reset_idx=0;reset_idx<CHANNELS;reset_idx=reset_idx+1) outstanding[reset_idx]<=0;
- tap_base<=0;issue_base<=0;read_valid<=0;accumulator<=0;
+ job_channel<=0;job_frame<=0;job_pos<=0;job_count<=0;job_phase<=0;tap_base<=0;issue_base<=0;read_valid<=0;accumulator<=0;
  operand_valid<=0;product_valid<=0;pair_valid<=0;sum_valid<=0;finish_valid<=0;abs_valid<=0;round_valid<=0;sign_valid<=0;
  end else begin
  if(out_valid&&out_ready) out_valid<=0;
@@ -280,11 +269,21 @@ module pmw_audio_fir_mac_pipelined #(
  history_count[channel_id]<=count_now<64?count_now+1'b1:count_now;
  if(tick_now<8) begin
  outstanding[channel_id]<=1;
+ queue_channel[tail_ptr[QW-1:0]]<=channel_id;
+ queue_frame[tail_ptr[QW-1:0]]<=frame_index;
+ queue_pos[tail_ptr[QW-1:0]]<=pos_now;
+ queue_count[tail_ptr[QW-1:0]]<=count_now;
+ queue_phase[tail_ptr[QW-1:0]]<=tick_now[2:0];
  tail_ptr<=tail_ptr+1'b1;
  tick_state[channel_id]<=tick_now+5'd17;
  end else tick_state[channel_id]<=tick_now-5'd8;
  end
- if(pop_job) begin
+ if(!working && head_ptr!=tail_ptr && (!out_valid||out_ready)) begin
+ job_channel<=queue_channel[head_ptr[QW-1:0]];
+ job_frame<=queue_frame[head_ptr[QW-1:0]];
+ job_pos<=queue_pos[head_ptr[QW-1:0]];
+ job_count<=queue_count[head_ptr[QW-1:0]];
+ job_phase<=queue_phase[head_ptr[QW-1:0]];
  head_ptr<=head_ptr+1'b1;
  working<=1;issue_base<=0;accumulator<=0;
  end

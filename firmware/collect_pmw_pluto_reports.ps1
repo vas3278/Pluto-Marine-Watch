@@ -24,6 +24,24 @@ try {
                 Copy-Item -LiteralPath $log -Destination (Join-Path $stage "$name.log")
             }
         }
+        # Capture the PMW receiver IP's out-of-context synthesis messages and
+        # reports: top-level synth_1 sees only its stub and cannot explain RAM
+        # inference, hierarchy, or DSP mapping within the receiver.
+        $runDirs = @(Get-ChildItem -LiteralPath $runs -Directory)
+        $runDirs | Select-Object -ExpandProperty Name | Sort-Object |
+            Set-Content -LiteralPath (Join-Path $stage 'vivado_run_dirs.txt') -Encoding UTF8
+        $runDirs | Where-Object { $_.Name -like '*pmw_rx*_synth_1' } |
+            ForEach-Object {
+                $runName = $_.Name
+                Get-ChildItem -LiteralPath $_.FullName -File |
+                    Where-Object { $_.Name -eq 'runme.log' -or $_.Name -like '*_utilization_synth.rpt' } |
+                    ForEach-Object {
+                        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stage "${runName}_$($_.Name)")
+                    }
+            }
+    } else {
+        'Vivado run directory is absent.' |
+            Set-Content -LiteralPath (Join-Path $stage 'vivado_run_dirs.txt') -Encoding UTF8
     }
     $tclStatusPath = Join-Path $root 'pmw_board_tcl_status.txt'
     $tclStatus = if (Test-Path -LiteralPath $tclStatusPath -PathType Leaf) {

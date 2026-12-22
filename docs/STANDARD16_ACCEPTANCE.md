@@ -27,6 +27,12 @@ iverilog -g2012 -s tb_fir_mac_stream -s glbl -Ptb_fir_mac_stream.USE_XILINX_DSP=
 vvp hard.vvp
 ```
 
+## Area02 → Area03
+
+Vivado Area02 `9b864bd`: после opt_design 22 607 LUT, 52 RAMB36 + 13 RAMB18 (58,5 BRAM36-экв.), 57 DSP. Placement отказал UTLZ-1 при лимите 17 600 LUT. Сам hard MAC сократился с 2 572 до 16 LUT, FIR в целом с 2 928 до 1 578; одновременно выросла собственная логика receiver_core с 1 205 до 6 410 LUT без изменений числа FF/DSP, ADC FIFO попал в 704 LUTRAM вместо 1 BRAM36, а из памяти состояния shared_metrics исчезли 3 BRAM36. Это признаки изменения mapping, а не доказанная первопричина.
+
+В Area03 возвращены ровно аудиофильтр и shared squelch из Area01 `f91a5d4`; явный FIR DSP48E1 MAC и его тест оставлены из Area02. Остальной RTL, 30 routes / 100 МГц, коэффициенты, PMW2/PMD1 и профиль не менялись. Сборщик отчётов дополнительно забирает имеющиеся текстовые логи и отчёты OOC синтеза `system_pmw_rx_*_synth_1`, где Vivado раскрывает инференс памяти и DSP внутри IP, а не только stub в top-level synth_1. Linked- и post-opt-отчёты RAM дополнительно собираются при наличии команды Vivado; неподдерживаемая диагностика записывает текстовую причину и не меняет результат сборки. Сравнить эти отчёты и linked/opt utilization в новом Vivado, затем подтвердить placement, route, setup/hold и CDC/skew. Отчёт Area02 не доказывает размещение или тайминг Area03. Area03 portable Verilator 5.032 3×800 кадров, 30 routes/100 МГц: все monitor bytes, 26 PMD1 страниц и неполные хвосты побитно совпадают с f91a5d4; independent Python oracle проверил 39 386 records. 81 host PASS, диагностические Tcl/PowerShell mock PASS. Hard MAC и его testbench побайтно прежние (UNISIM proof Area02 сохраняется).
+
 ## Матрица требований и доказательств
 
 | ТЗ | Подтверждено | Что остаётся закрыть |

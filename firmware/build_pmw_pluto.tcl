@@ -26,6 +26,19 @@ proc pmw_bit_gate {} {
   set bad [get_drc_violations -quiet -filter {SEVERITY == Error || SEVERITY == {Critical Warning}}]
   if {[llength $bad]} {error "Routed DRC failed: $bad"}
 }
+# The run hooks execute in separate Vivado processes. Emit a guarded,
+# self-contained diagnostic command without changing synthesis or optimization.
+proc pmw_emit_ram_report {channel report} {
+  puts $channel [list set pmw_ram_report_file $report]
+  puts $channel {
+    if {[catch {report_ram_utilization -file $pmw_ram_report_file} pmw_ram_error]} {
+      puts "RAM utilization diagnostic unavailable: $pmw_ram_error"
+      set pmw_ram_note [open "${pmw_ram_report_file}.error.txt" w]
+      puts $pmw_ram_note $pmw_ram_error
+      close $pmw_ram_note
+    }
+  }
+}
 proc pmw_build {} {
   if {[version -short] ne "2022.2"} {error "Use Vivado 2022.2 with Zynq-7000 support."}
   set root [file dirname [file normalize [info script]]]
@@ -74,6 +87,7 @@ proc pmw_build {} {
   set pre_opt [file join $out pmw_pre_opt.tcl]
   set ch [open $pre_opt w]
   puts $ch [list report_utilization -hierarchical -hierarchical_depth 12 -file [file join $out utilization_linked.rpt]]
+  pmw_emit_ram_report $ch [file join $out pmw_ram_linked.rpt]
   puts $ch {
     # Bound asynchronous Gray data paths without blanket clock exceptions.
     # 10 ns is the faster of the pinned stock RX (16.27 ns) and FCLK0 (10 ns).
@@ -113,6 +127,7 @@ proc pmw_build {} {
   set post_opt [file join $out pmw_post_opt.tcl]
   set ch [open $post_opt w]
   puts $ch [list report_utilization -hierarchical -hierarchical_depth 12 -file [file join $out utilization_optimized.rpt]]
+  pmw_emit_ram_report $ch [file join $out pmw_ram_optimized.rpt]
   close $ch
   set_property STEPS.OPT_DESIGN.TCL.PRE $pre_opt [get_runs impl_1]
   set_property STEPS.OPT_DESIGN.TCL.POST $post_opt [get_runs impl_1]
