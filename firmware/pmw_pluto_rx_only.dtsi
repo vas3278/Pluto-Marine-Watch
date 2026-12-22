@@ -1,0 +1,31 @@
+/*
+ * Inert source include for the pinned ADI Pluto DTS, AFTER the stock board
+ * include. Not a runtime overlay: deletion directives apply at DT build.
+ * Do not enable until board handoff, clocks, RX tuning and recovery are verified.
+ */
+/ {
+	pmw,pluto-rx-only-pl;
+};
+
+&rx_dma {
+	status = "disabled";
+};
+
+&tx_dma {
+	status = "disabled";
+};
+
+&cf_ad9364_dac_core_0 {
+	status = "disabled";
+};
+
+&cf_ad9364_adc_core_0 {
+	/delete-property/ dmas;
+	/delete-property/ dma-names;
+	/delete-property/ adi,axi-decimation-core-available;
+};
+
+&adc0_ad9364 {
+	/* Linux e14e351: keep RX digital tune; skip absent DAC/TX digital tune. */
+	adi,digital-interface-tune-skip-mode = <1>;
+};

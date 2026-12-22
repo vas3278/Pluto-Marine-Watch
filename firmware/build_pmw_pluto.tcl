@@ -54,7 +54,7 @@ proc pmw_build {} {
   set ::env(REQUIRED_VIVADO_VERSION) 2022.2
   set ::env(ADI_HDL_DIR) $hdl
   set ::env(ADI_DISABLE_MESSAGE_SUPPRESION) 1
-  foreach ip {util_cdc util_axis_fifo axi_ad9361 axi_dmac axi_tdd util_pack/util_cpack2 util_pack/util_upack2} {
+  foreach ip {util_cdc util_axis_fifo axi_ad9361 axi_dmac} {
     cd [file join $hdl library $ip]
     set ipname [file tail $ip]
     uplevel #0 [list source [file join [pwd] ${ipname}_ip.tcl]]
@@ -69,30 +69,46 @@ proc pmw_build {} {
   if {![info exists ::pmw_bd_hook_complete]} {error "PMW BD hook was not applied"}
   uplevel #0 {adi_project_files pluto [list system_top.v system_constr.xdc $ad_hdl_dir/library/common/ad_iobuf.v]}
   set_property is_enabled false [get_files *system_sys_ps7_0.xdc]
-  set pmw_cdc_xdc [file join $out pmw_adc_gray.xdc]
-  set pmw_xdc_ch [open $pmw_cdc_xdc w]
-  puts -nonewline $pmw_xdc_ch {# Bound only the asynchronous Gray-pointer data paths. Do not blanket-cut clocks.
-# 10 ns is the faster of the pinned stock RX (16.27 ns) and FCLK0 (10 ns).
-foreach {gray first_stage} {wr_gray wr_sync1 rd_gray rd_sync1} {
-  set src [get_cells -quiet -hierarchical -filter [format {NAME =~ *pmw_rx*/*/%s_reg*} $gray]]
-  set dst [get_cells -quiet -hierarchical -filter [format {NAME =~ *pmw_rx*/*/%s_reg*} $first_stage]]
-  if {[llength $src] != 11 || [llength $dst] != 11} {
-    error "PMW Gray CDC $gray->$first_stage: expected 11 retained flops on each side"
+  # These unmanaged Tcl hooks execute with the linked implementation netlist.
+  # A regular managed XDC does not support foreach/if Tcl control flow.
+  set pre_opt [file join $out pmw_pre_opt.tcl]
+  set ch [open $pre_opt w]
+  puts $ch [list report_utilization -hierarchical -hierarchical_depth 5 -file [file join $out utilization_linked.rpt]]
+  puts $ch {
+    # Bound asynchronous Gray data paths without blanket clock exceptions.
+    # 10 ns is the faster of the pinned stock RX (16.27 ns) and FCLK0 (10 ns).
+    foreach first_stage {wr_sync1 rd_sync1} {
+      set dst [get_cells -quiet -hierarchical -filter [format {NAME =~ *pmw_rx*/*/%s_reg*} $first_stage]]
+      if {[llength $dst] != 11} {
+        error "PMW Gray CDC $first_stage: expected 11 retained synchronizer flops"
+      }
+      set dst_d [get_pins -of_objects $dst -filter {REF_PIN_NAME == D}]
+      if {[llength $dst_d] != 11} {error "PMW Gray CDC $first_stage: missing D endpoints"}
+      # Follow physical drivers rather than relying on a source name: the
+      # identical Gray and binary MSB can be merged in synthesis.
+      set src_q {}
+      foreach dp $dst_d {
+        set net [get_nets -segments -of_objects $dp]
+        set q [get_pins -leaf -of_objects $net -filter {DIRECTION == OUT && REF_PIN_NAME == Q}]
+        if {[llength $q] != 1 || ![string match *pmw_rx* $q]} {
+          error "PMW Gray CDC $first_stage: missing unique PMW flop driver of $dp"
+        }
+        lappend src_q $q
+      }
+      if {[llength [lsort -unique $src_q]] != 11} {
+        error "PMW Gray CDC $first_stage: expected 11 independent source flops"
+      }
+      set_max_delay -datapath_only -from $src_q -to $dst_d 10.0
+      set_bus_skew -from $src_q -to $dst_d 10.0
+    }
   }
-  set src_q [get_pins -of_objects $src -filter {REF_PIN_NAME == Q}]
-  set dst_d [get_pins -of_objects $dst -filter {REF_PIN_NAME == D}]
-  if {[llength $src_q] != 11 || [llength $dst_d] != 11} {
-    error "PMW Gray CDC $gray->$first_stage: missing Q/D endpoints"
-  }
-  set_max_delay -datapath_only -from $src_q -to $dst_d 10.0
-  set_bus_skew -from $src_q -to $dst_d 10.0
-}
-}
-  close $pmw_xdc_ch
-  add_files -fileset constrs_1 -norecurse $pmw_cdc_xdc
-  set pmw_xdc_file [get_files $pmw_cdc_xdc]
-  set_property USED_IN_SYNTHESIS false $pmw_xdc_file
-  set_property PROCESSING_ORDER LATE $pmw_xdc_file
+  close $ch
+  set post_opt [file join $out pmw_post_opt.tcl]
+  set ch [open $post_opt w]
+  puts $ch [list report_utilization -hierarchical -hierarchical_depth 5 -file [file join $out utilization_optimized.rpt]]
+  close $ch
+  set_property STEPS.OPT_DESIGN.TCL.PRE $pre_opt [get_runs impl_1]
+  set_property STEPS.OPT_DESIGN.TCL.POST $post_opt [get_runs impl_1]
   launch_runs impl_1 -to_step route_design -jobs 4
   wait_on_run impl_1
   if {![string match "route_design Complete*" [get_property STATUS [get_runs impl_1]]]} {

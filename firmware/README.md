@@ -18,12 +18,19 @@ receiver runtime, web UI or tests does not change an already running probe.
 4. Only package a bench image after hardware-specific build and timing
    gates succeed. Current scripts are preparation, not a PMW build.
 
-### Full Pluto board input, Standard 30
+### Full Pluto RX-only board input, Standard 30
 
 The receiver core closed 100 MHz out of context at `3928103` (Vivado
 2022.2, setup +0.052 ns and hold +0.041 ns). That checkpoint is reference
 evidence, not a Pluto bitstream. The board build uses the same RTL and
-profile fingerprint, rebuilding against the pinned ADI HDL tree.
+profile fingerprint, rebuilding against the pinned ADI HDL tree. The full
+stock + PMW build was rejected at placement (30,424 LUT, 133 DSP; device
+limits 17,600/80). The RX-only overlay removes the duplicate stock streaming
+paths. Confirm utilization on the complete board, not the standalone core.
+This dedicated image does not expose the original raw-IQ streaming or TX
+DMA paths. Use stock recovery firmware for conventional Pluto streaming.
+Keep RX SPI calibration and the PMW receiver controls; DT must match this
+shell before a bootable image is built.
 
 ```sh
 python firmware/package_pluto_board.py --hdl /path/to/pinned/hdl --out PMW_Pluto_Standard30_Vivado_INPUT.zip
@@ -40,5 +47,6 @@ device-tree work, not an installed overlay. Once the board design has
 been validated, the DT must pair `pmw,profile-id` with
 `pmw,route-capacity = <30>`, and the Standard receiver service must use
 `--standard-capacity 30`. A standalone or full board checkpoint is not
-a flashable image; do not install firmware until the board build and
+a flashable image. The inert RX-only DTS and runtime checks are documented in
+[RX-only host contract](PMW_PLUTO_RX_ONLY_HOST.md); do not install firmware until the board build and
 Linux/DT packaging have been checked.

@@ -50,7 +50,7 @@ RTL requires Icarus; physical FPGA checks require Vivado. Architecture reference
 ## Документация и план
 
 - [TODO.md — подробный рабочий план и критерии приёмки](TODO.md)
-- [Актуальная приёмка Standard 16/30 по ТЗ](docs/STANDARD16_ACCEPTANCE.md)
+- [Актуальная приёмка Standard 16/30 по ТЗ](docs/STANDARD16_ACCEPTANCE.md): dedicated RX-only board after stock+PMW exceeded the FPGA budget.
 - [ADI HDL integration](firmware/ADI_HDL_INTEGRATION.md) and [draft BD extension](firmware/pmw_pluto_bd.tcl)
 - [Buildroot](firmware/BUILDROOT_PMW.md)
 - [Epoch register ABI](protocol/EPOCH_CONTROL.md)

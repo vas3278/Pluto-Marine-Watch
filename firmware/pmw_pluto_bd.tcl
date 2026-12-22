@@ -45,7 +45,7 @@ update_compile_order -fileset sources_1
 # Source after stock BD construction; add pmw_pluto_rx and RTL sources first.
 # No Device Tree activation until Vivado validation and resource signoff.
 if {[llength [get_bd_cells -quiet pmw_rx]] != 0} {error "PMW already added"}
-foreach cell {sys_ps7 axi_ad9361 axi_ad9361_adc_dma axi_ad9361_dac_dma sys_concat_intc} {
+foreach cell {sys_ps7 axi_ad9361 sys_concat_intc} {
   if {[llength [get_bd_cells -quiet $cell]] != 1} {error "unexpected stock BD: $cell"}
 }
 set pmw_xpm_libraries [get_property XPM_LIBRARIES [current_project]]

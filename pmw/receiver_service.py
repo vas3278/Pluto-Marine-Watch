@@ -18,6 +18,7 @@ from .live_audio import LiveAudio
 from .receiver_log import ReceiverLog
 from .receiver_http import handler
 from .plan_builder import STANDARD_CAPACITIES, STANDARD_CHANNELS, build, factory_request
+from .rx_only import verify_rx_only
 from .route_control import stage, verify_device_capacity
 from .dma_adapter import DMAAdapter, records
 from .dma_compact import compact_records
@@ -138,6 +139,7 @@ def main():
     p.add_argument("--machine-port",type=int,default=8091)
     p.add_argument("--plan",type=Path,help="Explicit plan request; restart required")
     p.add_argument("--allow-extended-tuning",action="store_true")
+    p.add_argument("--rx-only-board",action="store_true",help="Require RX-only board DT and verified AD9361 sampling rate/LO")
     p.add_argument("--bench-route-control",type=Path,help="Explicit routes sysfs file for the epoch-controlled DMA bench driver")
     p.add_argument("--confirm-bench-rf-configured",action="store_true",
                    help="Confirm external RF setup matches the plan LO; this service does not retune")
@@ -147,6 +149,8 @@ def main():
     if args.bench_route_control and (args.profile!="standard" or args.input_format!="dma_pages"
                                     or not args.confirm_bench_rf_configured):
         p.error("bench route programming requires Standard, dma_pages and explicit RF setup confirmation")
+    if args.rx_only_board and not args.bench_route_control:
+        p.error("--rx-only-board requires explicit bench route programming")
     if args.confirm_bench_rf_configured and not args.bench_route_control:
         p.error("RF setup confirmation is only used with --bench-route-control")
     plan=json.loads(args.plan.read_text(encoding="utf-8")) if args.plan else factory_request(args.profile,standard_capacity=args.standard_capacity)
@@ -165,6 +169,7 @@ def main():
                     control=Path(f"/sys/dev/char/{os.major(device.st_rdev)}:{os.minor(device.st_rdev)}/routes")
                     if not args.bench_route_control.samefile(control):
                         raise ValueError("route control does not belong to the selected DMA device")
+                    verify_rx_only(service.config,required=args.rx_only_board)
                     verify_device_capacity(control,service.config["hardware_channels"])
                     stage(control,service.config)
             with open(args.input,"rb") as stream:

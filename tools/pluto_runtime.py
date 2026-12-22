@@ -49,6 +49,7 @@ def main():
     p.add_argument("--standard-capacity",type=int,choices=(30,36),default=36)
     p.add_argument("--plan",type=Path,help="Explicit receiver plan request")
     p.add_argument("--allow-extended-tuning",action="store_true")
+    p.add_argument("--rx-only-board",action="store_true")
     p.add_argument("--bench-route-control",type=Path)
     p.add_argument("--confirm-bench-rf-configured",action="store_true")
     p.add_argument("--ui-bind",default="127.0.0.1")
@@ -69,6 +70,7 @@ def main():
             args+=["--input",str(a.input.resolve(strict=True)),"--input-format",a.input_format,
                    "--ui-bind",a.ui_bind,"--profile",a.profile,
                    "--standard-capacity",str(a.standard_capacity)]
+            if a.rx_only_board:args+=["--rx-only-board"]
             if a.plan:args+=["--plan",str(a.plan.resolve(strict=True))]
             if a.allow_extended_tuning:args+=["--allow-extended-tuning"]
             if a.bench_route_control:
@@ -77,7 +79,7 @@ def main():
         elif a.ui_bind!="127.0.0.1":
             raise ValueError("archive-only bench uses SSH forwarding")
         elif (a.plan or a.allow_extended_tuning or a.bench_route_control or
-              a.confirm_bench_rf_configured or a.profile!="standard"):
+              a.confirm_bench_rf_configured or a.rx_only_board or a.profile!="standard"):
             raise ValueError("receiver plan and route options require --input")
         os.chdir(ROOT)
         os.execv(sys.executable,args)
