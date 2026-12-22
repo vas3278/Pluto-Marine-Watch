@@ -125,13 +125,20 @@ module pmw_power_squelch_pipelined #(
  reg [48:0] sample_read,sample_align;
  reg [57:0] power_read,power_align,noise_read,noise_align,noise_sum,noise_delta,noise_limit,noise_finish;
  reg [57:0] value_sum,value_delta,value_limit,value_finish;
- reg signed [58:0] delta_value;
- reg delta_negative,delta_nonzero,below_limit,below_finish,above_finish,adapt_finish;
- reg [57:0] delta_absolute,noise_adjustment;
- reg [64:0] open_high,open_low,open_limit;
+ (* use_dsp="yes" *) reg signed [58:0] delta_value;
+ reg delta_nonzero,below_limit,below_finish,above_finish,adapt_finish;
+ (* use_dsp="yes" *) reg signed [55:0] step_toward_zero;
+ reg signed [55:0] noise_adjustment;
+ (* use_dsp="yes" *) reg [64:0] open_high,open_low,open_limit;
  wire [64:0] noise_pad={7'd0,noise_sum};
- wire [57:0] step_magnitude=delta_negative ? (delta_absolute>>3) : (delta_absolute>>6);
- wire [57:0] rounded_step=step_magnitude==0 ? 58'd1 : step_magnitude;
+ // Negative delta is floored by the signed slice. Correct a remainder
+ // toward zero, except -7..-1 must retain the minimum step of -1.
+ // Positive deltas use /64. Full signed 59-bit delta and signed 56-bit
+ // quotient cover every 58-bit accumulator value, including extremes.
+ wire [55:0] negative_floor=delta_value[58:3];
+ wire negative_remainder=|delta_value[2:0];
+ wire negative_correction=negative_remainder && !(&negative_floor);
+ wire [55:0] step_floor=delta_value[58]?negative_floor:{3'd0,delta_value[58:6]};
  wire [W-1:0] commit_id=tag_finish.route_id;
  wire route_conflict=(valid_pipe[0]&&bin==tag_read.route_id)||
    (valid_pipe[1]&&bin==tag_align.route_id)||(valid_pipe[2]&&bin==tag_sum.route_id)||
@@ -176,16 +183,15 @@ module pmw_power_squelch_pipelined #(
        tag_limit<=tag_delta;value_limit<=value_delta;noise_limit<=noise_delta;
        open_limit<=open_high+open_low;
        below_limit<=({7'd0,value_delta}<<1)<=open_low;
-       delta_negative<=delta_value[58];
        delta_nonzero<=delta_value!=0;
-       delta_absolute<=delta_value[58]?-delta_value[57:0]:delta_value[57:0];
+       step_toward_zero<=step_floor+{55'd0,(delta_value[58]&&negative_correction)};
      end
      if(valid_pipe[4]) begin
        tag_finish<=tag_limit;value_finish<=value_limit;noise_finish<=noise_limit;
        above_finish<=({7'd0,value_limit}<<4)>=open_limit;
        below_finish<=below_limit;
        adapt_finish<=delta_nonzero&&value_limit!=0;
-       noise_adjustment<=delta_negative?-rounded_step:rounded_step;
+       noise_adjustment<=step_toward_zero==0?56'sd1:step_toward_zero;
      end
      metric_valid<=0;event_start<=0;event_end<=0;gap_detected<=0;
      if(valid_pipe[5]) begin
@@ -212,7 +218,7 @@ module pmw_power_squelch_pipelined #(
            end else attack_count[commit_id]<=tag_finish.attack+1'b1;
          end else begin
            attack_count[commit_id]<=0;
-           if(below_finish&&adapt_finish) noise_est[commit_id]<=noise_finish+noise_adjustment;
+           if(below_finish&&adapt_finish) noise_est[commit_id]<=noise_finish+{{2{noise_adjustment[55]}},noise_adjustment};
          end
        end else begin sample_count[commit_id]<=tag_finish.samples+1'b1;power_acc[commit_id]<=value_finish;end
      end

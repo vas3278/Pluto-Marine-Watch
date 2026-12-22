@@ -12,6 +12,21 @@
 
 Vivado 2022.2, `b49fe4a`, профиль Standard 16/30, XC7Z010. BD, синтез, link_design и opt_design завершились; place_design остановился на UTLZ-1. 30 424 LUT из 17 600 (26 547 LUT as Logic), 133 DSP из 80. Это не результат трассировки. Согласована новая RX-only конфигурация, без дублирующих stock RX/TX FIR, DMAC и TDD, с сохранением AD9361 и RX-калибровки, ARM/DDR и одного PMW DMA. RX-only `50bf831` после opt_design: 20 446 LUT, 67 DSP, 49 BRAM36-экв. Сэкономлено 9 978 LUT и 66 DSP; DSP/BRAM помещаются, LUT превышены на 2 846. Вклад PMW 16 308 LUT, AD9361 2 195, прочая обвязка 1 943. Глубокий отчёт: DMA transport 4 203 LUT, входной FIR 2 933, FFT 2 282, голос 3 174. Area01 переносит PCM/IQ слова, metric FIFO и ROM коэффициентов в BRAM, упрощает FIR MAC и убирает дублирующий расчёт мощности FM. 3×800 синтетических кадров на 30 каналах совпали побитово по монитору, 26 PMD1 страницам и неполному хвосту; Vivado должен подтвердить площадь/тайминг и CDC. Оценка +6 BRAM36 пока не измерение. Placement не запущен. Для следующего шага нужен глубокий hierarchy report и экономия в PMW. Gray-pointer ограничения ранее не загрузились: Vivado отклонил foreach в XDC, исправлены на исполняемый Tcl; `50bf831` нашёл и применил ограничения, но выдал 22 предупреждения сегментации Q-стартовых точек. В следующем прогоне используем FF cells, проверяем отсутствие 18-515 и реальный отчёт skew/timing. Stock вариант остаётся в истории; сохранение математического профиля проверяется сравнениями исходников и fingerprint.
 
+## Area01 → Area02 (полная RX-only плата)
+
+Отчёт Area01 `f91a5d4`: 17 958 LUT (16 476 logic), 55 BRAM36-экв. и 47 DSP после opt_design. Предыдущий RX-only: 20 446 LUT, 49 BRAM36, 67 DSP. До размещения не хватает 358 LUT плюс резерв. 18-515 в implementation больше нет; отсутствие предупреждений не заменяет routed CDC/bus skew.
+
+Area02: восемь комплексных MAC входного FIR используют явно DSP48E1 (M или M+P с одним PREG, две DSP на lane). Только синтез Standard использует primitives; переносимая симуляция имеет тот же интерфейс. Точный noise adaptation использует signed quotient с корректировкой отрицательного остатка и min step ±1. Очередь audio metadata использует синхронный packed BRAM на прежнем pop edge (ожидается до двух BRAM36). Старые коэффициенты, FFT/hop, 30 routes, PMW2/PMD1 и профиль не меняются. ТЗ не меняется. Фактическая площадь, 100 МГц и физический CDC ещё не подтверждены.
+
+Проверка Area02: portable RTL Verilator 5.032, 3×800 кадров @100 МГц при 30 маршрутах mixed/all-IQ/all-NFM; полное побитное совпадение с f91a5d4 по monitor и всем 26 полным PMD1 страницам с неполным хвостом. Независимый Python oracle: 9 470 + 23 742 + 6 174 records. 81 host PASS, 52 reference PASS/1 skip; UNISIM DSP48E1 8 192 точных комплексных MAC (stall/reset/extrema), integrated FIR frontend 19 cycles; audio queue 1 280 точных PCM с backpressure и 974 такта/36 голосов; squelch 733 точных метрик, 102 562 граничных случая. Не утверждаем timing/ресурсы из симуляции.
+
+Проверка ветки hard DSP в Icarus с vendor UNISIM из Xilinx/XilinxUnisimLibrary@1c8e05fd1e9a79ceb8b996a0996674122eed086f (verilog/src, DSP48E1.v в unisims): SHA256 DSP48E1.v a98661443ef3a3b41a64d1d26d20326ebc4f229a84e96192c02759e6b9f8b7b5; glbl.v de59a57e3e0091f1b9162d9914dce24c469820a0c5b5a41d1d202d93fae0abdd.
+
+```sh
+iverilog -g2012 -s tb_fir_mac_stream -s glbl -Ptb_fir_mac_stream.USE_XILINX_DSP=1 -o hard.vvp DSP48E1.v glbl.v fpga/rtl/pmw_fir_mac.sv fpga/testbench/tb_fir_mac_stream.sv
+vvp hard.vvp
+```
+
 ## Матрица требований и доказательств
 
 | ТЗ | Подтверждено | Что остаётся закрыть |

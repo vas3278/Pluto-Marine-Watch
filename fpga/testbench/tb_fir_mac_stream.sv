@@ -1,4 +1,5 @@
-module tb_fir_mac_stream;
+`timescale 1ns/1ps
+module tb_fir_mac_stream #(parameter integer USE_XILINX_DSP=0);
     reg clk=0; always #5 clk=~clk;
     reg rst=1,in_valid=0,first=0,last=0;
     reg signed [15:0] sample_i,sample_q,coefficient;
@@ -7,7 +8,7 @@ module tb_fir_mac_stream;
     pmw_fir_mac reference(.clk(clk),.rst(rst),.in_valid(in_valid),.first(first),.last(last),
        .sample_i(sample_i),.sample_q(sample_q),.coefficient(coefficient),
        .out_valid(ref_valid),.sum_i(ref_i),.sum_q(ref_q));
-    pmw_fir_mac_stream #(.TAPS(16)) candidate(.clk(clk),.rst(rst),.in_valid(in_valid),.first(first),.last(last),
+    pmw_fir_mac_stream #(.TAPS(16),.USE_XILINX_DSP(USE_XILINX_DSP)) candidate(.clk(clk),.rst(rst),.in_valid(in_valid),.first(first),.last(last),
        .sample_i(sample_i),.sample_q(sample_q),.coefficient(coefficient),
        .out_valid(new_valid),.sum_i(new_i),.sum_q(new_q));
     integer checked=0,vector_idx,tap_idx,seed=32'h4a85cd7a;
@@ -21,7 +22,7 @@ module tb_fir_mac_stream;
         end
     end
     initial begin
-        repeat(2) @(negedge clk);rst=0;
+        repeat(12) @(negedge clk);rst=0;
         for(vector_idx=0;vector_idx<8192;vector_idx=vector_idx+1) begin
             reset_once=0;
             for(tap_idx=0;tap_idx<16;tap_idx=tap_idx+1) begin
