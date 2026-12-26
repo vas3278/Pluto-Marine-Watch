@@ -50,14 +50,14 @@
     "pmw/receiver_service.py": {
       "destination": "/opt/pmw/pmw/receiver_service.py",
       "old_sha256": "073922fa905cb9a1aa3c07783eeb28d350831a8f38df84d3145b8ef81cedd8c9",
-      "new_sha256": "71019652597ab3024bc37e1be9fef9b20070624e35fda9ddb17eac7da9e0f66a",
-      "bytes": 37645
+      "new_sha256": "e0efdfc4ce9dc6398161587c197c730a5155f014f788bb27e08714b909a7a7d4",
+      "bytes": 38145
     },
     "pmw/relative_map.js": {
       "destination": "/opt/pmw/pmw/relative_map.js",
       "old_sha256": "6912a769fca3210f6f98089611239769813dc50f1f97f65f3e5b9a3afa4eb35d",
-      "new_sha256": "ec08db81f2d342b11576a3a7143d42d96c66ebc2e418e792d1378fe745206d85",
-      "bytes": 7137
+      "new_sha256": "374ef9f493e5a10b2d397a5a2b7f511ffc961a75bb87c910f741b5efb38f921b",
+      "bytes": 8760
     }
   }
 }

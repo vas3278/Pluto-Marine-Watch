@@ -5,6 +5,8 @@
 - Шкала карты 0,5/1/2/5/10/20 NM, Auto с запасом и гистерезисом, вне круга явно учитывается.
 - Очистка полного архива без остановки: запрос из админки после подтверждения, owner writer на границе native DMA page, при давлении отказ, только история голоса/сообщений. Generation/монотонный cursor, активная запись начинает новое событие без прежнего pre-roll. IQ, AIS, SQL, live RX не прерываются. ARM QEMU 16 MB/4831 records: 16,8 ms; физическая длительная приёмка ещё нужна.
 
+- Подписи радиуса на одной линии и HiDPI; архив 200 ms, live без изменения, 24-open-channel regression PCM identical. Отказ от разовой калибровки согласован; новый SQL пока только офлайн исследование на трёх реальных IQ (см. [SQL redesign](docs/SQL_REDESIGN.md)).
+
 
 ## 2026-12-26 — Area06/30 Full Bench (development, RAM only)
 - Exact Area06 PMD1 reset handshake source restored; 100 MHz board result retained.

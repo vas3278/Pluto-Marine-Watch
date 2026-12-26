@@ -189,6 +189,10 @@ class ReceiverService:
             raise ValueError("native reader requires PMD1 DMA pages")
         self.audio.recording_clock_enabled=bool(is_dma_device and input_format=="dma_pages")
         self.audio.startup_mute_samples=2*self.audio.RATE if self.audio.recording_clock_enabled else 0
+        # The 24-open-channel load saturates the single core in real hardware.
+        # Double *archive* packet length (PCM unchanged); direct live still uses
+        # original 10-ms PCM callback and replay keeps the reference packetization.
+        self.audio.chunk_samples=3200 if self.audio.recording_clock_enabled else 1600
         # Only real bench input suppresses retention while no live stream is connected.
         self.live.set_idle_retention(not (is_dma_device and input_format=="dma_pages"))
         if input_format=="dma_pages" and self._prepared_writer is None:
@@ -212,6 +216,8 @@ class ReceiverService:
                 self._prepared_writer=ArchiveProcess(self.log,archive_command)
             else:
                 self._prepared_writer=self.log.ingest_writer()
+                # 24 voice chunks × 6,400 bytes fit in one bounded batch.
+                if self.audio.recording_clock_enabled:self._prepared_writer.MAX_BYTES=256*1024
 
     def _prepare_ais(self,input_format,library):
         if not self.ais_decode:return

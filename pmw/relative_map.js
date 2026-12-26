@@ -85,22 +85,54 @@
   }
   return labels;
  }
+ // One coherent range ruler, not four unrelated fallback label positions.
+ // Prefer the lower-right diagonal; move the whole ruler only if contact or
+ // north markers obscure it. In heavy clutter omit conflicting text, not dots.
+ function ringLabels(range,measure,occupied){
+  const axes=[135,225,45,315];let best=null;
+  for(const angle of axes){
+   const a=angle*rad,dx=Math.sin(a),dy=-Math.cos(a);
+   const full=[];
+   for(let i=1;i<=4;i++){
+    const r=51*i,cx=240+r*dx,cy=240+r*dy;
+    const text=Number((range*i/4).toFixed(3))+' NM',w=Math.ceil(measure(text))+4,h=17;
+    const x=dx>0?cx+7:cx-w-7,y=cy-h/2;
+    const item={x,y,w,h,text,cx,cy,dx,dy};
+    if(x>=5&&y>=5&&x+w<=475&&y+h<=475&&!occupied.some(o=>crowded(item,o))&&!full.some(o=>crowded(item,o)))full.push(item);
+   }
+   if(!best||full.length>best.labels.length)best={angle,labels:full};
+   if(full.length===4)break;
+  }
+  return best;
+ }
+ function prepareCanvas(canvas){
+  // The actual square drawn by object-fit:contain (not the whole panel).
+  // Backing pixels match CSS size × devicePixelRatio; geometry stays in 480 units.
+  const rect=canvas.getBoundingClientRect?.(),side=Math.min(rect?.width||480,rect?.height||480);
+  const dpr=typeof window==='object'?Math.max(1,Math.min(3,window.devicePixelRatio||1)):1;
+  const pixels=Math.max(1,Math.min(2048,Math.round(side*dpr)));
+  if(canvas.width!==pixels||canvas.height!==pixels){canvas.width=pixels;canvas.height=pixels;}
+  const g=canvas.getContext('2d');g.setTransform(pixels/480,0,0,pixels/480,0,0);
+  return g;
+ }
  function draw(canvas,fix,targets,range,mode,wmm,date){
-  const g=canvas.getContext('2d'),origin=reference(fix),angle=orientation(fix,mode,wmm,date);
+  const g=prepareCanvas(canvas),origin=reference(fix),angle=orientation(fix,mode,wmm,date);
   g.clearRect(0,0,480,480);g.fillStyle='#112b36';g.fillRect(0,0,480,480);
   if(!origin)return {origin:null,angle,points:[],labels:[]};
-  g.font='16px system-ui';g.textBaseline='top';
+  g.font='13px system-ui';g.textBaseline='top';g.textAlign='left';
   const points=mapPoints(fix,targets,range,angle.degrees);
   const occupied=[{x:228,y:228,w:24,h:24},...points.map(p=>{const r=Math.hypot(p.x-240,p.y-240)<12?13:6;return{x:p.x-r,y:p.y-r,w:2*r,h:2*r}})];
   const a=-angle.degrees*rad,nx=240+222*Math.sin(a),ny=240-222*Math.cos(a);
+  occupied.push({x:nx-12,y:ny-11,w:24,h:24});
   g.strokeStyle='#58717f';g.lineWidth=1;
-  for(let i=1;i<=4;i++){
-   const r=51*i;g.beginPath();g.arc(240,240,r,0,2*Math.PI);g.stroke();
-   const text=Number((range*i/4).toFixed(2))+' NM',w=g.measureText(text).width+4,h=20;
-   const candidate=[[240+r-w-5,245],[240-r+5,245],[240+5,240-r+5],[240+5,240+r-h-5]].map(([x,y])=>({x,y,w,h})).find(l=>l.x>=5&&l.y>=5&&l.x+l.w<=475&&l.y+l.h<=475&&!occupied.some(o=>crowded(l,o)));
-   if(candidate){g.fillStyle='#112b36';g.fillRect(candidate.x,candidate.y,w,h);g.fillStyle='#a7bccb';g.fillText(text,candidate.x+2,candidate.y+1);occupied.push(candidate)}
-
+  for(let i=1;i<=4;i++){const r=51*i;g.beginPath();g.arc(240,240,r,0,2*Math.PI);g.stroke()}
+  const ruler=ringLabels(range,t=>g.measureText(t).width,occupied);
+  for(const l of ruler.labels){
+   // Tangential tick on each circle, all four labels on the same bearing.
+   g.strokeStyle='#9cb6c1';g.beginPath();g.moveTo(l.cx-4*l.dy,l.cy+4*l.dx);g.lineTo(l.cx+4*l.dy,l.cy-4*l.dx);g.stroke();
+   g.fillStyle='#112b36';g.fillRect(l.x,l.y,l.w,l.h);g.fillStyle='#c9dbe3';g.fillText(l.text,l.x+2,l.y+1);occupied.push(l);
   }
+  g.font='14px system-ui';
   // True north arrow rotated into the displayed frame.
   g.fillStyle='#f8dd91';g.textAlign='center';g.fillText('N',nx,ny-8);g.textAlign='left';
   g.strokeStyle='#f8dd91';g.beginPath();g.moveTo(240+204*Math.sin(a),240-204*Math.cos(a));g.lineTo(240+214*Math.sin(a),240-214*Math.cos(a));g.stroke();
@@ -112,7 +144,7 @@
   g.strokeStyle='#a0e9ce';g.beginPath();g.arc(240,240,7,0,2*Math.PI);g.stroke();g.beginPath();g.moveTo(232,240);g.lineTo(248,240);g.moveTo(240,232);g.lineTo(240,248);g.stroke();
   const labels=placeLabels(points,s=>g.measureText(s).width,occupied);
   for(const l of labels){g.fillStyle='#112b36';g.fillRect(l.x,l.y,l.w,l.h);g.fillStyle='#d5eff7';g.fillText(l.text,l.x+2,l.y+1)}
-  return {origin,angle,points,labels,occupied};
+  return {origin,angle,points,labels,occupied,ruler};
  }
- return {wrap,pos,reference,orientation,relative,visibleTarget,mapPoints,RANGES,autoRange,targetDistances,placeLabels,collide,draw};
+ return {wrap,pos,reference,orientation,relative,visibleTarget,mapPoints,RANGES,autoRange,targetDistances,placeLabels,ringLabels,prepareCanvas,collide,draw};
 });
