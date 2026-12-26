@@ -4,7 +4,7 @@
  const el=id=>document.getElementById(id), player=el('player');
  const LIMIT=.30, STALL=350, LOOKAHEAD=.05, MAX_BYTES=131072;
  const gate=new PMWAudioPresentation.LiveGate();
- let ctx=null,gain=null,tail=0,nodes=new Set(),session=null,seq=0,gaps=0,reason='',maxQueued=0,maxAge=0,frames=0;
+ let ctx=null,gain=null,tail=0,nodes=new Set(),session=null,seq=0,gaps=0,reason='',maxQueued=0,maxAge=0,frames=0,gapReasons=Object.create(null);
  const set=(id,text)=>{if(el(id).textContent!==text)el(id).textContent=text};
  function report(state){
   set('liveStatus',session?('Эфир '+(session.frequency/1e6).toFixed(3)+' МГц · '+state):'Прямой эфир выключен');
@@ -21,7 +21,7 @@
   if(session!==s)return;
   // Only one report/abort per connection, even if a watchdog and decoder race.
   if(s.resetting)return;
-  s.resetting=true;gaps++;reason=why;silence();s.abort?.abort();report('пересинхронизация');
+  s.resetting=true;gaps++;reason=why;gapReasons[why]=(gapReasons[why]||0)+1;silence();s.abort?.abort();report('пересинхронизация');
  }
  function schedule(samples,age,bypass){
   if(!samples.length)return;
@@ -96,7 +96,9 @@
     await new Promise(resolve=>setTimeout(resolve,150));continue;
    }
    await one(s);
-   if(session===s)await new Promise(resolve=>setTimeout(resolve,120));
+   // Reconnect more slowly under receiver pressure, instead of creating a request storm.
+   const delay=reason==='приоритет приёма'?600:120;
+   if(session===s)await new Promise(resolve=>setTimeout(resolve,delay));
   }
  }
  async function start(f){
@@ -104,7 +106,7 @@
   if(window.localReceiverLive?.()===false){window.startArchiveFrequency?.(f);return}
   if(session?.frequency===f&&ctx?.state==='running'){stop();return}
   stop();window.stopAutoListening?.();window.clearChannelHistory?.();player.pause();
-  const s={frequency:f,id:++seq,abort:null,resetting:false};session=s;gaps=0;reason='';maxQueued=maxAge=frames=0;
+  const s={frequency:f,id:++seq,abort:null,resetting:false};session=s;gaps=0;reason='';gapReasons=Object.create(null);maxQueued=maxAge=frames=0;
   set('playing','Эфир '+(f/1e6).toFixed(3)+' МГц');report('подключение');
   try{
    if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();gain=ctx.createGain();gain.connect(ctx.destination)}
@@ -114,7 +116,7 @@
  }
  window.listenFrequency=start;
  window.stopLiveListening=stop;
- window.livePlaybackDiagnostics=()=>({frequency:session?.frequency??null,gaps,reason,frames,maxQueuedMs:maxQueued,maxEstimatedLagMs:maxAge,queuedMs:Math.max(0,(tail-(ctx?.currentTime||0))*1000)});
+ window.livePlaybackDiagnostics=()=>({frequency:session?.frequency??null,gaps,reason,gapReasons:{...gapReasons},frames,maxQueuedMs:maxQueued,maxEstimatedLagMs:maxAge,queuedMs:Math.max(0,(tail-(ctx?.currentTime||0))*1000)});
  el('autoVolume').addEventListener('input',()=>{if(gain)gain.gain.value=Number(el('autoVolume').value)});
  el('liveBypass').addEventListener('change',()=>{if(session)reset(session,'изменение SQL монитора')});
  player.addEventListener('play',()=>{if(session)stop()});

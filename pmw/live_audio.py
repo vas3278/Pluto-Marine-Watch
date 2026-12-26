@@ -13,6 +13,8 @@ class LiveAudio:
         self.cv=Condition()
         self._retain_idle=True
         self._listeners=0
+        self._capacity=capacity
+        self._selected={}  # frequency -> [listeners, dropped cursor, bounded rows]
 
     def set_idle_retention(self,enabled):
         """Bench only: current-head live clients need no idle PCM backlog.
@@ -36,30 +38,49 @@ class LiveAudio:
             self._listeners-=1
             if not self._retain_idle and not self._listeners:self.records.clear()
 
-    def publish(self,frequency_hz,pcm,active):
-        pcm=bytes(pcm)
-        if len(pcm)%2 or len(pcm)>32000:
-            raise ValueError("invalid live PCM block")
+    def subscribe_selected(self,frequency):
+        """Current-head single-route subscriber; never pin other routes."""
         with self.cv:
-            self.cursor+=1
-            if not self._retain_idle and not self._listeners:return
-            self.records.append((self.cursor,frequency_hz,pcm,active,monotonic_ns()//1000000))
-            self.cv.notify_all()
+            if frequency not in self._selected:
+                self._selected[frequency]=[0,self.cursor,deque(maxlen=self._capacity)]
+            self._selected[frequency][0]+=1
+            return self.cursor
+
+    def unsubscribe_selected(self,frequency):
+        with self.cv:
+            st=self._selected[frequency]
+            st[0]-=1
+            if not st[0]:del self._selected[frequency]
+
+    def read_selected(self,frequency,after,timeout=.25):
+        with self.cv:
+            st=self._selected[frequency]
+            rows=st[2]
+            self.cv.wait_for(lambda:bool(rows and rows[-1][0]>after),timeout)
+            # Global cursors are sparse here; unrelated routes are not losses.
+            unread=[]
+            for row in reversed(rows):
+                if row[0]<=after:break
+                unread.append(row)
+            unread.reverse()
+            return st[1],unread
+
+    def publish(self,frequency_hz,pcm,active):
+        self.publish_many(((frequency_hz,pcm,active),))
 
     def publish_many(self,blocks):
-        if not blocks:
-            return
-        # The unlocked test is only a fast-path hint; subscription and
-        # cursor advancement are serialized by the same condition lock.
-        if not self._retain_idle and not self._listeners and isinstance(blocks,(list,tuple)):
+        if not blocks:return
+        # No PCM retention or allocation while an idle bench has no listeners.
+        if not self._retain_idle and not self._listeners and not self._selected and isinstance(blocks,(list,tuple)):
             with self.cv:
-                if not self._retain_idle and not self._listeners:
+                if not self._retain_idle and not self._listeners and not self._selected:
                     for _,pcm,_ in blocks:
                         pcm=bytes(pcm)
                         if len(pcm)%2 or len(pcm)>32000:
                             raise ValueError("invalid live PCM block")
                     self.cursor+=len(blocks)
                     return
+        # Validate before advancing cursors, including on idle paths.
         prepared=[]
         for frequency_hz,pcm,active in blocks:
             pcm=bytes(pcm)
@@ -67,14 +88,23 @@ class LiveAudio:
                 raise ValueError("invalid live PCM block")
             prepared.append((frequency_hz,pcm,active))
         with self.cv:
-            cursor=self.cursor
-            if not self._retain_idle and not self._listeners:
-                self.cursor=cursor+len(prepared)
-                return
+            cursor=self.cursor; self.cursor+=len(prepared)
+            retain=self._retain_idle or self._listeners
+            selected=self._selected
+            if not retain and not selected:return
             published=monotonic_ns()//1000000
-            self.records.extend((cursor+i,*record,published) for i,record in enumerate(prepared,1))
-            self.cursor=cursor+len(prepared)
-            self.cv.notify_all()
+            wake=False
+            for i,record in enumerate(prepared,1):
+                st=selected.get(record[0])
+                if not retain and st is None:continue
+                row=(cursor+i,*record,published)
+                if retain:self.records.append(row)
+                if st is not None:
+                    rows=st[2]
+                    if len(rows)==self._capacity:st[1]=rows[0][0]
+                    rows.append(row)
+                wake=True
+            if wake:self.cv.notify_all()
 
     def latest(self):
         with self.cv:

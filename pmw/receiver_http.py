@@ -24,7 +24,7 @@ from .plan_preview import MAX_PREVIEW_BYTES, catalog, prepare
 
 def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None,
             machine_only=False, status_provider=None, metric_provider=None, receiver_config=None,
-            receiver_priority=False,squelch_provider=None,ais_provider=None,pressure_provider=None,manual_navigation=None,navigation_provider=None,internal_clear=None):
+            receiver_priority=False,squelch_provider=None,ais_provider=None,pressure_provider=None,manual_navigation=None,navigation_provider=None,internal_clear=None,continuous_live=False):
     config=receiver_config
     if config is None and channel_plan is None:
         config=build(factory_request(),allow_extended_tuning=True)
@@ -252,7 +252,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                     subscribed=False
                     try:
                         try:
-                            after=live.subscribe(requested_after)
+                            after=live.subscribe_selected(frequency) if realtime else live.subscribe(requested_after)
                             subscribed=True
                         except ValueError:
                             return self.reply({"error":"invalid live cursor"},409)
@@ -262,11 +262,11 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                         self.send_header("Connection","close")
                         self.end_headers()
                         self.close_connection=True
-                        deadline=time.monotonic()+tail_seconds
-                        while time.monotonic()<deadline:
+                        deadline=None if realtime and continuous_live else time.monotonic()+tail_seconds
+                        while deadline is None or time.monotonic()<deadline:
                             if archive_pressure():
                                 self.wfile.write(encode(dict(type="GAP",cursor=after,reason="receiver_busy")));self.wfile.flush();break
-                            floor,rows=live.read_realtime(after,timeout=.1) if realtime else live.read(after)
+                            floor,rows=live.read_selected(frequency,after,timeout=.1) if realtime else live.read(after)
                             pending=bytearray();stale=False
                             if after<floor:
                                 pending.extend(encode(dict(type="GAP",cursor=floor,reason="live_ring_overrun")))
@@ -294,7 +294,9 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                             self.wfile.write(pending)
                             self.wfile.flush()
                     finally:
-                        if subscribed:live.unsubscribe()
+                        if subscribed:
+                            if realtime:live.unsubscribe_selected(frequency)
+                            else:live.unsubscribe()
                         slots.release()
                     return
                 if url.path=="/api/v1/channels":

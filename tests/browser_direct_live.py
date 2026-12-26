@@ -24,21 +24,23 @@ INIT="""(() => {
 def main():
  req=factory_request(standard_capacity=30)
  cfg=build(req,allow_extended_tuning=True,standard_capacity=30)
- f=next(r["frequency_hz"] for r in cfg["routes"] if r["kind"]=="voice")
+ voice=[r["frequency_hz"] for r in cfg["routes"] if r["kind"]=="voice"]
+ f=voice[0]
  with tempfile.TemporaryDirectory() as d:
   log=ReceiverLog(Path(d)/"ring",1000000)
   svc=ReceiverService(log,req,standard_capacity=30)
   svc.state="adapter_connected"
+  svc.live.set_idle_retention(False)
   pressure={"dma_reader_queued":0}
   def health():return dict(svc.snapshot(),dma_reader_backend="native",dma_reader_stats_age_ms=0,**pressure)
   # A real HTTP live publication loop; synthetic impulses are timestamped
   # at publication, not derived from audio device/air timing.
   tasks=queue.Queue();ticks={};done=threading.Event();stall=threading.Event()
-  original=svc.live.read_realtime
+  original=svc.live.read_selected
   def read(*a,**kw):
    if stall.is_set():stall.clear();time.sleep(.65)
    return original(*a,**kw)
-  svc.live.read_realtime=read
+  svc.live.read_selected=read
   def producer():
    burst=[];deadline=time.monotonic()
    while not done.is_set():
@@ -49,14 +51,14 @@ def main():
     if burst:
      amp=burst.pop(0)
      if amp>=15000:ticks[amp]=time.time()*1000
-     block=struct.pack("<h",amp)+struct.pack("<h",2000)*159
-     svc.live.publish(f,block,True)
-    else:svc.live.publish(f,struct.pack("<h",800)*160,False)
-    deadline+=.01
+     block=struct.pack("<h",amp)+struct.pack("<h",2000)*639
+     svc.live.publish_many([(f,block,True)]+[(other,b"\x00\x01"*640,False) for other in voice[1:]])
+    else:svc.live.publish_many([(f,struct.pack("<h",800)*640,False)]+[(other,b"\x00\x01"*640,False) for other in voice[1:]])
+    deadline+=.04
     done.wait(max(0,deadline-time.monotonic()))
   threading.Thread(target=producer,daemon=True).start()
   with BoundedHTTPServer(("127.0.0.1",0),handler(log,receiver_config=cfg,live=svc.live,status_provider=health,
-             metric_provider=svc.metric_snapshot,squelch_provider=svc.squelch_settings,receiver_priority=True),quiet_requests=True) as server:
+             metric_provider=svc.metric_snapshot,squelch_provider=svc.squelch_settings,receiver_priority=True,continuous_live=True,tail_seconds=.5),quiet_requests=True) as server:
    threading.Thread(target=server.serve_forever,daemon=True).start()
    try:
     with sync_playwright() as pw:
@@ -107,6 +109,7 @@ def main():
       diag=page.evaluate("window.livePlaybackDiagnostics()")
       assert diag["maxQueuedMs"]<=300 and diag["maxEstimatedLagMs"]<=350,diag
       assert not errors,errors
+      assert not svc.live.records, "selected live must not retain global voice backlog"
       assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
       page.locator("#autoStart").click()
       page.wait_for_function("window.livePlaybackDiagnostics().frequency===null && document.querySelector('#autoStart').getAttribute('aria-pressed')==='true'")
