@@ -13,3 +13,13 @@ python firmware/ram_overlay/pack_final.py --base /path/to/pluto_pmw_area06_30_ai
 
 ## Следующая итерация FM auto v2 (ABI 2)
 NEXT_SOURCE_MANIFEST содержит 13 точных исходных путей относительно уже выданного Full Bench, включая новый launcher и pluto_runtime, и отдельно SHA проверенного ARM ELF FM auto v2 (ABI 2, старый v1 несовместим). next_overlay_manifest проверяет только исходники; при команде сборки добавить один ARM ELF, и использовать allowlist двух новых скриптов с сохранённым mode (launcher 0755, tools 0644). Не применять старый pack_final.py без адаптации к Full Bench. Сборка/прошивка целого образа в этой итерации не выполнялась.
+
+## Комплект FM auto v2: RAM и отдельный flash-кандидат
+
+`pack_auto_v2.py` проверяет выданный Full Bench и exact candidate ZIP 1677fab, 13 source paths и один ABI2 ELF. Результат: RAM bundle с безопасным RAM Loader и Flash Tool для подготовки backup; отдельный flash bundle с тем же FIT и разрешённым только `firmware.dfu`. Инструкции: [RAM](../../installation/09_AREA06_AUTO_RAM.md), [первый flash и восстановление](../../installation/10_AREA06_FIRST_FLASH.md).
+
+```sh
+python firmware/ram_overlay/pack_auto_v2.py --base /path/pluto_pmw_area06_30_full_bench.zip --candidate /path/PMW_FM_AUTO_v2_native_candidate.zip --out out
+```
+
+Ни один packer не открывает USB и не пишет устройство. U-Boot 4bdff59 и pinned 90401ce: SF firmware 0x200000/0x1e00000, RAM два target; SF пять target; `dfu_sf` обновляет fit_size по завершении. Flash Tool проверяет реальные targets, backup/его хеши, два чтения firmware, неподменяемость boot/factory, валидную CRC окружения, повторное чтение FIT после записи; только ALT1 разрешён для -D; boot/env/spare/factory не записываются приложением. U-Boot сам сохраняет fit_size. 14 synthetic/mock regression tests в `tests/test_pluto_flash_tool.py`. Физическая USB/flash приёмка пока не проводилась.

@@ -1,0 +1,45 @@
+{
+  "ram": {
+    "name": "pluto_pmw_area06_30_auto_ram.zip",
+    "bytes": 23278381,
+    "sha256": "c111793edc036052925be4c0a9c8b1a173ba8ab92921bc2e4bf28b9ac3fcdaef"
+  },
+  "flash": {
+    "name": "pluto_pmw_area06_30_auto_flash.zip",
+    "bytes": 23277274,
+    "sha256": "5eb5eb19385676317329255d42e082207c02fc9dffc5b59f69173759a4c0a870"
+  },
+  "dfu_sha256": "5d0f4cbcc26503a140c2ad6edc5ccda5154a8f31cc0e4f86809c321d92257dcb",
+  "dfu_bytes": 23791455,
+  "fit_bytes": 23791439,
+  "fit_sha256": "3116279de20af4d746437f9d99f8775d94b1d572f0ce30fd5ac8f15a71ef805f",
+  "available_flash_bytes": 7665841,
+  "rootfs": {
+    "original_entries": 1473,
+    "new_entries": 1476,
+    "unchanged_raw_entries": 1462,
+    "exact_changed_paths": [
+      "opt/pmw/pmw/admin.html",
+      "opt/pmw/pmw/admin_service.py",
+      "opt/pmw/pmw/archive_control.py",
+      "opt/pmw/pmw/audio_events.py",
+      "opt/pmw/pmw/fm_squelch.py",
+      "opt/pmw/pmw/index.html",
+      "opt/pmw/pmw/libpmw_fm_sql.so",
+      "opt/pmw/pmw/local_archive.py",
+      "opt/pmw/pmw/receiver_http.py",
+      "opt/pmw/pmw/receiver_log.py",
+      "opt/pmw/pmw/receiver_service.py",
+      "opt/pmw/pmw/relative_map.js",
+      "opt/pmw/tools/pluto_runtime.py",
+      "usr/libexec/pmw-bench-launch"
+    ]
+  },
+  "source_commit": "1677fabade53fd5564dff345d57777a043f20486",
+  "base_zip_sha256": "aa0c770b3e5347f7a0683415e3402e5363ceb0aaee7c1af7611ebc6a13526bbc",
+  "native_candidate_sha256": "c37836b44f65b6f478efb6c020eb4c2699609af5e511f27c856559433b150582",
+  "packaged_arm_pass": 31,
+  "flash_tool_mock_pass": 14,
+  "physical_ram_verified": false,
+  "flash_written": false
+}
