@@ -44,3 +44,6 @@ python firmware/ram_overlay/pack_auto_speech.py --base /path/pluto_pmw_area06_30
 ```sh
 python firmware/ram_overlay/pack_live_monitor.py --base /path/pluto_pmw_area06_30_auto_speech_ram.zip --out out --revision 4f642ca4e0e98e192fd2584793ded1025268eda7
 ```
+
+### Live Scheduler RAM (последняя проверка перед flash)
+Поверх точного Live Monitor ZIP `2bfc7bc239b21028866bf0c8e4c789777c95cd1fc5aa8415f38d9013920d6695` только `pmw/live_listen.js`. Рецепт и проверка: `python firmware/ram_overlay/pack_live_scheduler.py --base /path/pluto_pmw_area06_30_live_monitor_ram.zip --out out --revision 2d39eef98806e6fad0204ac857cc14aaf62cfc59`. [Тесты](live_scheduler_validation.json), [инструкция](../../installation/14_AREA06_LIVE_SCHEDULER_RAM.md), [хеши результата](live_scheduler_release_evidence.json). 1475/1476 raw CPIO неизменны, FPGA/Linux/DTB и все ELF неизменны. Только RAM, backup tool не разрешает запись нового PMW. Первый flash отдельным пакетом после физической проверки и backup.

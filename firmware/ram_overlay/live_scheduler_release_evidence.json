@@ -1,0 +1,20 @@
+{
+  "ram": {
+    "name": "pluto_pmw_area06_30_live_scheduler_ram.zip",
+    "bytes": 23283260,
+    "sha256": "696aa77fa361399e23330d9a011def278a62d2c529cccf870e761ae94b55a5cb"
+  },
+  "dfu_sha256": "c8bc5e273b60d068e41d5b4fbe88d09283b7ee8ebe319939cd091cd065409dea",
+  "dfu_bytes": 23796367,
+  "fit_sha256": "268f0a18ac802b7f98ea5e14e0d77124ede583f587673f2581ffd61167404044",
+  "fit_bytes": 23796351,
+  "rootfs": {
+    "original_entries": 1476,
+    "new_entries": 1476,
+    "unchanged_raw_entries": 1475,
+    "exact_changed_paths": [
+      "opt/pmw/pmw/live_listen.js"
+    ]
+  }
+}
+

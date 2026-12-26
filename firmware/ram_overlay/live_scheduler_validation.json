@@ -1,0 +1,9 @@
+{
+  "base_zip_sha256": "2bfc7bc239b21028866bf0c8e4c789777c95cd1fc5aa8415f38d9013920d6695",
+  "base_dfu_sha256": "87dda5ec25791bf7ae4237fc410dcdbc8d4717e6028f761b0c128c03c9cb4396",
+  "runtime_paths": ["pmw/live_listen.js"],
+  "physical_qualified": false,
+  "host_tests": {"total":203,"passed":192,"skipped":11},
+  "deterministic_actual_packet_scheduler": {"pcm_samples_per_block":640,"periods_ms":[39.8,40.2],"blocks_per_run":6000,"burst_delay_ms":[75,35],"old_failure_seconds":27.22,"gaps":[0,0],"maximum_queued_ms":[164.73,140.0],"sample_identity":true,"contiguous_schedule":true,"stale_burst_recovery":"PASS","sustained_stale_reconnect_once":"PASS"},
+  "browser": {"version":"Chromium 150.0.7871.100","widths_px":[1280,360],"publication_to_scheduled_output_ms":[[129.5,128.7,129.5],[130.4,131.3,132.5]],"maximum_queued_ms":[142.4,142.3],"raw_jitter_seconds":5,"raw_additional_gaps":0,"raw_additional_reconnects":0,"contiguous_schedule":true,"rf_to_audio_measured":false}
+}
