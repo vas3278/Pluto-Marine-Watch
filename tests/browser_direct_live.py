@@ -15,7 +15,7 @@ INIT="""(() => {
   if(this.buffer){
    const data=this.buffer.getChannelData(0);let peak=0;
    for(const v of data)peak=Math.max(peak,Math.abs(v));
-   window.testStarts.push({peak,scheduled:Date.now()+Math.max(0,(when-this.context.currentTime)*1000),length:data.length});
+   window.testStarts.push({peak,scheduled:Date.now()+Math.max(0,(when-this.context.currentTime)*1000),length:data.length,when,rate:this.playbackRate.value});
   }
   return original.call(this,when,...args);
  };
@@ -36,14 +36,18 @@ def main():
   # A real HTTP live publication loop; synthetic impulses are timestamped
   # at publication, not derived from audio device/air timing.
   tasks=queue.Queue();ticks={};done=threading.Event();stall=threading.Event()
-  subscriptions=[]
+  subscriptions=[];jitter=threading.Event();read_count=0
   subscribe=svc.live.subscribe_selected
   def selected(frequency):
    subscriptions.append(frequency);return subscribe(frequency)
   svc.live.subscribe_selected=selected
   original=svc.live.read_selected
   def read(*a,**kw):
+   nonlocal read_count
    if stall.is_set():stall.clear();time.sleep(.65)
+   if jitter.is_set():
+    read_count+=1
+    if read_count%23==8:time.sleep(.075)
    return original(*a,**kw)
   svc.live.read_selected=read
   def producer():
@@ -114,9 +118,23 @@ def main():
       page.wait_for_function("n=>window.livePlaybackDiagnostics().gaps>n",arg=before,timeout=5000)
       page.wait_for_function("document.querySelector('#liveStatus').textContent.includes('SQL закрыт')",timeout=5000)
       assert log.bounds()==archive_before
+      before_mode=page.evaluate("window.livePlaybackDiagnostics().gaps")
+      raw_start=page.evaluate("window.testStarts.length")
       page.locator("#liveBypass").check()
       page.wait_for_function("document.querySelector('#liveStatus').textContent.includes('без SQL')",timeout=5000)
-      page.wait_for_function("window.testStarts.some(x=>Math.abs(x.peak-800/32768)<.001)",timeout=5000)
+      page.wait_for_function("n=>window.testStarts.slice(n).some(x=>Math.abs(x.peak-800/32768)<.001)",arg=raw_start,timeout=5000)
+      page.wait_for_timeout(400)  # previous SQL stream has time to release its worker
+      assert page.evaluate("window.livePlaybackDiagnostics().gaps")==before_mode
+      subscriptions_before=len(subscriptions)
+      raw_start=page.evaluate("window.testStarts.length")
+      jitter.set()
+      page.wait_for_timeout(5000)
+      jitter.clear()
+      raw=page.evaluate("n=>window.testStarts.slice(n)",raw_start)
+      assert len(raw)>100, len(raw)
+      assert page.evaluate("window.livePlaybackDiagnostics().gaps")==before_mode,page.evaluate("window.livePlaybackDiagnostics()")
+      assert len(subscriptions)==subscriptions_before
+      assert all(abs(raw[i]['when']-raw[i-1]['when']-raw[i-1]['length']/16000/raw[i-1]['rate'])<1e-6 for i in range(1,len(raw))),"raw PCM scheduling not contiguous"
       before=page.evaluate("window.livePlaybackDiagnostics().gaps")
       subscriptions_before=len(subscriptions)
       stall.set()

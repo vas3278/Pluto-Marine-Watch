@@ -31,6 +31,7 @@ jobs:
       - run: node tests/wmm/test_wmm2025.js
       - run: node tests/test_ais_targets_dom.js
       - run: node tests/test_audio_presentation.js
+      - run: node tests/test_live_scheduler.js
       - run: node tests/test_recording_clock_dom.js
         if: matrix.os == 'ubuntu-latest'
         env:

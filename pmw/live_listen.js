@@ -2,16 +2,17 @@
 (() => {
  'use strict';
  const el=id=>document.getElementById(id), player=el('player');
- const LIMIT=.30, STALL=2000, LOOKAHEAD=.05, MAX_BYTES=131072;
+ const LIMIT=.30, STALL=2000, LOOKAHEAD=.05, RAW_LOOKAHEAD=.10, MAX_BYTES=131072;
  const gate=new PMWAudioPresentation.LiveGate();
  let ctx=null,gain=null,tail=0,nodes=new Set(),session=null,seq=0,gaps=0,reason='',maxQueued=0,maxAge=0,frames=0,gapReasons=Object.create(null),pauses=0;
+ let continuous=false,meanLead=null,localResyncs=0,localReconnects=0,underruns=0,droppedBlocks=0,maxRateDelta=0;
  const set=(id,text)=>{if(el(id).textContent!==text)el(id).textContent=text};
  function report(state){
   set('liveStatus',session?('Эфир '+(session.frequency/1e6).toFixed(3)+' МГц · '+state):'Прямой эфир выключен');
   set('liveGaps','Разрывы эфира: '+gaps+(reason?' · '+reason:''));
   el('liveBypass').disabled=!session;
  }
- function silence(){for(const n of nodes){try{n.stop()}catch{}try{n.disconnect()}catch{}}nodes.clear();tail=ctx?.currentTime||0;gate.reset()}
+ function silence(){for(const n of nodes){try{n.stop()}catch{}try{n.disconnect()}catch{}}nodes.clear();tail=0;continuous=false;meanLead=null;gate.reset()}
  function stop(){
   const previous=session;
   if(previous){session=null;previous.abort?.abort();silence();el('liveBypass').checked=false;set('playing','Аудио не выбрано')}
@@ -23,20 +24,47 @@
   if(s.resetting)return;
   s.resetting=true;gaps++;reason=why;gapReasons[why]=(gapReasons[why]||0)+1;silence();s.abort?.abort();report('пересинхронизация');
  }
- function schedule(samples,age,bypass){
-  if(!samples.length)return;
+ // The socket delivers PCM in bursts; the audio clock must not be re-based
+ // on arrival of every packet. Start with a small reservoir, then join blocks
+ // exactly end-to-start. A slow, bounded rate correction covers clock drift
+ // only in the monitor (PCM, archive, FPGA and digital channels are untouched).
+ function localGap(s,why){
+  if(!s.localFault){gaps++;localResyncs++;reason=why;gapReasons[why]=(gapReasons[why]||0)+1;s.localFaultSince=performance.now();}
+  s.localFault=true;silence();report('пересинхронизация: '+why);
+  // A permanently stale socket or clock offset must not leave the monitor
+  // silent forever. Only reconnect when no playable PCM returned for 2 s.
+  if(!s.resetting&&performance.now()-s.localFaultSince>=STALL){
+   s.resetting=true;localReconnects++;s.abort?.abort();report('переподключение к головке');
+  }
+ }
+ function schedule(samples,age,bypass,s){
+  if(!samples.length)return false;
   if(ctx.state!=='running')throw Error('аудиоконтекст остановлен');
-  const start=Math.max(ctx.currentTime+LOOKAHEAD,tail),end=start+samples.length/16000;
-  const queue=end-ctx.currentTime;
-  // Gated guard and one-block lookahead add at most ~90 ms to source age.
-  const effectiveAge=age+queue*1000+(bypass?0:90);
-  if(queue>LIMIT||effectiveAge>350)throw Error('устаревший звук / очередь');
+  const now=ctx.currentTime,lookahead=bypass?RAW_LOOKAHEAD:LOOKAHEAD;
+  const duration=samples.length/16000,guard=bypass?0:90;
+  // Expected SQL silence is not a continuous audio segment and is not a gap.
+  if(continuous&&tail<=now){underruns++;localGap(s,'нехватка звука в буфере');if(s.resetting)return false;}
+  let lead=tail>now?tail-now:lookahead;
+  meanLead=meanLead===null?lead:meanLead*.96+lead*.04;
+  let rate=Math.max(.99,Math.min(1.01,1+(meanLead-lookahead)*.25));
+  let start=now+lead,end=start+duration/rate,queue=end-now;
+  let effectiveAge=age+queue*1000+guard;
+  if(queue>LIMIT||effectiveAge>350){
+   // Local recovery: discard the stale scheduled backlog, not the HTTP
+   // connection. Accept this block only if it can still meet the age limit.
+   localGap(s,'устаревший звук / очередь');
+   if(s.resetting){droppedBlocks++;return false;}
+   rate=1;meanLead=lookahead;start=now+lookahead;end=start+duration;
+   queue=end-now;effectiveAge=age+queue*1000+guard;
+   if(queue>LIMIT||effectiveAge>350){droppedBlocks++;return false;}
+  }
   const buffer=ctx.createBuffer(1,samples.length,16000),out=buffer.getChannelData(0);
   for(let i=0;i<samples.length;i++)out[i]=samples[i]/32768;
-  const node=ctx.createBufferSource();node.buffer=buffer;node.connect(gain);nodes.add(node);
+  const node=ctx.createBufferSource();node.buffer=buffer;node.playbackRate.value=rate;node.connect(gain);nodes.add(node);
   node.onended=()=>{nodes.delete(node);try{node.disconnect()}catch{}};
-  node.start(start);tail=end;frames++;
-  maxQueued=Math.max(maxQueued,queue*1000);maxAge=Math.max(maxAge,effectiveAge);
+  node.start(start);tail=end;frames++;continuous=true;s.localFault=false;
+  maxQueued=Math.max(maxQueued,queue*1000);maxAge=Math.max(maxAge,effectiveAge);maxRateDelta=Math.max(maxRateDelta,Math.abs(rate-1));
+  return true;
  }
  function packet(h,p,s,connection){
   if(h.type==='GAP')throw Error(h.reason==='receiver_busy'?'приоритет приёма':h.reason==='stale_live_audio'?'устаревший поток':'разрыв потока');
@@ -64,15 +92,17 @@
   const offset=now-h.published_ms-h.age_ms;
   connection.minOffset=Math.min(connection.minOffset,offset);
   const age=h.age_ms+Math.max(0,offset-connection.minOffset);
-  if(age>250)throw Error('устаревший поток');
+  if(age>250){droppedBlocks++;localGap(s,'устаревший поток');return;}
   const samples=new Int16Array(p.length/2),v=new DataView(p.buffer,p.byteOffset,p.byteLength);
   for(let i=0;i<samples.length;i++)samples[i]=v.getInt16(i*2,true);
   const bypass=el('liveBypass').checked;
-  for(const block of gate.accept(samples,h.active,bypass))schedule(block,age,bypass);
-  report(bypass?'без SQL':h.active?'SQL открыт':'SQL закрыт');
+  let played=false;
+  for(const block of gate.accept(samples,h.active,bypass))played=schedule(block,age,bypass,s)||played;
+  if(!bypass&&!h.active){continuous=false;meanLead=null;}
+  if(played||!s.localFault)report(bypass?'без SQL':h.active?'SQL открыт':'SQL закрыт');
  }
  async function one(s){
-  const abort=new AbortController();s.abort=abort;s.resetting=false;
+  const abort=new AbortController();s.abort=abort;s.resetting=false;s.localFault=false;
   let timer,reader,buffer=new Uint8Array(0);
   const connection={cursor:-1,minOffset:Infinity};
   const arm=()=>{clearTimeout(timer);timer=setTimeout(()=>reset(s,'задержка сети'),STALL)};
@@ -115,7 +145,7 @@
    }
    await one(s);
    // Reconnect more slowly under receiver pressure, instead of creating a request storm.
-   const delay=reason==='вкладка скрыта'?150:750;
+   const delay=s.switching?0:reason==='вкладка скрыта'?150:750;s.switching=false;
    if(session===s)await new Promise(resolve=>setTimeout(resolve,delay));
   }
  }
@@ -124,7 +154,7 @@
   if(window.localReceiverLive?.()===false){window.startArchiveFrequency?.(f);return}
   if(session?.frequency===f&&ctx?.state==='running'){stop();return}
   stop();window.stopAutoListening?.();window.clearChannelHistory?.();player.pause();
-  const s={frequency:f,id:++seq,abort:null,resetting:false};session=s;gaps=0;reason='';gapReasons=Object.create(null);maxQueued=maxAge=frames=pauses=0;
+  const s={frequency:f,id:++seq,abort:null,resetting:false};session=s;gaps=0;reason='';gapReasons=Object.create(null);maxQueued=maxAge=frames=pauses=localResyncs=localReconnects=underruns=droppedBlocks=maxRateDelta=0;
   set('playing','Эфир '+(f/1e6).toFixed(3)+' МГц');report('подключение');
   try{
    if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();gain=ctx.createGain();gain.connect(ctx.destination)}
@@ -134,9 +164,9 @@
  }
  window.listenFrequency=start;
  window.stopLiveListening=stop;
- window.livePlaybackDiagnostics=()=>({frequency:session?.frequency??null,gaps,reason,gapReasons:{...gapReasons},pauses,frames,maxQueuedMs:maxQueued,maxEstimatedLagMs:maxAge,queuedMs:Math.max(0,(tail-(ctx?.currentTime||0))*1000)});
+ window.livePlaybackDiagnostics=()=>({frequency:session?.frequency??null,gaps,reason,gapReasons:{...gapReasons},pauses,frames,localResyncs,localReconnects,underruns,droppedBlocks,maxPlaybackRateDelta:maxRateDelta,maxQueuedMs:maxQueued,maxEstimatedLagMs:maxAge,queuedMs:Math.max(0,(tail-(ctx?.currentTime||0))*1000)});
  el('autoVolume').addEventListener('input',()=>{if(gain)gain.gain.value=Number(el('autoVolume').value)});
- el('liveBypass').addEventListener('change',()=>{if(session)reset(session,'изменение SQL монитора')});
+ el('liveBypass').addEventListener('change',()=>{if(session){session.switching=true;session.resetting=true;session.localFault=false;silence();session.abort?.abort();report('смена режима SQL')}});
  player.addEventListener('play',()=>{if(session)stop()});
  document.addEventListener('visibilitychange',()=>{if(session&&document.hidden)reset(session,'вкладка скрыта')});
  report('');
