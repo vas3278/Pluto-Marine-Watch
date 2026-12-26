@@ -37,3 +37,6 @@ CROSS_ROOT=/path/to/gcc12-root sh arm/fm_sql/build.sh arm /path/to/libpmw_fm_sql
 python firmware/ram_overlay/pack_auto_speech.py --base /path/pluto_pmw_area06_30_auto_batch_ram.zip --out out --revision d9cb8e1744854f6599354f0607df2e0e6878741b --native /path/to/libpmw_fm_sql_v3_arm.so
 ```
 
+
+### Следующий Auto Speech live monitor (source-only)
+После физической диагностики CH73 новый monitor SQL/raw устраняет лишние HTTP reconnects; для новой RAM упаковки только `pmw/receiver_http.py`, `pmw/live_listen.js`, `pmw/receiver_service.py` поверх точного Auto Speech ZIP `994e491c2d8df8b09511372b5de7c0db66a12919c6e89d7a75e8a42d1d99f4ba` (DFU `464a765909e115f7de8afcf2fc587b620ed8629df38601f3986b37be10ce18ed`). Все остальные CPIO, включая native ELF, FIT FPGA/kernel/DTB, неизменны. Только после команды оператора, RAM-first. См. [результаты диагностики и тестов](../../docs/AREA06_FULL_BENCH.md).

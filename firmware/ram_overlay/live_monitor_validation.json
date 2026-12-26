@@ -1,0 +1,25 @@
+{
+  "base_zip_sha256": "994e491c2d8df8b09511372b5de7c0db66a12919c6e89d7a75e8a42d1d99f4ba",
+  "base_dfu_sha256": "464a765909e115f7de8afcf2fc587b620ed8629df38601f3986b37be10ce18ed",
+  "runtime_paths": ["pmw/live_listen.js", "pmw/receiver_http.py", "pmw/receiver_service.py"],
+  "physical_qualified": false,
+  "host_tests": {"total": 203, "passed": 192, "skipped": 11},
+  "targeted_http_live_tests": 17,
+  "browser": {
+    "version": "Chromium 150.0.7871.100",
+    "widths_px": [1280, 360],
+    "publication_to_scheduled_output_ms": [[130.4, 130.4, 131.4], [135.1, 132.3, 130.5]],
+    "maximum_queued_ms": 131.6,
+    "idle_650ms_stall_reconnects": 0,
+    "pressure_1s_pauses": 1,
+    "pressure_1s_reconnects": 0,
+    "stale_audio_and_raw_stall": "PASS",
+    "rf_to_audio_measured": false
+  },
+  "closed_sql_paced_4s": {
+    "voice_routes": 24, "pcm_samples_per_block": 640,
+    "legacy_frames": 201, "monitor_frames": 16,
+    "legacy_pcm_frames": 101, "monitor_pcm_frames": 0,
+    "legacy_wire_bytes": 152758, "monitor_wire_bytes": 1497
+  }
+}

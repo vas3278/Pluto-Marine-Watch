@@ -48,6 +48,64 @@ class LiveAudioTest(unittest.TestCase):
         live.unsubscribe();live.unsubscribe_selected(f)
         self.assertEqual((len(live.records),len(live._selected)),(0,0))
 
+    def test_monitor_sql_idle_preroll_and_pressure_keep_connection(self):
+        import time
+        with tempfile.TemporaryDirectory() as d:
+            log=ReceiverLog(Path(d)/"ring",100000)
+            live=LiveAudio(32);live.set_idle_retention(False)
+            f=156800000;plan={"channels":[dict(frequency_hz=f,mode="NFM",channel=16)],"status":"test"}
+            pressure={"dma_reader_queued":0,"dma_reader_stats_age_ms":0}
+            def health():return dict(radio="adapter_connected",dma_reader_backend="native",**pressure)
+            server=ThreadingHTTPServer(("127.0.0.1",0),handler(log,channel_plan=plan,live=live,
+                         continuous_live=True,receiver_priority=True,pressure_provider=health))
+            t=threading.Thread(target=server.serve_forever);t.start()
+            base=f"http://127.0.0.1:{server.server_port}/api/v1/listen?frequency_hz={f}&realtime=1&monitor="
+            def sample(v):return bytes([v,0])*640
+            def until(r,kind):
+                for _ in range(30):
+                    h,p=read_frame(r)
+                    if h["type"]==kind:return h,p
+                self.fail("missing "+kind)
+            try:
+                with urlopen(base+"sql",timeout=3) as r:
+                    self.assertEqual(read_frame(r)[0]["type"],"LIVE_STATE")
+                    # Closed PCM is not sent during silence; only liveness.
+                    for k in range(1,9):
+                        live.publish(f,sample(k),False);time.sleep(.035)
+                    h,p=read_frame(r);self.assertEqual((h["type"],p),("LIVE_STATE",b""))
+                    live.publish(f,sample(9),True)
+                    rows=[until(r,"LIVE_PCM") for _ in range(3)]
+                    self.assertEqual([(h["active"],p) for h,p in rows],[(False,sample(7)),(False,sample(8)),(True,sample(9))])
+                    live.publish(f,sample(10),False)
+                    self.assertEqual(until(r,"LIVE_PCM")[1],sample(10))
+                    live.publish(f,sample(11),False);live.publish(f,sample(12),True)
+                    rows=[until(r,"LIVE_PCM") for _ in range(2)]
+                    self.assertEqual([p for h,p in rows],[sample(11),sample(12)])
+                    pressure["dma_reader_queued"]=64
+                    h,p=until(r,"LIVE_PAUSE");self.assertEqual(h["reason"],"receiver_queue")
+                    pressure["dma_reader_queued"]=0
+                    h,p=until(r,"LIVE_STATE")
+                    while h["paused"] is not None:h,p=until(r,"LIVE_STATE")
+                    live.publish(f,sample(13),True)
+                    self.assertEqual(until(r,"LIVE_PCM")[1],sample(13))
+                    stats=server.RequestHandlerClass.monitor_snapshot()
+                    self.assertEqual((stats["connections"],stats["active"],stats["pauses"]),(1,1,1))
+                    self.assertEqual(stats["pause_reasons"],{"receiver_queue":1})
+                    pressure["dma_reader_stats_age_ms"]=250
+                    h,p=until(r,"LIVE_PAUSE");self.assertEqual(h["reason"],"receiver_stats_stale")
+                    pressure["dma_reader_stats_age_ms"]=0
+                    h,p=until(r,"LIVE_STATE")
+                    while h["paused"] is not None:h,p=until(r,"LIVE_STATE")
+                    stats=server.RequestHandlerClass.monitor_snapshot()
+                    self.assertEqual(stats["connections"],1)
+                    self.assertEqual(stats["pause_reasons"],{"receiver_queue":1,"receiver_stats_stale":1})
+                with urlopen(base+"raw",timeout=3) as r:
+                    self.assertEqual(read_frame(r)[0]["type"],"LIVE_STATE")
+                    live.publish(f,sample(42),False)
+                    h,p=until(r,"LIVE_PCM");self.assertEqual((h["active"],p),(False,sample(42)))
+                self.assertEqual(log.bounds()["latest"],0)
+            finally:server.shutdown();t.join();server.server_close()
+
     def test_http_filter_and_gap(self):
         with tempfile.TemporaryDirectory() as d:
             log=ReceiverLog(Path(d)/"rx.sqlite",10000)

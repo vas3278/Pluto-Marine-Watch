@@ -36,6 +36,11 @@ def main():
   # A real HTTP live publication loop; synthetic impulses are timestamped
   # at publication, not derived from audio device/air timing.
   tasks=queue.Queue();ticks={};done=threading.Event();stall=threading.Event()
+  subscriptions=[]
+  subscribe=svc.live.subscribe_selected
+  def selected(frequency):
+   subscriptions.append(frequency);return subscribe(frequency)
+  svc.live.subscribe_selected=selected
   original=svc.live.read_selected
   def read(*a,**kw):
    if stall.is_set():stall.clear();time.sleep(.65)
@@ -83,8 +88,11 @@ def main():
        assert -10<=lag<=350,(lag,amp)
        page.wait_for_timeout(150)
       before=page.evaluate("window.livePlaybackDiagnostics().gaps")
+      subscriptions_before=len(subscriptions)
       stall.set()
-      page.wait_for_function("n=>window.livePlaybackDiagnostics().gaps>n",arg=before,timeout=5000)
+      page.wait_for_timeout(1100)
+      assert page.evaluate("window.livePlaybackDiagnostics().gaps")==before, page.evaluate("window.livePlaybackDiagnostics()")
+      assert len(subscriptions)==subscriptions_before
       page.wait_for_function("document.querySelector('#liveStatus').textContent.includes('SQL закрыт')",timeout=5000)
       tasks.put(28000)
       page.wait_for_function("window.testStarts.some(x=>Math.abs(x.peak-28000/32768)<0.001)",timeout=5000)
@@ -93,6 +101,9 @@ def main():
       before=page.evaluate("window.livePlaybackDiagnostics().gaps")
       pressure["dma_reader_queued"]=100
       page.wait_for_function("n=>window.livePlaybackDiagnostics().gaps>n",arg=before,timeout=5000)
+      page.wait_for_timeout(1000)
+      assert page.evaluate("window.livePlaybackDiagnostics().gaps")==before+1
+      assert len(subscriptions)==subscriptions_before
       pressure["dma_reader_queued"]=0
       page.wait_for_function("document.querySelector('#liveStatus').textContent.includes('SQL закрыт')",timeout=5000)
       # Force an unrealistic accumulated network burst; it must not queue
@@ -106,6 +117,12 @@ def main():
       page.locator("#liveBypass").check()
       page.wait_for_function("document.querySelector('#liveStatus').textContent.includes('без SQL')",timeout=5000)
       page.wait_for_function("window.testStarts.some(x=>Math.abs(x.peak-800/32768)<.001)",timeout=5000)
+      before=page.evaluate("window.livePlaybackDiagnostics().gaps")
+      subscriptions_before=len(subscriptions)
+      stall.set()
+      page.wait_for_function("n=>window.livePlaybackDiagnostics().gaps>n",arg=before,timeout=5000)
+      page.wait_for_function("document.querySelector('#liveStatus').textContent.includes('без SQL')",timeout=5000)
+      assert len(subscriptions)==subscriptions_before
       diag=page.evaluate("window.livePlaybackDiagnostics()")
       assert diag["maxQueuedMs"]<=300 and diag["maxEstimatedLagMs"]<=350,diag
       assert not errors,errors

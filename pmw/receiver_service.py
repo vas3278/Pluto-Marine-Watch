@@ -687,6 +687,8 @@ def main():
             diagnostics=getattr(server,"diagnostics",None)
             if diagnostics is not None:
                 status[key]=diagnostics()
+        monitor_snapshot=getattr(ui.RequestHandlerClass,"monitor_snapshot",None)
+        if monitor_snapshot is not None:status["live_transport"]=monitor_snapshot()
         return status
 
     archive_clear_token=None

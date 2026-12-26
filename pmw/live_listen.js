@@ -2,9 +2,9 @@
 (() => {
  'use strict';
  const el=id=>document.getElementById(id), player=el('player');
- const LIMIT=.30, STALL=350, LOOKAHEAD=.05, MAX_BYTES=131072;
+ const LIMIT=.30, STALL=2000, LOOKAHEAD=.05, MAX_BYTES=131072;
  const gate=new PMWAudioPresentation.LiveGate();
- let ctx=null,gain=null,tail=0,nodes=new Set(),session=null,seq=0,gaps=0,reason='',maxQueued=0,maxAge=0,frames=0,gapReasons=Object.create(null);
+ let ctx=null,gain=null,tail=0,nodes=new Set(),session=null,seq=0,gaps=0,reason='',maxQueued=0,maxAge=0,frames=0,gapReasons=Object.create(null),pauses=0;
  const set=(id,text)=>{if(el(id).textContent!==text)el(id).textContent=text};
  function report(state){
   set('liveStatus',session?('Эфир '+(session.frequency/1e6).toFixed(3)+' МГц · '+state):'Прямой эфир выключен');
@@ -41,6 +41,19 @@
  function packet(h,p,s,connection){
   if(h.type==='GAP')throw Error(h.reason==='receiver_busy'?'приоритет приёма':h.reason==='stale_live_audio'?'устаревший поток':'разрыв потока');
   if(h.type==='LIVE_CURSOR')return;
+  const labels={receiver_queue:'очередь DMA',receiver_stats_stale:'статистика DMA устарела',live_ring_overrun:'разрыв потока',stale_live_audio:'устаревший поток'};
+  if(h.type==='LIVE_PAUSE'){
+   if(!Number.isSafeInteger(h.cursor))throw Error('неверный пакет эфира');
+   connection.cursor=Math.max(connection.cursor,h.cursor);connection.minOffset=Infinity;
+   pauses++;gaps++;reason=labels[h.reason]||'приоритет приёма';
+   gapReasons[reason]=(gapReasons[reason]||0)+1;silence();report('пауза: '+reason);return;
+  }
+  if(h.type==='LIVE_STATE'){
+   if(h.paused){report('пауза: '+(labels[h.paused]||'приоритет приёма'));return;}
+   if(h.active===null){report('ожидание PCM');return;}
+   if(!h.active&&!el('liveBypass').checked)connection.minOffset=Infinity;
+   report(el('liveBypass').checked?'без SQL':h.active?'SQL открыт':'SQL закрыт');return;
+  }
   if(h.type!=='LIVE_PCM'||h.frequency_hz!==s.frequency||h.sample_rate_hz!==16000||typeof h.active!=='boolean'||p.length%2||
      !Number.isSafeInteger(h.cursor)||h.cursor<=connection.cursor)throw Error('неверный пакет эфира');
   connection.cursor=h.cursor;
@@ -60,20 +73,25 @@
  }
  async function one(s){
   const abort=new AbortController();s.abort=abort;s.resetting=false;
-  let timer,reader,started=performance.now(),gotData=false,buffer=new Uint8Array(0);
+  let timer,reader,buffer=new Uint8Array(0);
   const connection={cursor:-1,minOffset:Infinity};
   const arm=()=>{clearTimeout(timer);timer=setTimeout(()=>reset(s,'задержка сети'),STALL)};
   try{
    arm();
-   const r=await fetch('/api/v1/listen?frequency_hz='+s.frequency+'&realtime=1',{cache:'no-store',signal:abort.signal});
-   if(!r.ok)throw Error(r.status===503?'приоритет приёма':'HTTP '+r.status);
+   const r=await fetch('/api/v1/listen?frequency_hz='+s.frequency+'&realtime=1&monitor='+(el('liveBypass').checked?'raw':'sql'),{cache:'no-store',signal:abort.signal});
+   if(!r.ok){
+     let code='HTTP '+r.status;
+     if(r.status===503){
+      try{const b=await r.json();code=({receiver_busy:'приоритет приёма',server_busy:'HTTP занят',stream_capacity:'лимит потоков'})[b.error]||code}catch{}
+     }
+     throw Error(code);
+    }
    if(!r.body)throw Error('нет потока');
    reader=r.body.getReader();
    while(session===s&&!abort.signal.aborted){
     const {value,done}=await reader.read();
     if(done)throw Error('переподключение к головке');
     if(!value?.length)continue;
-    if(!gotData){gotData=true;if(performance.now()-started>300)throw Error('медленное подключение')}
     arm();
     if(buffer.length+value.length>MAX_BYTES)throw Error('переполнение сети');
     const all=new Uint8Array(buffer.length+value.length);all.set(buffer);all.set(value,buffer.length);buffer=all;
@@ -97,7 +115,7 @@
    }
    await one(s);
    // Reconnect more slowly under receiver pressure, instead of creating a request storm.
-   const delay=reason==='приоритет приёма'?600:120;
+   const delay=reason==='вкладка скрыта'?150:750;
    if(session===s)await new Promise(resolve=>setTimeout(resolve,delay));
   }
  }
@@ -106,7 +124,7 @@
   if(window.localReceiverLive?.()===false){window.startArchiveFrequency?.(f);return}
   if(session?.frequency===f&&ctx?.state==='running'){stop();return}
   stop();window.stopAutoListening?.();window.clearChannelHistory?.();player.pause();
-  const s={frequency:f,id:++seq,abort:null,resetting:false};session=s;gaps=0;reason='';gapReasons=Object.create(null);maxQueued=maxAge=frames=0;
+  const s={frequency:f,id:++seq,abort:null,resetting:false};session=s;gaps=0;reason='';gapReasons=Object.create(null);maxQueued=maxAge=frames=pauses=0;
   set('playing','Эфир '+(f/1e6).toFixed(3)+' МГц');report('подключение');
   try{
    if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();gain=ctx.createGain();gain.connect(ctx.destination)}
@@ -116,7 +134,7 @@
  }
  window.listenFrequency=start;
  window.stopLiveListening=stop;
- window.livePlaybackDiagnostics=()=>({frequency:session?.frequency??null,gaps,reason,gapReasons:{...gapReasons},frames,maxQueuedMs:maxQueued,maxEstimatedLagMs:maxAge,queuedMs:Math.max(0,(tail-(ctx?.currentTime||0))*1000)});
+ window.livePlaybackDiagnostics=()=>({frequency:session?.frequency??null,gaps,reason,gapReasons:{...gapReasons},pauses,frames,maxQueuedMs:maxQueued,maxEstimatedLagMs:maxAge,queuedMs:Math.max(0,(tail-(ctx?.currentTime||0))*1000)});
  el('autoVolume').addEventListener('input',()=>{if(gain)gain.gain.value=Number(el('autoVolume').value)});
  el('liveBypass').addEventListener('change',()=>{if(session)reset(session,'изменение SQL монитора')});
  player.addEventListener('play',()=>{if(session)stop()});

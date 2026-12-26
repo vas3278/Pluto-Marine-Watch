@@ -9,6 +9,7 @@ import socket
 import sqlite3
 import threading
 import time
+from collections import deque
 from http.server import BaseHTTPRequestHandler
 from .http_admission import BoundedHTTPServer
 from urllib.parse import urlsplit, parse_qs, unquote
@@ -34,6 +35,8 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
     plan_status=config["status"] if config is not None else channel_plan.get("status")
     voice_frequencies={c["frequency_hz"] for c in configured if route_kind(c["mode"])=="voice"}
     slots=threading.BoundedSemaphore(max_streams)
+    monitor_lock=threading.Lock()
+    monitor_stats=dict(connections=0,active=0,wire_bytes=0,writes=0,pauses=0,pause_reasons={})
     def archive_pressure():
         provider=pressure_provider or status_provider
         if not receiver_priority or not provider:
@@ -42,6 +45,16 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
         age=state.get("dma_reader_stats_age_ms")  # Optional for other status providers.
         return (state.get("radio")=="adapter_connected" and state.get("dma_reader_backend")=="native"
                 and (state.get("dma_reader_queued",0)>=64 or (age is not None and age>=250)))
+    def live_pressure_reason():
+        provider=pressure_provider or status_provider
+        if not receiver_priority or not provider:return None
+        state=provider()
+        if state.get("radio")!="adapter_connected" or state.get("dma_reader_backend")!="native":return None
+        if state.get("dma_reader_queued",0)>=64:return "receiver_queue"
+        age=state.get("dma_reader_stats_age_ms")
+        if age is not None and age>=250:return "receiver_stats_stale"
+        return None
+
     def check_archive_pressure():
         if archive_pressure():raise ReceiverBusy()
     workspace=LocalArchive(log,device_id,configured,metric_provider,archive_pressure)
@@ -53,6 +66,100 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
         return navigation_fix(configured_fix["position"],configured_fix["source"],
                               navigation_provider() if navigation_provider else None)
     class Handler(BaseHTTPRequestHandler):
+        @staticmethod
+        def monitor_snapshot():
+            with monitor_lock:
+                return dict(monitor_stats,pause_reasons=dict(monitor_stats["pause_reasons"]))
+
+        def selected_monitor(self,frequency,after,raw):
+            """New opt-in current-head flow. Quiet PCM is kept only for the
+            next opening; no quiet network/audio work, no reconnect on pressure.
+            Legacy listeners keep the original wire contract."""
+            quiet=deque(maxlen=16)
+            active=False
+            known=False
+            paused=None
+            last_send=0.0
+            last_pcm_cursor=after
+            def emit(records):
+                nonlocal last_send
+                data=b"".join(records)
+                self.wfile.write(data);self.wfile.flush()
+                last_send=time.monotonic()
+                with monitor_lock:
+                    monitor_stats["wire_bytes"]+=len(data);monitor_stats["writes"]+=1
+            def state():
+                return encode(dict(type="LIVE_STATE",cursor=after,active=active if known else None,paused=paused))
+            def mark(reason,cursor):
+                nonlocal active,paused,known
+                quiet.clear();active=False;known=False
+                if paused!=reason:
+                    paused=reason
+                    with monitor_lock:
+                        monitor_stats["pauses"]+=1
+                        counts=monitor_stats["pause_reasons"];counts[reason]=counts.get(reason,0)+1
+                    emit([encode(dict(type="LIVE_PAUSE",cursor=cursor,reason=reason))])
+            def frame(row):
+                cursor,freq,pcm,opened,published=row
+                age=max(0,time.monotonic_ns()//1000000-published)
+                return encode(dict(type="LIVE_PCM",cursor=cursor,frequency_hz=freq,active=opened,
+                                   sample_rate_hz=16000,published_ms=published,age_ms=age),pcm)
+            # Ensure headers and one initial liveness marker arrive promptly.
+            emit([state()])
+            while True:
+                reason=live_pressure_reason()
+                if reason:
+                    after=live.latest()
+                    mark(reason,after)
+                    if time.monotonic()-last_send>=.25:emit([state()])
+                    time.sleep(.2)
+                    continue
+                floor,rows=live.read_selected(frequency,after,timeout=.1)
+                # Recheck after a potentially slow wait, before any audio write.
+                reason=live_pressure_reason()
+                if reason:
+                    after=live.latest();mark(reason,after);continue
+                if after<floor:
+                    after=live.latest();mark("live_ring_overrun",after);continue
+                if paused is not None:
+                    # Drop pre-pause samples and let new, current PCM arrive.
+                    after=live.latest();paused=None;emit([state()]);continue
+                pending=[]
+                sent_cursor=last_pcm_cursor
+                now=time.monotonic_ns()//1000000
+                failed=False
+                for row in rows:
+                    after=row[0]
+                    opened=row[3]
+                    if now-row[4]>250:
+                        quiet.clear()
+                        if raw or opened or active:
+                            after=live.latest();mark("stale_live_audio",after);failed=True;break
+                        continue  # silence is not audible loss
+                    known=True
+                    if raw:
+                        pending.append(frame(row));sent_cursor=row[0];active=opened
+                    elif opened:
+                        if not active:
+                            # Exact last 80 ms, or the available fresh subset.
+                            pending.extend(frame(q) for q in quiet if q[0]>sent_cursor and now-q[4]<=250)
+                            quiet.clear()
+                        pending.append(frame(row));sent_cursor=row[0];active=True
+                    else:
+                        if active:
+                            # First closed block releases the browser's last
+                            # pending voice block and starts its edge fade.
+                            pending.append(frame(row));sent_cursor=row[0];active=False
+                            quiet.clear()
+                        quiet.append(row)
+                        while len(quiet)>1 and sum(len(q[2]) for q in list(quiet)[1:])>=2560:
+                            quiet.popleft()
+                    if len(pending)>32:
+                        after=live.latest();mark("live_ring_overrun",after);failed=True;break
+                if failed:continue
+                if pending:emit(pending);last_pcm_cursor=sent_cursor
+                elif time.monotonic()-last_send>=.25:emit([state()])
+
         def setup(self):
             super().setup()
             self.connection.settimeout(5)
@@ -245,7 +352,11 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                     realtime=query.get("realtime",["0"])==["1"]
                     if realtime and (not frequency or "after" in query):
                         return self.reply({"error":"realtime requires a selected voice and current head"},400)
-                    if archive_pressure():return self.reply({"error":"receiver_busy"},503)
+                    monitor=query.get("monitor",[""])[0]
+                    if monitor and (monitor not in ("sql","raw") or not realtime):
+                        return self.reply({"error":"invalid monitor mode"},400)
+                    if not continuous_live:monitor=""  # finite legacy host fixture
+                    if not monitor and archive_pressure():return self.reply({"error":"receiver_busy"},503)
                     requested_after=int(query["after"][0]) if "after" in query else None
                     if not slots.acquire(blocking=False):
                         return self.reply({"error":"stream_capacity"},503)
@@ -262,6 +373,13 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                         self.send_header("Connection","close")
                         self.end_headers()
                         self.close_connection=True
+                        if monitor:
+                            with monitor_lock:
+                                monitor_stats["connections"]+=1;monitor_stats["active"]+=1
+                            try:self.selected_monitor(frequency,after,monitor=="raw")
+                            finally:
+                                with monitor_lock:monitor_stats["active"]-=1
+                            return
                         deadline=None if realtime and continuous_live else time.monotonic()+tail_seconds
                         while deadline is None or time.monotonic()<deadline:
                             if archive_pressure():
