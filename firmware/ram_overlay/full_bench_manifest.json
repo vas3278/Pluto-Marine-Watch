@@ -1,0 +1,158 @@
+{
+  "revision": "339dd7ed409d5852c062d44f20b9d193f1084ddd",
+  "profile_id": "0xe2a50b68",
+  "core_clock_mhz": 100,
+  "hardware_channels": 30,
+  "payload": {
+    "fdt@1": {
+      "bytes": 22797,
+      "sha256": "2e93f0bee849c4eaeb228acd138dfd01349044f619fccca5fd6aa21307e46a49"
+    },
+    "fdt@2": {
+      "bytes": 22873,
+      "sha256": "cb5f0b37e36f2f0760e258420c0e2bcbb469ba0bcc447ba0745bc4820d17d8bf"
+    },
+    "fdt@3": {
+      "bytes": 24716,
+      "sha256": "f5ccfe612dafb508da690dc4c82cdc30110ea5e2821cd9bb1b644fb580293113"
+    },
+    "fpga@1": {
+      "bytes": 2083846,
+      "sha256": "120386f839535e9da3405acbc6cf516e4e965f8589f3a39abf4b45a01e59e432"
+    },
+    "linux_kernel@1": {
+      "bytes": 4432968,
+      "sha256": "951558d0462e124cb2177987dcab669b161dd8a1d252f4e76379f725898cad55"
+    },
+    "ramdisk@1": {
+      "bytes": 17188160,
+      "sha256": "c83569459894d2a5d6ed9187fef07ff0c7e6d182bace445273591e3450cf20c0"
+    }
+  },
+  "fit_bytes": 23779231,
+  "dfu_bytes": 23779247,
+  "dfu_sha256": "0cc0375b1c64d6f4ba698c9477be0329d7a12852efed92ec7042723c97430b66",
+  "timing_initial": {
+    "WNS": -0.265,
+    "WHS": 0.021
+  },
+  "timing_postopt": {
+    "WNS": 0.009,
+    "WHS": 0.021,
+    "WPWS": 0.264,
+    "setup_failing_endpoints": 0,
+    "hold_failing_endpoints": 0
+  },
+  "postopt": {
+    "routed_nets": 28117,
+    "route_errors": 0,
+    "lut": 13155,
+    "bram36_equivalent": 59,
+    "dsp": 47,
+    "critical_cdc": 0,
+    "drc_errors": 0,
+    "gray_bus_skew_ns": [
+      1.283,
+      1.008
+    ],
+    "gray_skew_limit_ns": 10,
+    "no_clock": 0,
+    "unconstrained_internal": 0,
+    "no_input_delay": 16,
+    "no_output_delay": 8
+  },
+  "runtime_files": {
+    "opt/pmw/pmw/receiver_service.py": "073922fa905cb9a1aa3c07783eeb28d350831a8f38df84d3145b8ef81cedd8c9",
+    "opt/pmw/pmw/dma_ingest_native.py": "fedd0d79f99f50e5454aa7e97771e38aa9334890df3d81dab19bfb5ee2accad5",
+    "opt/pmw/pmw/libpmw_dma_ingest.so": "9414c31a5bffebfd9387e918685793203947b4b40c140a0b5b146564bd019808",
+    "opt/pmw/pmw/admin.html": "868655a89b3187fc84cbaf4f71b5e3fb51228aa6b6aedba10ec9d7b55fd01a39",
+    "opt/pmw/pmw/admin_service.py": "216342e99ec1cf566ee7d8741e8cf3fcea17402d378a8ae073fe758f37e12482",
+    "opt/pmw/pmw/iq_capture.py": "c4c9bf404a6805cdf8674eb9f3884b5f7ffdc3edc3a971c2d88ad99eaba61660",
+    "opt/pmw/pmw/ais_rx_native.py": "71c6e233b7d3c9dc12cc17c002f0e9695740fa055afcc39009b1a38f328182e3",
+    "opt/pmw/pmw/ais_targets.js": "12b2b3bf67e5f5dc183a58e854758a0d52469137abb4faa463217d500b733fac",
+    "opt/pmw/pmw/ais_targets.py": "bffb21b3dec7a40239dddf986b8748cc19acc2a45d6f7e0b53327d8cf5d75200",
+    "opt/pmw/pmw/audio_archive.py": "8557a6a5adce409aee050062f50318948ac777323885f8ac5011d83d9bc51643",
+    "opt/pmw/pmw/audio_presentation.js": "c850a89fa839b772c3788876eb7b7d79e3103ff9c89b61b51ce5f468df92d21b",
+    "opt/pmw/pmw/auto_listen.js": "c5ac90fe589b21d741acf7513a006d3f70c52feb79c0be56335ae97dd10ce63a",
+    "opt/pmw/pmw/channel_history.js": "ed51f8ca9003c99c16ec668602394a9f4d90807e4efd16746d921359c4348779",
+    "opt/pmw/pmw/desktop_archive.py": "0f9ba981f9bffe31c954a9420b6fba2dc451ca838f13ce9a5fa4fc9569b19508",
+    "opt/pmw/pmw/dma_page_reader_native.py": "ffc7f72e491d6c90a3908bfa10641e3d8993deecc3e7130fc79511a817da4b76",
+    "opt/pmw/pmw/index.html": "ea60cd40b43c1379b1b50c138bccd73ed0023b86ffef195bf4c06eb37b9f3c9c",
+    "opt/pmw/pmw/live_audio.py": "019c9401f4ab399771663816bbd0c8390c1a11779dc794a9ddf7642c7b55b9dc",
+    "opt/pmw/pmw/live_listen.js": "51d0f5bdc2e7087992429298d3f241074a70deb939433b94e660470e3dbba72b",
+    "opt/pmw/pmw/local_archive.py": "7359953f0b7e8a1ad8bac9350c5b28a0aa3a2299cbdf3b26aa19f42c4b6dd6ff",
+    "opt/pmw/pmw/receiver_http.py": "a189ffbcffb14e9514751b2d18a3e6479e899eb6e5313ab4e832fecc885fa821",
+    "opt/pmw/pmw/receiver_log.py": "4b67f2160d8fabf8e5d29bda0ea9c461d35d2a01b3992b04239808fd54ee682e",
+    "opt/pmw/pmw/recovery.py": "8274014e37606d366cd4943f04c63ed8f3455631ee04b0581e92be9ee026e757",
+    "opt/pmw/pmw/server.py": "e309db7ff4281ffc3ac6f395d6ff32aeaeba39f1e571e0fecf93115768cd84a2",
+    "opt/pmw/tools/pluto_runtime.py": "ede3d0ef6d181666188ff9e5c42a8237d7a9f0d130184e172fe5ae1796c9e158",
+    "opt/pmw/pmw/libpmw_ais_rx.so": "3f634ae939c27accedff59580ac61dbfe6c15471c399ad4aba7fc0056d036ab9",
+    "usr/bin/pmw-bench-start": "56f2fe0e95624dda4dedc27806a61bfa5e2785331fd38ba7aad2b414d0023ccb",
+    "usr/bin/pmw-bench-stop": "56f2fe0e95624dda4dedc27806a61bfa5e2785331fd38ba7aad2b414d0023ccb",
+    "usr/bin/pmw-bench-status": "56f2fe0e95624dda4dedc27806a61bfa5e2785331fd38ba7aad2b414d0023ccb",
+    "usr/bin/pmw-bench-calibrate": "ac83f53df67a87b1e070ecad0c5c27dc3dc71f7d45de9dc9a739e31e6bacc032",
+    "usr/libexec/pmw-bench-launch": "78ef15597c723417d3791212794e2c7f9da11609804cb745d7170fedc965d6d8",
+    "usr/libexec/pmw-bench-boot": "3489758a5ec61fa1e85eb4a9c579363c2cf9f157acf243cfc265f9ba13103029",
+    "opt/pmw/pmw/audio_events.py": "77d5c17125e9a86ca2c2a1826c95c819c64071317b47b60375f940c7c631d88c",
+    "opt/pmw/pmw/recording_clock.js": "5e335406529ca00569a2c3893ff4caefd20444442187da8b9d0a8bf0ee21caf2",
+    "opt/pmw/pmw/receiver.html": "3d5f4db06aafeeeb708c573c5e75e4366ed5942478fe410959fdc777e230b8e3",
+    "opt/pmw/pmw/recording_clock.py": "e6c03237ae455dd321b1c6f5b9764456e304a7d097c1c83327e395b9f0ff0463",
+    "opt/pmw/pmw/archive_clear.py": "844df8aa528c081339649d15f1c9fc45747bcfee101789b54693b9d8fff1b076",
+    "opt/pmw/pmw/ingest_timing.py": "c9498eef2cac54faf5cd69ad620112bcdd4513056c5c9657c30e62679c035a5b",
+    "opt/pmw/pmw/manual_navigation.py": "4e2c2022c9d67dd64c70143b9e2dfec4d3cc5c78f0d751075181d251c4c62676",
+    "opt/pmw/pmw/nmea.py": "e23b49668b4da0fb1364173e48337144efef9f395a2abef4e7fa3f454a9f940b",
+    "opt/pmw/pmw/relative_map.js": "6912a769fca3210f6f98089611239769813dc50f1f97f65f3e5b9a3afa4eb35d",
+    "opt/pmw/pmw/time_sync.py": "ca8fb2062b965658631ac98d9dca6e614c9b1d253cee9d6fbee01ae37bd9e538",
+    "opt/pmw/pmw/wmm2025.js": "5e5691fd1ff23760d3426c85de66e60bcbf3b0da9763be2a281791b9db0ffb84"
+  },
+  "rootfs_verification": {
+    "original_entries": 1468,
+    "new_entries": 1473,
+    "unchanged_raw_entries": 1449,
+    "exact_changed_paths": [
+      "opt/pmw/pmw/admin.html",
+      "opt/pmw/pmw/admin_service.py",
+      "opt/pmw/pmw/ais_targets.js",
+      "opt/pmw/pmw/ais_targets.py",
+      "opt/pmw/pmw/archive_clear.py",
+      "opt/pmw/pmw/auto_listen.js",
+      "opt/pmw/pmw/channel_history.js",
+      "opt/pmw/pmw/dma_ingest_native.py",
+      "opt/pmw/pmw/index.html",
+      "opt/pmw/pmw/ingest_timing.py",
+      "opt/pmw/pmw/live_audio.py",
+      "opt/pmw/pmw/local_archive.py",
+      "opt/pmw/pmw/manual_navigation.py",
+      "opt/pmw/pmw/nmea.py",
+      "opt/pmw/pmw/receiver.html",
+      "opt/pmw/pmw/receiver_http.py",
+      "opt/pmw/pmw/receiver_log.py",
+      "opt/pmw/pmw/receiver_service.py",
+      "opt/pmw/pmw/recording_clock.js",
+      "opt/pmw/pmw/recovery.py",
+      "opt/pmw/pmw/relative_map.js",
+      "opt/pmw/pmw/server.py",
+      "opt/pmw/pmw/time_sync.py",
+      "opt/pmw/pmw/wmm2025.js"
+    ]
+  },
+  "zip_filename": "pluto_pmw_area06_30_full_bench.zip",
+  "zip_sha256": "aa0c770b3e5347f7a0683415e3402e5363ceb0aaee7c1af7611ebc6a13526bbc",
+  "zip_bytes": 23260594,
+  "validation": {
+    "host_package_passed": 76,
+    "host_package_skipped": 1,
+    "arm_extracted_passed": 46,
+    "wmm_official_rows": 100,
+    "browser_viewports": [
+      1280,
+      360
+    ],
+    "physical_current_image": "not yet tested"
+  },
+  "frozen_native_sha256": {
+    "libpmw_ais_rx.so": "3f634ae939c27accedff59580ac61dbfe6c15471c399ad4aba7fc0056d036ab9",
+    "libpmw_dma_ingest.so": "9414c31a5bffebfd9387e918685793203947b4b40c140a0b5b146564bd019808",
+    "libpmw_dma_page_reader.so": "a440e3411851983a6bc868aa564118dc502456b88ad7bcf11f9d708352073754"
+  }
+}

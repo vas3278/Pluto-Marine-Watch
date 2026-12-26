@@ -1,5 +1,7 @@
 # Inert RX-only Pluto host contract
 
+> Актуально 26.12.2026: Действующий RAM образ Area06/30 на RX-only Pluto. Сохраняются RF safety guards, TX LO powered down, autostart только после preflight. Проверка полного текущего образа на физическом приборе открыта. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
 Do not install this device tree or flash the board from this material alone.
 `pmw_pluto_rx_only.dtsi` must be included at DTS source build time after the
 stock Pluto board include at the pinned ADI Linux revision. It is not a

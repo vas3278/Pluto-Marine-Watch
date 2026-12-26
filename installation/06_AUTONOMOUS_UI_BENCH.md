@@ -1,5 +1,7 @@
 # Autonomous Pluto UI bench
 
+> Актуально 26.12.2026: Ниже — историческая инструкция исходного стенда; актуальный образ включает отдельные UI/admin, SQL, live, IQ ZIP, карту и синхронизацию UTC. См. 08. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
 Use the shared receiver HTTP service; no desktop inbox on the Pluto.
 
 ## Preconditions

@@ -37,6 +37,15 @@ class DMAPageReader:
             self.failed=True
             raise
 
+    def payloads(self):
+        """Yield validated page payloads without record-sized copies."""
+        if self.failed:
+            raise ValueError("DMA page reader failed")
+        while self.offset!=len(self.pending) or self._next():
+            payload=self.pending if self.offset==0 else self.pending[self.offset:]
+            self.offset=len(self.pending)
+            yield payload
+
     def read(self,n):
         if self.failed:
             raise ValueError("DMA page reader failed")

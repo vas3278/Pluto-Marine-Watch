@@ -1,5 +1,7 @@
 # Universal receiver plans
 
+> Актуально 26.12.2026: Реальный текущий потолок Standard/30 — 30. Полный каталог 93 частот и отдельная цель 36 сохраняются. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
 Standard 04 has a hardware and compiler ceiling of **36 simultaneous physical
 frequencies**, including both voice and digital routes. The full candidate marine
 catalog remains on ARM: 93 physical frequencies, 87 voice and six digital.

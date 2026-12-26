@@ -1,5 +1,7 @@
 # Pluto integration contract (development)
 
+> Актуально 26.12.2026: Текущая userspace очередь 512×8192 B; это отдельный уровень от kernel slots (256). Предыдущий реальный RX подтверждён, причина редких переполнений ещё не установлена. При ENOBUFS явный gap/recovery. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
 Upstream baseline: use a recursive checkout of a chosen official plutosdr-fw release, including its exact HDL, Linux, and Buildroot submodule revisions. Record all revisions and the supported Vivado version before modifying it. Do not mix latest HDL with an older Linux tree.
 
 Sources:

@@ -1,17 +1,17 @@
 # Pluto Marine Watch v0.0.5
 
-> Development branch: `architecture-marine-profiles`. Status updated 2026-12-07. Release version unchanged. No deployable firmware yet.
+> Development branch: `architecture-marine-profiles`. Status updated 2026-12-26. Release version unchanged. Full Area06/30 RAM bench package supplied to the operator; no flash release. [Текущее состояние и приёмка](docs/AREA06_FULL_BENCH.md).
 
 ## Назначение
 
-Автономный многоканальный морской VHF-приёмник на ADALM-Pluto: кандидатный каталог из 93 физических частот (87 NFM, 6 цифровых маршрутов) и аппаратная цель Standard 04: до 36 активных частот одновременно, включая цифровые, локальный кольцевой архив, ручное прослушивание и очередь перекрывающихся сообщений с двухсекундной паузой, браузерный интерфейс Marine/Geek. ПК необязателен: отдельный машинный поток предназначен для внешнего журнала и дальнейшей обработки. AIS/DSC должны декодироваться на Pluto; ASR/перевод отложены до аппаратной приёмки. RX-only, не сертифицированное навигационное/GMDSS оборудование.
+Автономный многоканальный морской VHF-приёмник на ADALM-Pluto: кандидатный каталог из 93 физических частот (87 NFM, 6 цифровых маршрутов) и действующий RAM-стенд Area06/30: до 30 активных частот одновременно (цель Standard/36 отдельно), включая цифровые, локальный кольцевой архив, ручное прослушивание и очередь перекрывающихся сообщений с двухсекундной паузой, браузерный интерфейс Marine/Geek. ПК необязателен: отдельный машинный поток предназначен для внешнего журнала и дальнейшей обработки. AIS1/2 декодируются на Pluto в опциональном режиме; DSC пока только IQ; ASR/перевод отложены до аппаратной приёмки. RX-only, не сертифицированное навигационное/GMDSS оборудование.
 
 ## Архитектура разработки
 
 - Standard: 12.8 MS/s, FFT512/hop256, 25 kHz, LO159.025 MHz. Compact: 6.4 MS/s FFT256/hop128, экспериментальный.
 - FPGA: generated profile SHA-256 fingerprint (32-bit hardware compatibility ID; Windows/Linux fingerprint regression PASS; canonical LF and cross-OS comparison pending), ADC CDC, PFB/FFT, NFM, squelch, PCM16 at 16 kHz, digital IQ, compact PMW2 and 8192-byte PMD1 pages, AXI-Lite epoch control.
-- ARM: dedicated DMAengine ring 256 pages (2 MiB), Python runtime/SQLite, local archive and HTTP UI/machine stream. Driver compiled, not tested on hardware.
-- Browser: shared Marine/Geek, history/playback, pins, layouts, diagnostics; actual browser/Pluto performance acceptance pending.
+- ARM: DMAengine, bounded native userspace queue 512 pages, Python/SQLite, local archive, independent admin and HTTP machine stream. Previous RAM image booted and received real RF; current full image awaits physical acceptance.
+- Browser: Marine/Geek, direct live PCM, archive, individual/global SQL, IQ ZIP, manual reference coordinate, AIS relative map with NOAA WMM, operator AIS time sync and diagnostics; physical stability pending.
 - ADI v0.38, Vivado 2022.2, exact submodule pins in [upstream lock](firmware/upstream-lock.json).
 
 ## Подтверждённое состояние
@@ -22,7 +22,8 @@
 | Standard/Compact RTL, ADC-to-PMD1/Python, AXI-Lite, reset CDC, controlled start/fault/restart/stop | [PASS](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47767914846) |
 | Standalone ARM userspace Buildroot | [PASS](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47762362153) |
 | ARM kernel driver object | [PASS](https://github.com/vas3278/Pluto-Marine-Watch/actions/runs/47767278136) |
-| Board HDL/DT, full kernel, Vivado route, RF and boot | Pending |
+| Full board Area06, 30 routes / 100 MHz | Routed, WNS +0.009 ns, WHS +0.021 ns, zero setup/hold violations; prior RAM boot confirmed |
+| Full RAM package 26 Dec | 76 host + 46 ARM emulation PASS; 100 NOAA references; current physical long-run pending |
 
 Measured standalone compressed rootfs: 16,793,621 bytes (16.02 MiB), leaving 14,663,659 bytes of the nominal 30 MiB firmware partition before kernel/FPGA/FIT overhead. Stock ADI post-build omitted for this size probe; it is not bootable firmware. No claim of FPGA fit, physical timing, target throughput or VHF sensitivity.
 
@@ -50,14 +51,14 @@ RTL requires Icarus; physical FPGA checks require Vivado. Architecture reference
 ## Документация и план
 
 - [TODO.md — подробный рабочий план и критерии приёмки](TODO.md)
-- [Актуальная приёмка Standard 16/30 по ТЗ](docs/STANDARD16_ACCEPTANCE.md): dedicated RX-only board after stock+PMW exceeded the FPGA budget. Area04 fully routed on Pluto with 30 slots, but missed 100 MHz setup. Area05 focuses on reset fanout and scoped ADC/core CDC; physical timing and CDC signoff remain open.
+- [Актуальная приёмка Standard 16/30 по ТЗ](docs/STANDARD16_ACCEPTANCE.md): dedicated RX-only board after stock+PMW exceeded the FPGA budget. Area06 closes 100 MHz on RX-only 30-slot board. Historical Area04/05 results remain in the acceptance record; latest RAM build is not yet a physical stability signoff.
 - [ADI HDL integration](firmware/ADI_HDL_INTEGRATION.md) and [draft BD extension](firmware/pmw_pluto_bd.tcl)
 - [Buildroot](firmware/BUILDROOT_PMW.md)
 - [Epoch register ABI](protocol/EPOCH_CONTROL.md)
 - [DMA integration](installation/05_ADI_DMA_INTEGRATION.md)
 - [Marine/Geek and listening-first](docs/DESKTOP_SITUATION_CENTER.md)
 
-Main and release version remain untouched; new code is reviewed and tested in the development branch. No flashable PMW firmware or download is available yet.
+Main and release version remain untouched; new code is reviewed and tested in the development branch. A full RAM-only bench package has been built and supplied separately; no flash release. [RAM loading](installation/08_AREA06_FULL_RAM.md).
 
 Pinned HDL source staging: see [integration guide](firmware/ADI_HDL_INTEGRATION.md). Staging is not a build or flashable image.
 

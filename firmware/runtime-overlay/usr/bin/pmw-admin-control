@@ -1,0 +1,18 @@
+#!/usr/bin/python3
+"""Reuse proven pidfd/flock detachment with a distinct admin namespace."""
+import importlib.machinery
+import importlib.util
+from pathlib import Path
+import sys
+sys.dont_write_bytecode=True
+
+if sys.argv[1:] not in (["start"],["stop"],["status"]):
+    sys.exit("usage: pmw-admin-control start|stop|status")
+loader=importlib.machinery.SourceFileLoader("bench_control","/usr/bin/pmw-bench-start")
+spec=importlib.util.spec_from_loader(loader.name,loader)
+control=importlib.util.module_from_spec(spec);loader.exec_module(control)
+control.CONTROL=Path("/run/pmw-admin")
+control.LAUNCH="/usr/libexec/pmw-admin-launch"
+sys.argv=["pmw-bench-"+sys.argv[1]]
+try:sys.exit(control.main())
+except (OSError,ValueError,RuntimeError,AttributeError) as exc:sys.exit(f"PMW admin: {exc}")

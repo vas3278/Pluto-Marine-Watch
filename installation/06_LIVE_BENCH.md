@@ -1,4 +1,6 @@
 # Live bench stage A — stock Pluto, no firmware change
+
+> Актуально 26.12.2026: Исторический stock-бенч, не инструкция загрузки текущего PMW. Текущий PMW — RX-only RAM-only Area06/30, см. 08. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
 Close SDR applications. Connect one Pluto over USB. Use Windows or Linux
 with Python 3 and ADI libiio CLI tools on PATH. First use the existing
 RX tuning and sample rate; do not unlock RF range or change firmware.

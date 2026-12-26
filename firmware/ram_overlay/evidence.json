@@ -1,0 +1,12 @@
+{
+  "host_total": 77,
+  "host_passed": 76,
+  "host_skipped": 1,
+  "arm_selected_passed": 46,
+  "physical": "not tested",
+  "browser": "actual HTTP Chromium 1280 and 360 time sync/clear and navigation; no visual overlaps",
+  "wmm_official_rows": 100,
+  "original_fpga_kernel_dtb_and_native_ais_dma": "byte-identical",
+  "arm_tested": "exact extracted final DFU runtime on QEMU ARM 10.0.13",
+  "loader_checks": "SHA256, damaged file rejection, strict RAM DFU identity, bundled vendor files, flat ZIP verified"
+}

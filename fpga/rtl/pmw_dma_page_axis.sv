@@ -26,9 +26,12 @@ module pmw_dma_page_axis #(
  assign m_axis_tdata=word_count==0?64'h0000000131444d50:
                      word_count==1?page_seq:
                      trailer_slot?{63'd0,page_fault}:s_axis_tdata;
- assign m_axis_tvalid=header_slot||trailer_slot||s_axis_tvalid;
- assign s_axis_tready=payload_slot&&m_axis_tready;
- assign m_axis_tlast=trailer_slot;
+ // The DMA can already be ready when START releases the epoch request.
+ // The local reset synchronizer releases two clk edges later. Do not expose
+ // the reset-held first header (or accept upstream data) until reset releases.
+ assign m_axis_tvalid=!rst&&(header_slot||trailer_slot||s_axis_tvalid);
+ assign s_axis_tready=!rst&&payload_slot&&m_axis_tready;
+ assign m_axis_tlast=!rst&&trailer_slot;
  assign m_axis_tkeep=8'hff;
  always @(posedge clk) begin
  if(rst) begin

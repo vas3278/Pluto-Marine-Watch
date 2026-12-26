@@ -1,5 +1,7 @@
 # Standard 04 programmable route bank
 
+> Актуально 26.12.2026: Area06/30 использует тот же route-bank ABI с физической ёмкостью 30. Заголовок Standard 04/36 ниже относится к исходному проектному контракту. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
 Standard 04 builds two banks of 36 entries. Each selected physical frequency
 occupies one slot, regardless of route kind. An entry is a 512-point FFT bin
 and a voice/digital bit. The active plan is the ascending-bin list; the entry

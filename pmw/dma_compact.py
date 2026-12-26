@@ -5,11 +5,16 @@ HEADER=struct.Struct("<IBBBBQ")
 MAGIC=0x32574d50
 
 def exact(stream,n,eof=False):
-    data=bytearray()
+    first=stream.read(n)
+    if first is not None and len(first)==n:
+        return first if type(first) is bytes else bytes(first)
+    if not first:
+        if eof:return None
+        raise ValueError("truncated compact DMA")
+    data=bytearray(first)
     while len(data)<n:
         chunk=stream.read(n-len(data))
         if not chunk:
-            if eof and not data:return None
             raise ValueError("truncated compact DMA")
         data.extend(chunk)
     return bytes(data)

@@ -1,4 +1,6 @@
 # Pinned ADI Pluto integration plan (not yet a validated Vivado design)
+
+> Актуально 26.12.2026: Подтверждён routed Area06/30 на полной RX-only плате. Стейджинг и первоначальные 36/04 описания ниже — исторические. Не распространять isolated bitstream / flash. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
 HDL revision 1978df2985ce230f3a50b717accd7066609866ec.
 Keep stock system_top.v, Zynq PS/DDR, AD9361 SPI/control and ADC receive datapath. The measured stock+PMW build b49fe4a exceeded the XC7Z010: 30,424 LUT / 133 DSP after opt_design. RX-only staged overlay strips stock HP1/HP2 streaming paths, FIRs, DMACs and TDD; PMW retains direct HP0.
 Add PMW module reference pmw_pluto_rx with generated profile headers and memory files before system BD construction.

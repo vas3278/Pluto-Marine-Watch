@@ -36,8 +36,11 @@ def handler(store, simulator=None, receiver=None, archive=None, feed_status=None
         def do_GET(self):
             p=urlsplit(self.path); q=parse_qs(p.query)
             if p.path=='/': return self.send(Path(__file__).with_name('index.html').read_text(encoding='utf-8'),kind='text/html')
-            if p.path in ('/auto_queue.js','/auto_listen.js','/channel_history.js'): return self.send(Path(__file__).with_name(p.path[1:]).read_text(encoding='utf-8'),kind='application/javascript')
-            if p.path=='/api/v1/health': return self.send({'version':'0.0.5','mode':'simulation' if simulator else ('network' if receiver else 'offline'),'radio':'not_connected','navigation':'simulated' if simulator else (receiver.snapshot()['connection'] if receiver else 'not_connected'),'ais':'simulated' if simulator else 'not_connected','asr':'not_connected'})
+            if p.path in ('/auto_queue.js','/auto_listen.js','/channel_history.js','/audio_presentation.js','/live_listen.js','/recording_clock.js','/ais_targets.js','/relative_map.js','/wmm2025.js'): return self.send(Path(__file__).with_name(p.path[1:]).read_text(encoding='utf-8'),kind='application/javascript')
+            if p.path=='/api/v1/recording-clock': return self.send({}) # remote archive cannot anchor its receiver boot
+            if p.path=='/api/v1/health':
+                fix=receiver.navigation_fix() if receiver else None
+                return self.send({'version':'0.0.5','mode':'simulation' if simulator else ('network' if receiver else 'offline'),'radio':'not_connected','navigation':'simulated' if simulator else (fix['connection'] if fix else 'not_connected'),'navigation_fix':fix,'ais':'simulated' if simulator else 'not_connected','asr':'not_connected'})
             if p.path=='/api/v1/desktop/health':
                 return self.send(dict(archive=archive.health() if archive else None,feed=feed_status() if feed_status else {"state":"not_configured"}))
             if p.path=='/api/v1/desktop/auto/boundary':
@@ -87,7 +90,7 @@ def handler(store, simulator=None, receiver=None, archive=None, feed_status=None
                 if not archive or len(ident)!=64 or any(c not in '0123456789abcdef' for c in ident):
                     return self.send({"error":"not found"},404)
                 try:
-                    data=archive.audio(ident)
+                    data=archive.audio(ident,presentation=q.get('presentation')==['1'])
                 except ValueError:
                     return self.send({"error":"event not playable"},409)
                 return self.send(data,kind="audio/wav") if data is not None else self.send({"error":"not found"},404)

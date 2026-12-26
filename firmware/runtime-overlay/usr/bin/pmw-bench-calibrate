@@ -1,0 +1,119 @@
+#!/usr/bin/python3
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode=True
+
+ROOT=Path("/opt/pmw")
+FLOORS=Path("/run/pmw-bench/quiet-floors.json")
+DEVICE=Path("/dev/pmw-rx-ring-bench")
+ROUTES=Path("/sys/class/misc/pmw-rx-ring-bench/routes")
+sys.path.insert(0,str(ROOT))
+
+def configuration():
+    from pmw.plan_builder import build, factory_request
+    return build(factory_request(standard_capacity=30),allow_extended_tuning=True,standard_capacity=30)
+
+def valid(config,cal):
+    from pmw.bench_squelch import BenchSquelch
+    expected={str(r["frequency_hz"]) for r in config["routes"] if r["kind"]=="voice"}
+    if set(cal["quiet_power_sum"])!=expected:
+        raise ValueError("calibration does not cover every voice frequency")
+    BenchSquelch(config,cal)
+
+def capture():
+    from pmw.bench_squelch import calibration_from_pages
+    from pmw.route_control import stage,verify_device_capacity
+    from pmw.rx_only import verify_rx_only
+    cfg=configuration()
+    verify_rx_only(cfg,required=True)
+    verify_device_capacity(ROUTES,30)
+    stage(ROUTES,cfg)
+    with DEVICE.open("rb",buffering=0) as f:
+        cal=calibration_from_pages(f,cfg)
+    valid(cfg,cal)
+    print(json.dumps(cal))
+
+def main():
+    if os.geteuid()!=0: raise ValueError("root required")
+    if sys.argv[1:]==["--validate"]:
+        valid(configuration(),json.loads(FLOORS.read_text()))
+        return
+    if sys.argv[1:]==["--capture-internal"]:
+        # Private worker must inherit the controller lock. Verify inode.
+        fd=int(os.environ["PMW_CAPTURE_LOCK_FD"])
+        a,b=os.fstat(fd),FLOORS.with_name("receiver.lock").stat()
+        if (a.st_dev,a.st_ino)!=(b.st_dev,b.st_ino):
+            raise ValueError("capture must hold the controller lock")
+        capture()
+        return
+    if sys.argv[1:]!=["--confirm-known-quiet"]:
+        raise ValueError("use pmw-bench-calibrate --confirm-known-quiet only during independently verified quiet; leave gain and antenna unchanged")
+    loader=importlib.machinery.SourceFileLoader("bench_control","/usr/bin/pmw-bench-start")
+    spec=importlib.util.spec_from_loader(loader.name,loader)
+    control=importlib.util.module_from_spec(spec);loader.exec_module(control)
+    previous_running=previous_calibrated=previous_ais=False
+    fd=control.lockfile()
+    try:
+        if not control.claim(fd):
+            pid,handle=control.identity(fd)
+            try:
+                args=Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+                if b"pmw.receiver_service" not in args:
+                    raise RuntimeError("wait for receiver startup to complete before calibration")
+                control.pidfd_send(handle,0)
+                previous_running=True
+                previous_calibrated=b"--bench-quiet-calibration" in args
+                previous_ais=previous_calibrated and b"--ais-decode" in args
+                if previous_calibrated:
+                    valid(configuration(),json.loads(FLOORS.read_text()))
+            finally:
+                os.close(handle)
+    finally:
+        os.close(fd)
+    subprocess.run(["/usr/bin/pmw-bench-stop"],check=True)
+    fd=control.lockfile()
+    held=False
+    succeeded=False
+    env=os.environ.copy()
+    env.pop("PMW_BENCH_CALIBRATED",None)
+    env.pop("PMW_AIS_DECODE",None)
+    env.pop("PMW_AIS_CAPTURE_SECONDS",None)
+    env.pop("PMW_RECOVERY_INTERNAL",None)
+    try:
+        if not control.claim(fd):
+            raise RuntimeError("another bench process started; calibration refused")
+        held=True
+        output=subprocess.run([sys.executable,__file__,"--capture-internal"],
+                              check=True,timeout=8,stdout=subprocess.PIPE,text=True,pass_fds=(fd,),
+                              env=env|{"PMW_CAPTURE_LOCK_FD":str(fd)}).stdout
+        cal=json.loads(output)
+        valid(configuration(),cal)
+        with tempfile.NamedTemporaryFile(mode="w",dir=FLOORS.parent,prefix=".quiet-",delete=False) as f:
+            tmp=Path(f.name)
+            try:
+                json.dump(cal,f);f.write("\n");f.flush()
+                os.replace(tmp,FLOORS)
+            finally:
+                tmp.unlink(missing_ok=True)
+        succeeded=True
+        print("Validated floors installed; starting detached in calibrated mode.")
+    finally:
+        os.close(fd)
+        if held and not succeeded:
+            print("Calibration failed; previous floors preserved.",file=sys.stderr)
+        if held and (succeeded or previous_running):
+            if succeeded or previous_calibrated: env["PMW_BENCH_CALIBRATED"]="1"
+            if previous_ais: env["PMW_AIS_DECODE"]="1"
+            subprocess.run(["/usr/bin/pmw-bench-start"],check=True,env=env)
+
+if __name__=="__main__":
+    try: main()
+    except (OSError,ValueError,RuntimeError,KeyError,TypeError,subprocess.SubprocessError) as e:
+        sys.exit(f"PMW calibration: {e}")

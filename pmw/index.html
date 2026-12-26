@@ -2,22 +2,95 @@
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pluto Marine Watch</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101b25;color:#e3edf4;font:14px system-ui}header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#1a2c39;border-bottom:1px solid #405665}h1{font-size:18px;margin:0}button,input,select{background:#203745;color:#fff;padding:7px;border:1px solid #58717f;border-radius:4px}button{cursor:pointer}button[aria-pressed=true]{background:#367364}#health{color:#ffcf82;font-size:12px;margin-left:auto}#tools{display:flex;gap:6px;flex-wrap:wrap;padding:8px}#tools[hidden]{display:none}#workspace{position:relative;display:grid;grid-template-columns:20fr 50fr 30fr;gap:6px;padding:6px;height:calc(100dvh - 65px);min-height:360px}.panel{min-width:0;min-height:0;border:1px solid #405665;border-radius:5px;background:#172936;display:flex;flex-direction:column;overflow:hidden}.bar{display:flex;align-items:center;gap:5px;background:#263d4b;padding:6px;min-height:34px}.bar strong{flex:1}.controls{display:none;gap:3px}.controls button{padding:2px 6px}.content{overflow:auto;flex:1;min-height:0;padding:9px}.geek#workspace{display:block;height:calc(100dvh - 120px);overflow:auto}.geek .panel{position:absolute;resize:both;min-width:190px;min-height:110px}.geek .bar{cursor:move;touch-action:none}.geek .controls{display:flex}.panel[hidden]{display:none!important}.collapsed .content{display:none}.geek .collapsed{resize:none;min-height:34px!important;height:34px!important}article{border:1px solid #405665;padding:9px;margin:8px 0;border-radius:5px}article p{margin:5px 0}small,.muted{color:#a7bccb}#plot{width:100%;max-height:65vh;object-fit:contain;display:block;background:#112b36}#channelList{display:grid;gap:4px}#channelList button{text-align:left}#details,#nav{font-size:12px}audio{max-width:100%}#workspace .panel:focus-within{border-color:#729ca7}@media(max-width:760px){#workspace,.geek#workspace{display:flex;flex-direction:column;height:auto;min-height:0;overflow:visible}.geek .panel{position:relative!important;left:auto!important;top:auto!important;width:auto!important;height:auto!important;resize:none;min-height:120px}.panel{min-height:150px}.content{max-height:65vh}.geek .bar{cursor:default}.move{display:none}#health{margin-left:0}}
-#playbackDock{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}#player{height:30px;width:220px}a{color:#9ed7e4}#autoDock{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 12px;background:#1a303d}#autoStatus{color:#8edbc7}#autoCount{font-size:12px;color:#c5d5df}.channelRow{padding:7px;border:1px solid #344d5c;border-radius:4px;background:#1a303d}.channelRow.rxActive{border-left:4px solid #6fdbac;background:#21483e}.channelMain{display:flex;flex-direction:column;gap:3px}.channelMain strong{font-size:15px}.channelMain span{font-size:11px;color:#c0d0dc}.channelMain small{font-size:11px}.channelActions{display:flex;gap:3px;margin-top:5px;flex-wrap:wrap}.channelActions button{padding:3px 7px}.channelActions button:disabled{opacity:.35}#channelSearch,#channelFilter{width:100%;margin:4px 0}#channelSummary{font-size:12px;margin:4px 0}#activityStatus{font-size:11px}body{display:flex;flex-direction:column;min-height:100dvh}#workspace{flex:1;height:0;min-height:0}#workspace.geek{height:0;min-height:400px} @media(max-width:760px){#workspace,#workspace.geek{height:auto;min-height:0;flex:initial}}#historyDock{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 12px;background:#23343f;border-bottom:1px solid #405665}#historyDock button:disabled{opacity:.35}#historyTitle{color:#c4e3ef}#historyMessage{font-size:12px;color:#b8cbd8}html,body{height:100%;overflow:hidden}#workspace{min-height:0!important;overflow:hidden}.marineSplitter{background:#304957;cursor:col-resize;touch-action:none;border-radius:4px;min-height:0}.marineSplitter:hover,.marineSplitter:focus{background:#75b9bc;outline:none}.geek .marineSplitter{display:none}.geek#workspace{overflow:auto}#tools{max-height:30vh;overflow:auto}#workspace .panel{min-width:0}#workspace.geek .panel{min-width:190px} @media(max-width:760px){html,body{height:auto;overflow:auto}#workspace{overflow:visible}.marineSplitter,#resetMarine{display:none}#workspace.geek{overflow:visible}}.resourceRow{display:grid;grid-template-columns:1fr auto;gap:4px;padding:7px 0;border-bottom:1px solid #344d5c;font-size:12px}.resourceRow strong{font-variant-numeric:tabular-nums}.resourceRow meter{grid-column:1/-1;width:100%;height:8px}.resourceWarning{color:#ffcf82;font-weight:bold}#diagnostics{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}</style></head><body>
-<header><h1>Pluto Marine Watch</h1><button id="marine" aria-pressed="true">Морской</button><button id="resetMarine" title="Восстановить ширину панелей 20/50/30">20/50/30</button><button id="geek" aria-pressed="false">Гиковский</button><span id="playbackDock"><span id="playing">Аудио не выбрано</span> <audio id="player" controls preload="none"></audio></span><a id="planOpen" href="/classic#plan-editor" hidden>Частотный план</a><span id="health">Подключение…</span></header>
-<div id="autoDock"><button id="autoStart" aria-pressed="false">▶ Авто</button> <button id="autoStop">■ Стоп</button> <button id="autoSkip">Следующее</button> <button id="autoReplay" disabled>↶ Повтор</button> <label>Громкость <input id="autoVolume" type="range" min="0" max="1" step="0.05" value="0.7"></label> <strong id="autoStatus" role="status"></strong> <span id="autoCount"></span></div><div id="historyDock"><strong id="historyTitle"></strong> <button id="historyOlder" disabled title="Более ранняя запись">|◀ Предыдущая</button> <button id="historyRestart" disabled>↶ С начала</button><button id="historyToggle" disabled>▶ Слушать</button> <button id="historyNewer" disabled title="Более поздняя запись">Следующая ▶|</button> <button id="historyLatest" disabled>Последняя</button> <button id="historyLive" disabled>Эфир канала</button> <span id="historyPlayback"></span><span id="historyMessage" role="status"></span></div><div id="tools" hidden><select id="widgetSelect" aria-label="Добавить панель"></select><button id="addWidget">Добавить</button><button id="resetLayout">Сброс раскладки</button><input id="presetName" maxlength="60" placeholder="Имя раскладки" aria-label="Имя раскладки"><button id="savePreset">Сохранить</button><select id="presetSelect" aria-label="Сохранённые раскладки"></select><button id="loadPreset">Загрузить</button><button id="deletePreset">Удалить</button><button id="exportLayout">Экспорт</button><label>Импорт <input id="importLayout" type="file" accept=".json,application/json"></label><span id="layoutMessage" role="status"></span></div>
+#playbackDock{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}#player{height:30px;width:220px}a{color:#9ed7e4}#autoDock{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 12px;background:#1a303d}#autoStatus{color:#8edbc7}#autoCount{font-size:12px;color:#c5d5df}.channelRow{padding:7px;border:1px solid #344d5c;border-radius:4px;background:#1a303d}.channelRow.rxActive{border-left:4px solid #6fdbac;background:#21483e}.channelMain{display:flex;flex-direction:column;gap:3px}.channelMain strong{font-size:15px}.channelMain span{font-size:11px;color:#c0d0dc}.channelMain small{font-size:11px}.channelActions{display:flex;gap:3px;margin-top:5px;flex-wrap:wrap}.channelActions button{padding:3px 7px}.channelActions button:disabled{opacity:.35}#channelSearch,#channelFilter{width:100%;margin:4px 0}#channelSummary{font-size:12px;margin:4px 0}#activityStatus{font-size:11px}body{display:flex;flex-direction:column;min-height:100dvh}#workspace{flex:1;height:0;min-height:0}#workspace.geek{height:0;min-height:400px} @media(max-width:760px){#workspace,#workspace.geek{height:auto;min-height:0;flex:initial}}#historyDock{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 12px;background:#23343f;border-bottom:1px solid #405665}#historyDock button:disabled{opacity:.35}#historyTitle{color:#c4e3ef}#historyMessage{font-size:12px;color:#b8cbd8}html,body{height:100%;overflow:hidden}#workspace{min-height:0!important;overflow:hidden}.marineSplitter{background:#304957;cursor:col-resize;touch-action:none;border-radius:4px;min-height:0}.marineSplitter:hover,.marineSplitter:focus{background:#75b9bc;outline:none}.geek .marineSplitter{display:none}.geek#workspace{overflow:auto}#tools{max-height:30vh;overflow:auto}#workspace .panel{min-width:0}#workspace.geek .panel{min-width:190px} @media(max-width:760px){html,body{height:auto;overflow:auto}#workspace{overflow:visible}.marineSplitter,#resetMarine{display:none}#workspace.geek{overflow:visible}}.resourceRow{display:grid;grid-template-columns:1fr auto;gap:4px;padding:7px 0;border-bottom:1px solid #344d5c;font-size:12px}.resourceRow strong{font-variant-numeric:tabular-nums}.resourceRow meter{grid-column:1/-1;width:100%;height:8px}.resourceWarning{color:#ffcf82;font-weight:bold}#diagnostics{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
+.topSliders{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%;min-width:0}#autoDock label.volumeControl,#globalSQL{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-width:0}#autoVolume,#sqlGlobal{width:95px;max-width:38vw;padding:0;accent-color:#79d3b3}#sqlStatus{font-size:11px;color:#b8cbd8;flex:0 1 auto;min-width:0;overflow-wrap:anywhere}.sqlRow{display:grid;grid-template-columns:auto minmax(0,1fr) 1.6em auto;gap:4px;align-items:center;margin-top:6px;min-width:0;font-size:11px;color:#c0d0dc}.sqlRow input{width:100%;min-width:0;padding:0;accent-color:#79d3b3}.sqlRow output,#sqlGlobalValue{font-variant-numeric:tabular-nums;text-align:center}.sqlRow button{font-size:10px;padding:3px 4px;white-space:nowrap;min-width:0}.sqlRow button:disabled{opacity:.55}.sqlRow .sqlNote{grid-column:1/-1;color:#a7bccb;overflow-wrap:anywhere}.sqlRow .sqlNote:empty{display:none}.sqlRow .sqlPending{color:#ffcf82}input[type=range]:disabled{opacity:.5}@media(max-width:760px){#autoDock label.volumeControl,#globalSQL{flex:0 1 auto}}@media(max-width:500px){#autoVolume,#sqlGlobal{width:64px}}
+
+#archiveStatus,#radioLogStatus{font-size:11px;margin:6px 0;color:#ffcf82;overflow-wrap:anywhere}.liveDock{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 12px;background:#1a303d;border-top:1px solid #405665;font-size:12px}.liveDock strong{color:#8edbc7}.liveDock label{display:flex;align-items:center;gap:4px}.liveDock input{margin:0}.liveDock span{overflow-wrap:anywhere}
+</style></head><body>
+<header><h1>Pluto Marine Watch</h1><button id="marine" aria-pressed="true">Морской</button><button id="resetMarine" title="Восстановить ширину панелей 20/50/30">20/50/30</button><button id="geek" aria-pressed="false">Гиковский</button><span id="playbackDock"><span id="playing">Аудио не выбрано</span> <audio id="player" controls preload="none"></audio></span><a id="planOpen" href="/classic#plan-editor" hidden>Частотный план</a><a href="/classic">Ручной монитор эфира</a><a id="adminLink" href="http://192.168.2.1:8092/">Администрирование</a><script>document.getElementById("adminLink").href="http://"+location.hostname+":8092/";</script><span id="health">Подключение…</span></header>
+<div id="autoDock"><button id="autoStart" aria-pressed="false">▶ Авто (архив)</button> <button id="autoStop">■ Стоп</button> <button id="autoSkip">Следующее</button> <button id="autoReplay" disabled>↶ Повтор</button> <span class="topSliders"><label class="volumeControl">Громкость <input id="autoVolume" type="range" min="0" max="1" step="0.05" value="0.7"></label> <label id="globalSQL">SQL общий <input id="sqlGlobal" type="range" min="0" max="9" step="1" value="3" disabled><output id="sqlGlobalValue" for="sqlGlobal">3</output></label></span><span id="sqlStatus" role="status">Проверка калибровки…</span> <strong id="autoStatus" role="status"></strong> <span id="autoCount"></span></div><div id="liveDock" class="liveDock"><strong id="liveStatus" role="status">Прямой эфир выключен</strong><label><input id="liveBypass" type="checkbox" disabled>Без SQL (ручной эфир)</label><span id="liveGaps" class="muted"></span></div><div id="historyDock"><strong id="historyTitle"></strong> <button id="historyOlder" disabled title="Более ранняя запись">|◀ Предыдущая</button> <button id="historyRestart" disabled>↶ С начала</button><button id="historyToggle" disabled>▶ Слушать</button> <button id="historyNewer" disabled title="Более поздняя запись">Следующая ▶|</button> <button id="historyLatest" disabled>Последняя</button> <button id="historyLive" disabled>Эфир канала</button> <span id="historyPlayback"></span><span id="historyMessage" role="status"></span></div><div id="tools" hidden><select id="widgetSelect" aria-label="Добавить панель"></select><button id="addWidget">Добавить</button><button id="resetLayout">Сброс раскладки</button><input id="presetName" maxlength="60" placeholder="Имя раскладки" aria-label="Имя раскладки"><button id="savePreset">Сохранить</button><select id="presetSelect" aria-label="Сохранённые раскладки"></select><button id="loadPreset">Загрузить</button><button id="deletePreset">Удалить</button><button id="exportLayout">Экспорт</button><label>Импорт <input id="importLayout" type="file" accept=".json,application/json"></label><span id="layoutMessage" role="status"></span></div>
 <main id="workspace">
-<section class="panel" data-widget="channels"><div class="bar"><strong>Каналы</strong></div><div class="content"><p class="muted">Справочник для прослушивания и архива, не план приёма</p><div id="channelSummary" class="muted"></div><input id="channelSearch" placeholder="Канал / частота" aria-label="Поиск каналов"><select id="channelFilter" aria-label="Фильтр каналов"><option value="all">Все частоты</option><option value="pinned">Закреплённые</option><option value="active">Открытые записи</option><option value="voice">Голосовые</option></select><p id="activityStatus" class="muted"></p><div id="channelList"></div><p id="channelInfo">Приёмник не подключён</p></div></section>
-<div class="marineSplitter" id="splitLeft" role="separator" aria-label="Ширина панели каналов" aria-orientation="vertical" tabindex="0"></div><section class="panel" data-widget="map"><div class="bar"><strong>AIS / ситуационный экран</strong></div><div class="content"><section id="nav"></section><label>Мили <select id="range"><option>2</option><option>5</option><option>10</option></select></label> <label>Ориентация <select id="orientation"><option value="north">Север</option><option value="heading">Курс</option></select></label><canvas id="plot" width="480" height="480"></canvas><p id="details"></p><small>Относительный обзор, не навигационная карта.</small></div></section>
-<div class="marineSplitter" id="splitRight" role="separator" aria-label="Ширина журнала" aria-orientation="vertical" tabindex="0"></div><section class="panel" data-widget="log"><div class="bar"><strong>Журнал</strong></div><div class="content"><input id="q" placeholder="Поиск"><select id="ch"><option value="">Все каналы</option></select><div id="pmwEvents"></div><div id="log"></div></div></section>
+<section class="panel" data-widget="channels"><div class="bar"><strong>Каналы</strong></div><div class="content"><p class="muted">Справочник для прослушивания и архива, не план приёма</p><div id="channelSummary" class="muted"></div><input id="channelSearch" placeholder="Канал / частота" aria-label="Поиск каналов"><select id="channelFilter" aria-label="Фильтр каналов"><option value="all">Все частоты</option><option value="pinned">Закреплённые</option><option value="active">SQL открыт / открытые записи</option><option value="voice">Голосовые</option></select><p id="activityStatus" class="muted"></p><div id="channelList"></div><p id="channelInfo">Приёмник не подключён</p></div></section>
+<div class="marineSplitter" id="splitLeft" role="separator" aria-label="Ширина панели каналов" aria-orientation="vertical" tabindex="0"></div><section class="panel" data-widget="map"><div class="bar"><strong>AIS / ситуационный экран</strong></div><div class="content"><section id="nav"></section><label>Мили <select id="range"><option>2</option><option>5</option><option>10</option></select></label> <label>Ориентация <select id="orientation"><option value="north">Север</option><option value="auto" selected>Авто</option></select></label><canvas id="plot" width="480" height="480" aria-label="Относительный обзор целей AIS"></canvas><div id="mapSummary" class="muted" role="status"></div><div id="mapSelection"></div><div id="details"></div><small>Относительный обзор, не навигационная карта.</small></div></section>
+<div class="marineSplitter" id="splitRight" role="separator" aria-label="Ширина журнала" aria-orientation="vertical" tabindex="0"></div><section class="panel" data-widget="log"><div class="bar"><strong>Журнал</strong></div><div class="content"><input id="q" placeholder="Поиск"><select id="ch"><option value="">Все каналы</option></select><p id="archiveStatus" class="muted" role="status" hidden></p><div id="pmwEvents"></div><p id="radioLogStatus" class="muted" role="status" hidden></p><div id="log"></div></div></section>
 <section class="panel" data-widget="audio"><div class="bar"><strong>Аудио</strong></div><div class="content"><p>Общий проигрыватель находится в верхней строке и не останавливается при переключении режима.</p><div id="autoList"></div><div id="audioSelection">Запись не выбрана</div></div></section>
 <section class="panel" data-widget="diagnostics"><div class="bar"><strong>Диагностика</strong></div><div class="content"><div id="resourcePanel"><p class="muted">Нет данных ресурсов приёмника</p></div><details><summary>Исходные диагностические данные</summary><pre id="diagnostics"></pre></details></div></section>
 <section class="panel" data-widget="ais"><div class="bar"><strong>AIS / цели</strong></div><div class="content" id="aisList">Нет данных</div></section>
 <section class="panel" data-widget="dsc"><div class="bar"><strong>DSC</strong></div><div class="content">Декодер не подключён.</div></section>
 <section class="panel" data-widget="spectrum"><div class="bar"><strong>Спектр / водопад</strong></div><div class="content">Источник FFT не подключён. Нет данных.</div></section>
 </main>
-<script>
+<script src="/recording_clock.js"></script><script>
 
-const el=id=>document.getElementById(id); async function load(){try{const p=new URLSearchParams({q:el('q').value});if(el('ch').value)p.set('channel',String(channelLabels.get(Number(el('ch').value))||''));const r=await fetch('/api/v1/radio/events?'+p);if(!r.ok)throw Error();const rows=await r.json();el('log').replaceChildren();for(const x of rows){const a=document.createElement('article');for(const t of [x.time+' UTC | CH '+x.channel+' | '+x.frequency_hz/1e6+' MHz',x.sender+' → '+x.recipient,x.text,(x.simulated?'СИМУЛЯЦИЯ':'ЗАПИСЬ')+' | '+x.status]){const d=document.createElement('p');d.textContent=t;a.append(d)}const s=document.createElement('select');for(const [v,t] of [['new','Новый'],['reviewed','Просмотрен'],['requires_reply','Требует ответа'],['handled','Обработан']])s.add(new Option(t,v));s.value=x.status;s.onchange=async()=>{await fetch('/api/v1/radio/events/'+x.id+'/status',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:s.value})});load()};a.append(s);el('log').append(a)}if(!rows.length)el('log').textContent='Нет записей';}catch(e){el('log').textContent='Ошибка доступа к журналу'}}let selected=null;function plot(x){const c=el('plot'),g=c.getContext('2d'),r=Number(el('range').value),o=x.navigation,angle=el('orientation').value==='heading'?o.heading*Math.PI/180:0;g.clearRect(0,0,480,480);g.strokeStyle='#58717f';for(let i=1;i<=4;i++){g.beginPath();g.arc(240,240,55*i,0,2*Math.PI);g.stroke()}g.fillStyle='white';g.fillText('СИМУЛЯЦИЯ',10,15);g.fillText(el('orientation').value==='heading'?'HDG ↑':'N ↑',230,15);g.beginPath();g.moveTo(240,230);g.lineTo(234,249);g.lineTo(240,245);g.lineTo(246,249);g.closePath();g.fill();const points=[];for(const t of x.targets){const px=240+220/r*(t.east_nm*Math.cos(angle)-t.north_nm*Math.sin(angle)),py=240-220/r*(t.east_nm*Math.sin(angle)+t.north_nm*Math.cos(angle));if(Math.hypot(px-240,py-240)>220)continue;points.push([px,py,t]);g.fillStyle=t.id===selected?'#ffcf82':'#80d9ef';g.fillRect(px-4,py-4,8,8);g.fillText(t.name,px+6,py)}c.onclick=e=>{const b=c.getBoundingClientRect(),px=(e.clientX-b.left)*480/b.width,py=(e.clientY-b.top)*480/b.height;const hit=points.find(p=>Math.hypot(p[0]-px,p[1]-py)<15);selected=hit?hit[2].id:null;plot(x)};const t=x.targets.find(t=>t.id===selected);const f=v=>v==null?'—':v.toFixed(2);el('details').textContent=t?[t.name,'Дистанция '+f(t.distance_nm)+' NM','Пеленг '+f(t.bearing_deg)+'°','Относительный '+f(t.relative_bearing_deg)+'°','CPA '+f(t.cpa_nm)+' NM','TCPA '+f(t.tcpa_min)+' min'].join(' | '):'Выберите цель'}async function nav(){try{const r=await fetch('/api/v1/simulation');if(!r.ok)throw Error();const x=await r.json();if(!x.simulated){const n=await fetch('/api/v1/navigation');if(!n.ok)throw Error();const o=await n.json();el('nav').textContent=o.valid?['NMEA — НЕ ДЛЯ НАВИГАЦИИ',o.position.lat.toFixed(5)+', '+o.position.lon.toFixed(5),'HDG '+(o.heading??'—'),'COG '+(o.cog??'—'),'SOG '+(o.sog??'—')].join(' | '):'Навигационные данные отсутствуют или устарели';el('plot').getContext('2d').clearRect(0,0,480,480);el('plot').onclick=null;el('details').textContent='AIS пока не подключён';return;}const o=x.navigation;el('nav').textContent=['СИМУЛЯЦИЯ — НЕ ДЛЯ НАВИГАЦИИ',o.name,'HDG '+o.heading,'COG '+o.cog,'SOG '+o.sog+' kn',o.position.lat.toFixed(5)+', '+o.position.lon.toFixed(5),...x.nmea].join(' | ');plot(x)}catch(e){el('nav').textContent='Навигационные данные недоступны';el('plot').getContext('2d').clearRect(0,0,480,480);el('plot').onclick=null;el('details').textContent=''}}nav();setInterval(nav,1000);el('q').oninput=load;el('ch').onchange=load;load();
+const el=id=>document.getElementById(id); 
+let healthMode=null,healthArchiveToken=null;
+window.pmwArchiveCursor=()=>healthArchiveToken;
+function panelShown(id){const p=document.querySelector('[data-widget="'+id+'"]');return !!p&&!p.hidden&&!p.classList.contains('collapsed')}
+function journalStatus(id,text=''){const node=el(id);if(node.textContent!==text)node.textContent=text;node.hidden=!text}
+let radioBusy=false,radioPending=false,radioScope=null,radioSignature=null;
+function radioQuery(){const p=new URLSearchParams({q:el('q').value});if(el('ch').value)p.set('channel',String(channelLabels.get(Number(el('ch').value))||''));return p.toString()}
+async function load(){
+ if(document.hidden||!panelShown("log")||healthMode===null)return;
+ if(healthMode==="local"){el("log").hidden=true;journalStatus("radioLogStatus");return}
+ el("log").hidden=false;
+ const key=radioQuery();
+ if(radioBusy){radioPending=true;return}
+ radioBusy=true;
+ try{
+  const r=await fetch('/api/v1/radio/events?'+key,{signal:AbortSignal.timeout(8000),cache:'no-store'});
+  if(!r.ok)throw Error();
+  const rows=await r.json();if(!Array.isArray(rows))throw Error();
+  if(key!==radioQuery())return;
+  const signature=JSON.stringify(rows);
+  if(key!==radioScope||signature!==radioSignature){
+   const fragment=document.createDocumentFragment();
+   for(const x of rows){const a=document.createElement('article');for(const t of [x.time+' UTC | CH '+x.channel+' | '+x.frequency_hz/1e6+' MHz',x.sender+' → '+x.recipient,x.text,(x.simulated?'СИМУЛЯЦИЯ':'ЗАПИСЬ')+' | '+x.status]){const d=document.createElement('p');d.textContent=t;a.append(d)}const s=document.createElement('select');for(const [v,t] of [['new','Новый'],['reviewed','Просмотрен'],['requires_reply','Требует ответа'],['handled','Обработан']])s.add(new Option(t,v));s.value=x.status;s.onchange=async()=>{try{const r=await fetch('/api/v1/radio/events/'+x.id+'/status',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:s.value})});if(!r.ok)throw Error();radioSignature=null;load()}catch{radioSignature=null;journalStatus('radioLogStatus','Не удалось изменить статус; повторим запрос')}};a.append(s);fragment.append(a)}
+   if(!rows.length)fragment.append('Нет записей');
+   el('log').replaceChildren(fragment);radioScope=key;radioSignature=signature;
+  }
+  journalStatus('radioLogStatus');
+ }catch{if(key===radioQuery())journalStatus('radioLogStatus',radioScope===key?'Журнал недоступен; показаны последние данные':'Журнал недоступен; прежний фильтр')}
+ finally{radioBusy=false;if(radioPending||key!==radioQuery()){radioPending=false;load()}}
+}
+let selected=null;function plot(x){const c=el('plot'),g=c.getContext('2d'),r=Number(el('range').value),o=x.navigation,angle=el('orientation').value==='auto'?o.heading*Math.PI/180:0;g.clearRect(0,0,480,480);g.strokeStyle='#58717f';for(let i=1;i<=4;i++){g.beginPath();g.arc(240,240,55*i,0,2*Math.PI);g.stroke()}g.fillStyle='white';g.fillText('СИМУЛЯЦИЯ',10,15);g.fillText(el('orientation').value==='auto'?'HDG ↑':'N ↑',230,15);g.beginPath();g.moveTo(240,230);g.lineTo(234,249);g.lineTo(240,245);g.lineTo(246,249);g.closePath();g.fill();const points=[];for(const t of x.targets){const px=240+220/r*(t.east_nm*Math.cos(angle)-t.north_nm*Math.sin(angle)),py=240-220/r*(t.east_nm*Math.sin(angle)+t.north_nm*Math.cos(angle));if(Math.hypot(px-240,py-240)>220)continue;points.push([px,py,t]);g.fillStyle=t.id===selected?'#ffcf82':'#80d9ef';g.fillRect(px-4,py-4,8,8);g.fillText(t.name,px+6,py)}c.onclick=e=>{const b=c.getBoundingClientRect(),px=(e.clientX-b.left)*480/b.width,py=(e.clientY-b.top)*480/b.height;const hit=points.find(p=>Math.hypot(p[0]-px,p[1]-py)<15);selected=hit?hit[2].id:null;plot(x)};const t=x.targets.find(t=>t.id===selected);const f=v=>v==null?'—':v.toFixed(2);el('details').textContent=t?[t.name,'Дистанция '+f(t.distance_nm)+' NM','Пеленг '+f(t.bearing_deg)+'°','Относительный '+f(t.relative_bearing_deg)+'°','CPA '+f(t.cpa_nm)+' NM','TCPA '+f(t.tcpa_min)+' min'].join(' | '):'Выберите цель'}let navBusy=false,localNavFix=null,localTargetsFresh=false,lastSimulation=null,realMapMode=false,selectedLocalMmsi=null;
+async function nav(){
+ if(document.hidden||!panelShown('map')||navBusy||healthMode===null)return;
+ if(realMapMode){
+  renderLocalMap();return;
+ }
+ navBusy=true;
+ try{const r=await fetch('/api/v1/simulation',{signal:AbortSignal.timeout(3000)});if(!r.ok)throw Error();const x=await r.json();if(!x.simulated){lastSimulation=null;const n=await fetch('/api/v1/navigation',{signal:AbortSignal.timeout(3000)});if(!n.ok)throw Error();const o=await n.json();el('nav').textContent=o.valid?['NMEA — НЕ ДЛЯ НАВИГАЦИИ',o.position.lat.toFixed(5)+', '+o.position.lon.toFixed(5),'HDG '+(o.heading??'—'),'COG '+(o.cog??'—'),'SOG '+(o.sog??'—')].join(' | '):'Навигационные данные отсутствуют или устарели';el('plot').style.display='none';el('plot').getContext('2d').clearRect(0,0,480,480);el('plot').onclick=null;if(window.PMWAIS)PMWAIS.renderSituation();else el('details').textContent='AIS: ожидание данных';return;}const o=x.navigation;el('nav').textContent=['СИМУЛЯЦИЯ — НЕ ДЛЯ НАВИГАЦИИ',o.name,'HDG '+o.heading,'COG '+o.cog,'SOG '+o.sog+' kn',o.position.lat.toFixed(5)+', '+o.position.lon.toFixed(5),...x.nmea].join(' | ');el('plot').style.display='';lastSimulation=x;el('mapSummary').textContent='';el('mapSelection').textContent='';plot(x)}catch(e){el('nav').textContent='Навигационные данные недоступны';el('plot').getContext('2d').clearRect(0,0,480,480);el('plot').onclick=null;el('details').textContent=''}finally{navBusy=false}}
+function renderLocalMap(){
+ const api=window.PMWRelativeMap,canvas=el('plot'),fix=localNavFix;
+ if(!api)return;
+ const origin=api.reference(fix),targets=localTargetsFresh?(window.PMWAIS?.targets()||[]):[];
+ canvas.onclick=null;
+ if(!origin){
+  canvas.style.display='none';selectedLocalMmsi=null;el('mapSelection').textContent='';el('nav').textContent='Навигационные данные отсутствуют или устарели. Нет действительных собственных координат. Укажите ручную точку в администрировании.';
+  el('mapSummary').textContent='Относительные дальность и пеленг не вычисляются.';
+  window.PMWAIS?.renderSituation();return;
+ }
+ const range=Number(el('range').value),mode=el('orientation').value;
+ canvas.style.display='';
+ const display=api.draw(canvas,fix,targets,range,mode,window.PMWWMM,new Date()),angle=display.angle;
+ const source=fix.source==='manual'?'Ручная точка (не GPS)':'Свежая позиция NMEA';
+ const heading=angle.source==='heading'?'Авто: истинный курс '+angle.degrees.toFixed(1)+'° (магн. '+fix.magnetic_heading.toFixed(1)+'°, WMM '+(angle.declination>=0?'+':'')+angle.declination.toFixed(1)+'°)':angle.source==='cog'?'Авто: COG '+angle.degrees.toFixed(1)+'° ист.':'Север сверху'+(mode==='auto'?' (нет достоверного курса)':'');
+ el('nav').textContent=source+' · '+origin.lat.toFixed(5)+', '+origin.lon.toFixed(5)+' · '+heading;
+ el('mapSummary').textContent=!localTargetsFresh?'Данные целей недоступны; позиции не отображаются.':'В радиусе '+range+' NM: '+display.points.length+' · подписи '+display.labels.length+'; список ниже (до 40).';
+ function showSelected(){
+  const hit=display.points.find(p=>p.target.mmsi===selectedLocalMmsi);
+  el('mapSelection').textContent=hit?(hit.target.name||hit.target.mmsi)+' · дальность '+hit.distance_nm.toFixed(2)+' NM · истинный пеленг '+(hit.bearing_deg===null?'не определён':hit.bearing_deg.toFixed(1)+'°'):'';
+  if(!hit)selectedLocalMmsi=null;
+ }
+ showSelected();
+ canvas.onclick=e=>{
+  const box=canvas.getBoundingClientRect(),side=Math.min(box.width,box.height);if(side<=0)return;const x=(e.clientX-box.left-(box.width-side)/2)*480/side,y=(e.clientY-box.top-(box.height-side)/2)*480/side;
+  const hit=display.points.map(p=>[Math.hypot(p.x-x,p.y-y),p]).filter(([d])=>d<14).sort((a,b)=>a[0]-b[0])[0]?.[1];
+  selectedLocalMmsi=hit?.target.mmsi??null;showSelected();
+ };
+ window.PMWAIS?.renderSituation(origin,targets,localTargetsFresh);
+}
+for(const id of ['range','orientation'])el(id).addEventListener('change',()=>{if(realMapMode)renderLocalMap();else if(lastSimulation)plot(lastSimulation)});
+setInterval(()=>{if(!realMapMode)nav()},1000);el('q').oninput=load;el('ch').onchange=load;load();
 </script>
 <script>
 const workspace=el('workspace'),panels=[...workspace.querySelectorAll('[data-widget]')],marineIds=['channels','map','log'];
@@ -50,34 +123,137 @@ el('exportLayout').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.str
 el('importLayout').onchange=async e=>{try{const file=e.target.files[0];if(!file||file.size>65536)throw Error();const v=JSON.parse(await file.text());if(v.version!==1||!v.layout||typeof v.layout!=='object'||Array.isArray(v.layout))throw Error();layout=clean(v.layout);if(v.marineWidths)marineWidths=normalizeWidths(v.marineWidths);draw();el('layoutMessage').textContent='Раскладка загружена'}catch{el('layoutMessage').textContent='Некорректный файл'}e.target.value=''};
 const channelLabels=new Map();let pinned=[],channels=[],activity=new Map(),channelLimit=null;
 fetch('/api/v1/plans/current',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(p=>{if(p?.profile){channelLimit=p.channel_limit;el('planOpen').hidden=false;renderChannels()}}).catch(()=>{});
+window.localReceiverLive=()=>channelLimit!==null;
 const channelTitle=c=>c.archive_only?'Из архива':'CH '+c.channel;
 const hasVoice=c=>Boolean(c.has_voice)||c.mode.includes('NFM');
 window.archivedChannelLabel=row=>[row.channel_label,row.channel].find(x=>typeof x==='string'&&x.trim())||'';
 try{pinned=JSON.parse(localStorage.getItem('pmw-desktop-pins')||'[]');if(!Array.isArray(pinned))pinned=[];pinned=[...new Set(pinned.filter(Number.isInteger))]}catch{}
 function savePins(){try{localStorage.setItem('pmw-desktop-pins',JSON.stringify(pinned))}catch{}}
 function button(text,title,fn){const b=document.createElement('button');b.textContent=text;b.title=title;b.setAttribute('aria-label',title);b.onclick=fn;return b}
+// Keep SQL controls keyed by physical frequency, with serialized coalesced writes.
+let sqlState=null,sqlLoading=false,sqlInflight=null,sqlError='',sqlQueue=new Map();
+const sqlGlobal=el('sqlGlobal'),sqlGlobalValue=el('sqlGlobalValue');
+function keySQL(change){return change.frequency_hz===undefined?'global':String(change.frequency_hz)}
+function pendingSQL(key){return sqlQueue.get(key)??(sqlInflight&&keySQL(sqlInflight)===key?sqlInflight:null)}
+function setSlider(slider,value){
+ if(slider.dataset.dragging!=='1'&&Number(slider.value)!==value)slider.value=String(value);
+ slider.setAttribute('aria-valuetext',String(slider.value));
+}
+function wireSlider(slider,output,submit){
+ slider.addEventListener('pointerdown',()=>slider.dataset.dragging='1');
+ for(const name of ['pointerup','pointercancel','lostpointercapture','blur'])slider.addEventListener(name,()=>{delete slider.dataset.dragging});
+ slider.addEventListener('input',()=>{output.value=slider.value;slider.setAttribute('aria-valuetext',slider.value)});
+ slider.addEventListener('change',()=>{delete slider.dataset.dragging;submit(Number(slider.value))});
+}
+wireSlider(sqlGlobal,sqlGlobalValue,v=>queueSQL({global:v}));
+function configuredVoice(c){return !c.archive_only&&(c.kind==='voice'||(channelLimit!==null&&hasVoice(c)))}
+function makeSQLRow(c){
+ const f=c.frequency_hz,key=String(f),box=document.createElement('div');box.className='sqlRow';
+ const label=document.createElement('label'),slider=document.createElement('input'),out=document.createElement('output');
+ label.textContent='SQL';slider.id='sql-'+key;label.htmlFor=slider.id;slider.type='range';slider.className='sqlChannelRange';slider.min=0;slider.max=9;slider.step=1;slider.value=3;slider.disabled=true;
+ slider.setAttribute('aria-label','SQL '+channelTitle(c)+' '+(f/1e6).toFixed(3)+' МГц');out.htmlFor=slider.id;out.value='3';
+ const reset=button('Общий','Использовать общий SQL для '+channelTitle(c),()=>queueSQL({frequency_hz:f,override:null}));
+ const note=document.createElement('small');note.className='sqlNote';
+ wireSlider(slider,out,v=>queueSQL({frequency_hz:f,override:v}));box.append(label,slider,out,reset,note);return box;
+}
+function drawSQL(){
+ const enabled=Boolean(sqlState?.enabled),globalPending=pendingSQL('global'),global=globalPending?.global??sqlState?.global??3;
+ sqlGlobal.disabled=!enabled;setSlider(sqlGlobal,global);sqlGlobalValue.value=sqlGlobal.value;
+ el('sqlStatus').textContent=sqlError||(!enabled?'SQL недоступен: нужна калибровка':sqlInflight||sqlQueue.size?'Сохранение SQL…':sqlState.note?'Сохранённые уровни сброшены':'SQL · голос');
+ for(const row of el('channelList').querySelectorAll('.channelRow')){
+  const box=row.querySelector('.sqlRow');if(!box)continue;
+  const key=row.dataset.frequency,data=sqlState?.voice?.[key],pending=pendingSQL(key);
+  const ov=pending?pending.override:data?.override??null;
+  const value=ov??global,calibrated=Boolean(data?.calibrated);
+  const [label,slider,out,reset,note]=box.children;
+  slider.disabled=!(enabled&&calibrated);setSlider(slider,value);out.value=slider.value;
+  reset.disabled=!(enabled&&calibrated&&ov!==null);
+  const fail=data?.fail_open;
+  note.textContent=(!enabled?'Калибровка недоступна':!calibrated?'Без калибровки · SQL открыт':pending||globalPending&&ov===null?'Сохраняется…':ov===null?'':'Индивидуальный')+
+   (enabled&&calibrated&&!pending&&!(globalPending&&ov===null)?(value===0?(ov===null?'Открыт':' · открыт'):fail?(ov===null?'Порог недостижим':' · порог недостижим'):''):'');
+  note.classList.toggle('sqlPending',Boolean(pending||globalPending&&ov===null));
+ }
+}
+async function requestSQL(change){
+ const opts={cache:'no-store',signal:AbortSignal.timeout(5000)};
+ if(change)Object.assign(opts,{method:'POST',headers:{'Content-Type':'application/json','X-PMW-Settings':'1'},body:JSON.stringify(change)});
+ const r=await fetch('/api/v1/squelch',opts);if(!r.ok)throw Error('HTTP '+r.status);return r.json();
+}
+async function loadSQL(){
+ if(document.hidden||sqlLoading||sqlInflight||sqlQueue.size||document.activeElement?.matches('#sqlGlobal,.sqlChannelRange'))return;
+ sqlLoading=true;try{sqlState=await requestSQL();sqlError=''}catch{sqlState=null;sqlError='SQL недоступен: проверьте соединение'}finally{sqlLoading=false;drawSQL();if(sqlQueue.size)drainSQL()}
+}
+function queueSQL(change){
+ if(!sqlState?.enabled)return;
+ const key=keySQL(change);sqlQueue.set(key,change);sqlError='';drawSQL();drainSQL();
+}
+async function drainSQL(){
+ if(sqlLoading||sqlInflight||!sqlQueue.size)return;
+ while(sqlQueue.size){
+  const [key,change]=sqlQueue.entries().next().value;sqlQueue.delete(key);sqlInflight=change;drawSQL();
+  try{sqlState=await requestSQL(change)}catch{
+   sqlQueue.clear();sqlError='SQL не подтверждён; проверяем состояние';
+   try{sqlState=await requestSQL();sqlError='SQL не подтверждён; показаны фактические уровни'}catch{sqlState=null;sqlError='SQL недоступен: проверьте соединение'}
+  }finally{sqlInflight=null;drawSQL()}
+ }
+}
 function renderChannels(){
  const host=el('channelList'),query=el('channelSearch').value.toLowerCase(),filter=el('channelFilter').value;
  const sorted=[...channels].sort((a,b)=>{const ai=pinned.indexOf(a.frequency_hz),bi=pinned.indexOf(b.frequency_hz);return (ai<0?999:ai)-(bi<0?999:bi)||a.frequency_hz-b.frequency_hz});
- const active=channels.filter(c=>activity.get(c.frequency_hz)?.some(a=>a.state==='receiving')).length;
- el('channelSummary').textContent=channels.length+(channelLimit?' / '+channelLimit+' настроено':' в списке')+' · '+active+' с открытой записью · '+pinned.length+' закреплено';
- const visible=sorted.filter(c=>{const f=c.frequency_hz,rows=activity.get(f)||[];return (!query||(channelTitle(c)+' '+(f/1e6).toFixed(3)+' '+c.mode).toLowerCase().includes(query))&&(filter==='all'||filter==='pinned'&&pinned.includes(f)||filter==='voice'&&hasVoice(c)||filter==='active'&&rows.some(x=>x.state==='receiving'))});
- const fragment=document.createDocumentFragment();
- for(const c of visible){const f=c.frequency_hz,rows=activity.get(f)||[],receiving=rows.some(x=>x.state==='receiving'),idx=pinned.indexOf(f),row=document.createElement('div');row.className='channelRow'+(receiving?' rxActive':'');row.dataset.frequency=f;
- const main=document.createElement('div');main.className='channelMain';const name=document.createElement('strong');name.textContent=channelTitle(c);const freq=document.createElement('span');freq.textContent=(f/1e6).toFixed(3)+' MHz'+(c.archive_only?'':' · '+c.mode);const status=document.createElement('small');status.textContent=receiving?'● Запись открыта':rows.length?'Есть запись':'Нет записей';if(rows.some(x=>x.simulated))status.textContent+=' · DEMO';
- const metrics=rows.find(x=>x.signal_dbfs!=null||x.snr_db!=null);if(metrics)status.textContent+=' · '+(metrics.snr_db!=null?'SNR '+metrics.snr_db+' dB':'Уровень '+metrics.signal_dbfs+' dBFS');
+ const isOpen=(c,a)=>hasVoice(c)&&(Object.hasOwn(a,'sql_open')?a.sql_open===true:a.state==='receiving');
+ const active=channels.filter(c=>activity.get(c.frequency_hz)?.some(a=>isOpen(c,a))).length;
+ const local=[...activity.values()].flat().some(a=>Object.hasOwn(a,'sql_open'));
+ el('channelSummary').textContent=channels.length+(channelLimit?' / '+channelLimit+' настроено':' в списке')+' · '+active+(local?' с открытым SQL':' с открытой записью')+' · '+pinned.length+' закреплено';
+ const visible=sorted.filter(c=>{const f=c.frequency_hz,rows=activity.get(f)||[];return (!query||(channelTitle(c)+' '+(f/1e6).toFixed(3)+' '+c.mode).toLowerCase().includes(query))&&(filter==='all'||filter==='pinned'&&pinned.includes(f)||filter==='voice'&&hasVoice(c)||filter==='active'&&rows.some(x=>isOpen(c,x)))});
+ const previous=new Map(Array.from(host.querySelectorAll('.channelRow'),r=>[r.dataset.frequency,r]));const wanted=[];
+ for(const c of visible){const f=c.frequency_hz,rows=activity.get(f)||[],receiving=rows.some(x=>isOpen(c,x)),idx=pinned.indexOf(f),row=previous.get(String(f))||document.createElement('div');row.className='channelRow'+(receiving?' rxActive':'');row.dataset.frequency=f;
+ const main=document.createElement('div');main.className='channelMain';const name=document.createElement('strong');name.textContent=channelTitle(c);const freq=document.createElement('span');freq.textContent=(f/1e6).toFixed(3)+' MHz'+(c.archive_only?'':' · '+c.mode);const status=document.createElement('small');const current=rows.find(x=>Object.hasOwn(x,'sql_open'));
+ if(current){
+   if(current.route_kind==='digital')status.textContent='IQ · без голосового SQL';
+   else if(current.sql_open===true)status.textContent='● SQL открыт'+({uncalibrated_fail_open:' (нет калибровки)',threshold_fail_open:' (порог недостижим)',manual_open:' (уровень 0)'}[current.sql_mode]||'');
+   else if(current.sql_open===false)status.textContent='SQL закрыт';
+   else status.textContent='SQL: нет актуальных данных';
+   if(current.history_present)status.textContent+=' · Есть архив';
+   if(Number.isFinite(current.above_floor_db))status.textContent+=' · Над фоном '+current.above_floor_db.toFixed(1)+' dB';
+   if(current.raw_fpga_rx_active!==null)status.title='Диагностика FPGA: сырой SQL '+(current.raw_fpga_rx_active?'открыт':'закрыт')+(Number.isFinite(current.raw_fpga_snr_db)?' · сырое отношение мощностей '+current.raw_fpga_snr_db.toFixed(1)+' dB':'');
+ }else{
+   status.textContent=receiving?'● Запись открыта':rows.length?'Есть запись':'Нет записей';
+   const metrics=rows.find(x=>x.signal_dbfs!=null||x.snr_db!=null);
+   if(metrics)status.textContent+=' · '+(metrics.snr_db!=null?'SNR '+Number(metrics.snr_db).toFixed(1)+' dB':'Уровень '+Number(metrics.signal_dbfs).toFixed(1)+' dBFS');
+ }
+ if(rows.some(x=>x.simulated))status.textContent+=' · DEMO';
  main.append(name,freq,status);
- const actions=document.createElement('div');actions.className='channelActions';const listen=button('▶','Слушать '+(f/1e6).toFixed(3)+' MHz',()=>window.listenFrequency?.(f));listen.disabled=!hasVoice(c);
+ const oldMain=row.querySelector('.channelMain');
+ if(!oldMain)row.append(main);else if(oldMain.textContent!==main.textContent||oldMain.querySelector('small')?.title!==status.title)oldMain.replaceWith(main);
+ if(configuredVoice(c)&&!row.querySelector('.sqlRow'))row.append(makeSQLRow(c));
+ const oldActions=row.querySelector('.channelActions'),actionStamp=JSON.stringify([idx,pinned.length,hasVoice(c),channelLimit!==null,c.channel]);
+ if(!oldActions||row.dataset.actionStamp!==actionStamp){
+ const actions=document.createElement('div');actions.className='channelActions';const listen=button('▶',(channelLimit!==null?'Прямой эфир ':'Слушать архив ')+(f/1e6).toFixed(3)+' MHz',()=>window.listenFrequency?.(f));listen.disabled=!hasVoice(c);
  const pin=button(idx>=0?'★':'☆','Закрепить / открепить',()=>{pinned=idx>=0?pinned.filter(x=>x!==f):[...pinned,f];savePins();renderChannels()});pin.setAttribute('aria-pressed',String(idx>=0));
  const journal=button('≡','Журнал частоты',()=>{el('ch').value=String(f);desktopEvents();load()});const history=button('◀|','Архив канала: последняя запись',()=>window.openChannelHistory?.(f,c.channel));history.disabled=!hasVoice(c);actions.append(listen,history,pin,journal);
  if(idx>=0){for(const [d,txt] of [[-1,'↑'],[1,'↓']]){const move=button(txt,'Переместить закреплённый канал',()=>{const j=idx+d;[pinned[idx],pinned[j]]=[pinned[j],pinned[idx]];savePins();renderChannels()});move.disabled=idx+d<0||idx+d>=pinned.length;actions.append(move)}}
- row.append(main,actions);fragment.append(row)}
- if(!visible.length){const p=document.createElement('p');p.textContent='Нет подходящих каналов';fragment.append(p)}
- const scroll=host.scrollTop;host.replaceChildren(fragment);host.scrollTop=scroll;
+  if(oldActions)oldActions.replaceWith(actions);else row.append(actions);row.dataset.actionStamp=actionStamp;
+ }
+ wanted.push(row);previous.delete(String(f))}
+ // The active range stays attached even if the active filter changes.
+ const activeRow=document.activeElement?.closest('.channelRow'),dragged=host.querySelector('.sqlChannelRange[data-dragging="1"]')?.closest('.channelRow');
+ const protectedRow=dragged||activeRow;
+ if(protectedRow&&!wanted.includes(protectedRow))wanted.push(protectedRow);
+ const scroll=host.scrollTop;
+ for(const row of previous.values())if(row!==protectedRow)row.remove();
+ const empty=host.querySelector('.channelEmpty');if(empty)empty.remove();
+ if(protectedRow&&protectedRow.parentNode===host){
+  for(const row of wanted)if(row.parentNode!==host)host.append(row);
+ }else{
+  wanted.forEach((row,i)=>{if(host.children[i]!==row)host.insertBefore(row,host.children[i]||null)});
+ }
+ if(!wanted.length){const p=document.createElement('p');p.className='channelEmpty';p.textContent='Нет подходящих каналов';host.append(p)}
+ host.scrollTop=scroll;drawSQL();
 }
-async function refreshActivity(){try{const r=await fetch('/api/v1/desktop/activity');if(!r.ok)throw Error();const rows=await r.json();activity=new Map();for(const a of rows){const values=activity.get(a.frequency_hz)||[];values.push(a);activity.set(a.frequency_hz,values)}renderChannels();el('activityStatus').textContent='Активность по полученным записям, не измерение RF'}catch{el('activityStatus').textContent='Данные активности недоступны'}}
+let activityBusy=false,statusBusy=false;
+async function refreshActivity(){if(document.hidden||activityBusy||!panelShown('channels'))return;activityBusy=true;try{const r=await fetch('/api/v1/desktop/activity',{signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error();const rows=await r.json();activity=new Map();for(const a of rows){const values=activity.get(a.frequency_hz)||[];values.push(a);activity.set(a.frequency_hz,values)}renderChannels();el('activityStatus').textContent='SQL показывает состояние шумоподавителя, не подтверждение записи или декодирования; архив отдельно'}catch{el('activityStatus').textContent='Данные активности недоступны; показаны последние значения'}finally{activityBusy=false}}
 async function initChannels(){try{const r=await fetch('/api/v1/desktop/channels');if(!r.ok)throw Error();channels=await r.json();for(const c of channels){if(!c.archive_only)channelLabels.set(c.frequency_hz,c.channel);el('ch').add(new Option(channelTitle(c)+' · '+(c.frequency_hz/1e6).toFixed(3),String(c.frequency_hz)))}renderChannels();await refreshActivity();setInterval(refreshActivity,1500)}catch{el('channelList').textContent='Справочник частот недоступен'}}
-el('channelSearch').oninput=renderChannels;el('channelFilter').onchange=renderChannels;initChannels();
+el('channelSearch').oninput=renderChannels;el('channelFilter').onchange=renderChannels;initChannels();loadSQL();setInterval(()=>{if(!document.hidden)loadSQL()},15000);
 function renderResources(r){
  const host=el('resourcePanel');host.replaceChildren();
  if(!r){host.textContent='Метрики ресурсов недоступны';return}
@@ -93,27 +269,124 @@ function renderResources(r){
  if(st.pressure){const warning=document.createElement('p');warning.className='resourceWarning';warning.textContent='Исчерпан порог хранения. Проверьте состояние записи!';host.append(warning)}
  for(const [name,value,n,max] of rows){const row=document.createElement('div');row.className='resourceRow';const label=document.createElement('span'),val=document.createElement('strong');label.textContent=name;val.textContent=value;row.append(label,val);if(Number.isFinite(n)&&Number.isFinite(max)&&max>0){const bar=document.createElement('meter');bar.min=0;bar.max=max;bar.value=Math.max(0,Math.min(max,n));bar.setAttribute('aria-label',name);row.append(bar)}host.append(row)}
 }
-async function statusRefresh(){try{const r=await fetch('/api/v1/health');if(!r.ok)throw Error();const h=await r.json();el('health').textContent=(h.mode==='simulation'?'СИМУЛЯЦИЯ | ':'')+'RX: '+h.radio+' | AIS: '+h.ais;const dr=await fetch('/api/v1/desktop/health');if(!dr.ok)throw Error();const dh=await dr.json();el('diagnostics').textContent=JSON.stringify({server:h,desktop:dh},null,2);renderResources(dh.resources);el('channelInfo').textContent='Машинный поток: '+dh.feed.state;if(dh.resources?.storage?.pressure)el('health').textContent+=' | ХРАНИЛИЩЕ: ПРЕДЕЛ';if(dh.feed.state!=='not_configured')el('health').textContent+=' | PMW1: '+dh.feed.state+' | Потери: '+(dh.archive?.lost_records??0);const a=await fetch('/api/v1/ais/targets');if(!a.ok)throw Error();const targets=await a.json();el('aisList').replaceChildren();for(const t of targets){const row=document.createElement('p');row.textContent=(t.simulated?'DEMO · ':'')+(t.name||t.id||'Цель');el('aisList').append(row)}if(!targets.length)el('aisList').textContent='Нет целей'}catch{el('health').textContent='Сервер недоступен';renderResources(null)}}
-let eventRequest=0;
-async function desktopEvents(){
- const serial=++eventRequest;
+let desktopHealthAt=-Infinity,cachedDesktopHealth=null,desktopHealthFailed=false,aisBusy=false,aisWasDisabled=false;
+async function statusRefresh(){
+ if(document.hidden||statusBusy)return;
+ statusBusy=true;
  try{
-  const r=await fetch('/api/v1/desktop/events'+(el('ch').value?'?frequency_hz='+encodeURIComponent(el('ch').value):''));if(!r.ok)throw Error();
-  const rows=await r.json();if(serial!==eventRequest)return;
-  const container=el('pmwEvents');container.replaceChildren();
-  for(const x of rows){
-   const frequency=Number(x.frequency_hz),label=window.archivedChannelLabel(x);
-   if(el('ch').value&&frequency!==Number(el('ch').value))continue;
-   const title=(x.kind==='DATA'?(x.format||'DATA'):'VOICE')+(label?' · CH '+label:'')+' · '+(frequency/1e6).toFixed(3)+' MHz';
-   const details=[x.simulated?'СИМУЛЯЦИЯ':'PMW1',x.device_id,x.start_utc||'UTC неизвестно',x.status,x.duration_ms==null?'':(x.duration_ms/1000).toFixed(1)+' с'].filter(Boolean).join(' | ');
-   if(el('q').value&&!((title+' '+details).toLowerCase().includes(el('q').value.toLowerCase())))continue;
-   const card=document.createElement('article'),head=document.createElement('strong'),info=document.createElement('p');head.textContent=title;info.textContent=details;card.append(head,info);
-   if(x.playable){const url='/api/v1/desktop/events/'+x.id+'/audio.wav',b=document.createElement('button'),a=document.createElement('a');b.textContent='▶ Слушать';b.onclick=()=>window.openChannelHistory?.(frequency,label,x.id);a.href=url;a.download=x.id+'.wav';a.textContent=' WAV';card.append(b,a)}
-   container.append(card);
+  const r=await fetch('/api/v1/health',{signal:AbortSignal.timeout(3500),cache:'no-store'});
+  if(!r.ok)throw Error();
+  const h=await r.json(),oldMode=healthMode;healthMode=h.mode;
+  realMapMode=healthMode==='local'||healthMode==='network'&&Object.hasOwn(h,'navigation_fix');
+  localNavFix=realMapMode?h.navigation_fix||null:null;
+  healthArchiveToken=(h.mode==='local'&&typeof h.archive_id==='string'&&Number.isSafeInteger(h.archive?.latest)&&Number.isSafeInteger(h.archive?.floor)&&!h.archive_stale)?JSON.stringify([h.archive_id,h.archive.latest,h.archive.floor]):null;
+  el('health').textContent=(h.mode==='simulation'?'СИМУЛЯЦИЯ | ':'')+'RX: '+h.radio+' | AIS: '+h.ais;
+  if(oldMode!==healthMode){load();nav();cachedDesktopHealth=null;desktopHealthAt=-Infinity;desktopHealthFailed=false}
+  desktopEvents(false);
+  // Local receiver health has the archive cursor. Resource scans are only
+  // needed at full cadence with diagnostics shown, otherwise every 15s.
+  if(healthMode!=='local'||panelShown('diagnostics')||performance.now()-desktopHealthAt>=15000){
+   try{
+    const dr=await fetch('/api/v1/desktop/health',{signal:AbortSignal.timeout(3500),cache:'no-store'});
+    if(!dr.ok)throw Error();cachedDesktopHealth=await dr.json();desktopHealthAt=performance.now();desktopHealthFailed=false;
+   }catch{desktopHealthFailed=true;if(!cachedDesktopHealth&&panelShown('diagnostics'))renderResources(null)}
   }
-  if(!container.children.length)container.textContent='Нет записей PMW1';
- }catch{if(serial===eventRequest)el('pmwEvents').textContent='Архив недоступен'}
+  const dh=cachedDesktopHealth;
+  if(dh){
+   if(panelShown('diagnostics')){el('diagnostics').textContent=JSON.stringify({server:h,desktop:dh,desktop_stale:desktopHealthFailed},null,2);renderResources(dh.resources);if(desktopHealthFailed){const warning=document.createElement('p');warning.className='resourceWarning';warning.textContent='Метрики ресурсов устарели; показаны последние данные';el('resourcePanel').prepend(warning)}}
+   el('channelInfo').textContent='Машинный поток: '+dh.feed.state+(desktopHealthFailed?' · данные устарели':'');
+   if(dh.resources?.storage?.pressure)el('health').textContent+=' | ХРАНИЛИЩЕ: ПРЕДЕЛ';
+   if(dh.feed.state!=='not_configured')el('health').textContent+=' | PMW1: '+dh.feed.state+' | Потери: '+(dh.archive?.lost_records??0);
+  }
+  if((panelShown('map')||panelShown('ais'))&&!aisBusy){
+   if(healthMode==='local'&&h.ais==='not_connected'&&!h.ais_requested){if(!aisWasDisabled&&window.PMWAIS){PMWAIS.render([],h,realMapMode);aisWasDisabled=true}localTargetsFresh=true}
+   else{
+    aisWasDisabled=false;
+    aisBusy=true;
+    try{const a=await fetch('/api/v1/ais/targets',{signal:AbortSignal.timeout(3500),cache:'no-store'});if(!a.ok)throw Error();const rows=await a.json();if(!Array.isArray(rows))throw Error();window.PMWAIS?.render(rows,h,realMapMode);localTargetsFresh=true}catch{localTargetsFresh=false;window.PMWAIS?.markStale()}finally{aisBusy=false}
+   }
+   if(realMapMode)nav();
+  }
+ }catch{healthArchiveToken=null;el('health').textContent='Сервер недоступен';if(realMapMode){localNavFix=null;localTargetsFresh=false;window.PMWAIS?.markStale();nav()}if(healthMode==='local'){eventFailure='Архив не обновляется: нет связи';archiveNotice()}else desktopEvents(false)}
+ finally{statusBusy=false}
 }
-el('q').addEventListener('input',desktopEvents);el('ch').addEventListener('change',desktopEvents);el('channelList').addEventListener('click',desktopEvents);desktopEvents();setInterval(desktopEvents,3000);
-draw();window.addEventListener('resize',draw);statusRefresh();setInterval(statusRefresh,3000);setInterval(()=>{if(document.activeElement?.tagName!=='SELECT'&&document.activeElement?.tagName!=='INPUT')load()},5000);
-</script><script src="/auto_queue.js"></script><script src="/auto_listen.js"></script><script src="/channel_history.js"></script></body></html>
+let eventBusy=false,eventScope=null,eventRows=[],eventBackoff=0,eventSignature=null,eventFailure=null,eventRequestedScope=null,eventCursor=null,eventLastSuccess=-Infinity;
+function renderDesktopEvents(rows=eventRows){
+ const container=el('pmwEvents'),frequencyFilter=el('ch').value,query=el('q').value.toLowerCase(),visible=[];
+ for(const x of rows){
+   const frequency=Number(x.frequency_hz),label=window.archivedChannelLabel(x);
+   if(frequencyFilter&&frequency!==Number(frequencyFilter))continue;
+   const title=(x.kind==='DATA'?(x.format||'DATA'):'VOICE')+(label?' · CH '+label:'')+' · '+(frequency/1e6).toFixed(3)+' MHz';
+   const details=[x.simulated?'СИМУЛЯЦИЯ':'PMW1',x.device_id,PMWRecordingClock.format(x),x.status,x.duration_ms==null?'':(x.duration_ms/1000).toFixed(1)+' с'].filter(Boolean).join(' | ');
+   if(query&&!((title+' '+details).toLowerCase().includes(query)))continue;
+   visible.push({id:x.id,frequency,label,title,details,playable:!!x.playable});
+ }
+ const empty=eventScope===frequencyFilter?'Нет записей PMW1':'Ожидание данных для выбранного канала';
+ const signature=JSON.stringify([visible,visible.length?'':empty]);
+ if(signature===eventSignature)return;
+ eventSignature=signature;
+ // Preserve scroll position and unchanged DOM nodes when new records arrive.
+ const scroll=container.closest('.content'),oldTop=scroll.scrollTop,top=scroll.getBoundingClientRect().top;
+ const old=new Map([...container.children].map(card=>[card.dataset.eventId,card]));
+ const anchor=[...old.values()].find(card=>card.getBoundingClientRect().bottom>=top);
+ const anchorOffset=anchor?anchor.getBoundingClientRect().top-top:0;
+ const cards=new Map(),focus=document.activeElement;
+ for(const x of visible){
+   const stamp=JSON.stringify(x);let card=old.get(String(x.id));
+   if(!card||card.dataset.stamp!==stamp){
+    card=document.createElement('article');card.dataset.eventId=String(x.id);card.dataset.stamp=stamp;
+    const head=document.createElement('strong'),info=document.createElement('p');head.textContent=x.title;info.textContent=x.details;card.append(head,info);
+    if(x.playable){const url='/api/v1/desktop/events/'+x.id+'/audio.wav',b=document.createElement('button'),a=document.createElement('a');b.textContent='▶ Слушать';b.onclick=()=>window.openChannelHistory?.(x.frequency,x.label,x.id);a.href=url;a.download=x.id+'.wav';a.textContent=' WAV';card.append(b,a)}
+   }
+   cards.set(String(x.id),card);
+ }
+ if(!visible.length)container.textContent=empty;
+ else {
+  for(const node of [...container.childNodes])if(!cards.has(node.dataset?.eventId)||cards.get(node.dataset.eventId)!==node)node.remove();
+  let at=container.firstChild;
+  for(const card of cards.values()){
+   if(card!==at)container.insertBefore(card,at);
+   at=card.nextSibling;
+  }
+  if(focus&&focus!==document.activeElement&&container.contains(focus))focus.focus({preventScroll:true});
+ }
+ const next=anchor&&cards.get(anchor.dataset.eventId);
+ scroll.scrollTop=oldTop;
+ if(next&&oldTop>0)scroll.scrollTop+=next.getBoundingClientRect().top-top-anchorOffset;
+}
+function archiveNotice(){
+ const current=el('ch').value;
+ if(eventFailure)journalStatus('archiveStatus',eventFailure+(eventScope===current?'; показаны последние данные':'; данные текущего фильтра ещё не подтверждены'));
+ else if(eventScope!==current)journalStatus('archiveStatus','Обновляем архив выбранного канала…');
+ else journalStatus('archiveStatus');
+}
+async function desktopEvents(force=true){
+ const frequency=el('ch').value;
+ if(frequency!==eventRequestedScope){
+  eventRequestedScope=frequency;eventBackoff=0;eventFailure=null;
+  renderDesktopEvents();archiveNotice();
+ }
+ if(document.hidden||!panelShown('log')||eventBusy||performance.now()<eventBackoff)return;
+ const cursor=healthArchiveToken;
+ if(!force&&!eventFailure&&eventScope===frequency&&cursor!==null&&eventCursor===cursor&&performance.now()-eventLastSuccess<30000)return;
+ eventBusy=true;
+ try{
+  const path='/api/v1/desktop/events'+(frequency?'?frequency_hz='+encodeURIComponent(frequency):'');
+  const r=await fetch(path,{signal:AbortSignal.timeout(8000),cache:'no-store'});
+  if(r.status===503){if(frequency===el('ch').value){eventBackoff=performance.now()+1000;eventFailure='Архив занят приёмом; повторим запрос';archiveNotice()}return}
+  if(!r.ok)throw Error();
+  const rows=await r.json();if(!Array.isArray(rows))throw Error();
+  await PMWRecordingClock.refresh();
+  if(frequency===el('ch').value){eventScope=frequency;eventRows=rows;eventCursor=cursor;eventLastSuccess=performance.now();eventFailure=null;renderDesktopEvents();archiveNotice()}
+ }catch{if(frequency===el('ch').value){eventFailure='Архив недоступен';archiveNotice()}}
+ finally{
+  eventBusy=false;
+  if(frequency!==el('ch').value)desktopEvents();
+ }
+}
+el('q').addEventListener('input',()=>renderDesktopEvents());
+el('ch').addEventListener('change',desktopEvents);
+
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){desktopEvents();refreshActivity();statusRefresh();loadSQL();load();nav()}});
+draw();window.addEventListener('resize',draw);statusRefresh();setInterval(statusRefresh,3000);setInterval(()=>{if(!document.hidden&&document.activeElement?.tagName!=='SELECT'&&document.activeElement?.tagName!=='INPUT')load()},5000);
+</script><script src="/auto_queue.js"></script><script src="/audio_presentation.js"></script><script src="/auto_listen.js"></script><script src="/channel_history.js"></script><script src="/live_listen.js"></script><script src="/wmm2025.js"></script><script src="/relative_map.js"></script><script src="/ais_targets.js"></script></body></html>

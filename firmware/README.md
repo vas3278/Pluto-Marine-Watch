@@ -1,4 +1,6 @@
 # PMW BENCH build gate
+
+> Актуально 26.12.2026: Теперь есть полный RAM-only Area06/30 пакет; прежний stock/standalone workflow ниже сохранён для разработки. [RAM overlay](ram_overlay/README.md) воспроизводим только от закреплённого базового DFU; не заявлять clean build или flash. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
 Pinned ADI v0.38 / Vivado 2022.2. Standard 04 targets up to 36 active
 physical routes with a stopped-only programmable table. The default selection
 is 30 voice + 6 digital, from the 93-frequency ARM catalog. A standalone
@@ -16,7 +18,7 @@ receiver runtime, web UI or tests does not change an already running probe.
    clock/CDC, DMA, DT, kernel client and ARM service. Do not generate
    a PMW-labelled image from stock binaries. No bootloader update.
 4. Only package a bench image after hardware-specific build and timing
-   gates succeed. Current scripts are preparation, not a PMW build.
+   gates succeed. These historical clean-build scripts are preparation; see the verified RAM overlay workflow above.
 
 ### Full Pluto RX-only board input, Standard 30
 

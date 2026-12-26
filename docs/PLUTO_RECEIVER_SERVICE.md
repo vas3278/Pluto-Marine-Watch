@@ -1,6 +1,8 @@
 # Autonomous Pluto receiver service
 
-Status: implementation contract; hardware integration and resource acceptance pending.
+> Актуально 26.12.2026: Текущий RAM-стенд: 30, native queue, independent admin, local IQ ZIP, opциональный CRC AIS, ручная позиция и UTC. DSC и PMW1 persistent digital DATA остаются требованиями, не заявлены реализованными. Machine port read-only localhost, UI/admin USB only; аутентификация для общего LAN остаётся требованием. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
+Status: design contract, with Area06/30 implementation; sustained physical qualification pending.
 
 ## Ownership
 FPGA performs channelization, voice DSP and signal metrics. Pluto ARM owns the receiver service, configuration, local browser UI, pre-roll and bounded archive. Pluto ARM also owns AIS and VHF DSC demodulation/decoding and local digital-message logging. External consumers own ASR, translation, navigation fusion and long-term retention. The receiver continues to record when no client is connected. No TX functionality.

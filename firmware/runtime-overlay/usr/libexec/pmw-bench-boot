@@ -1,0 +1,141 @@
+#!/usr/bin/python3
+"""Late boot of the RAM-only bench; no direct RF writes or auto-calibration."""
+import fcntl
+import importlib.machinery
+import importlib.util
+import ipaddress
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode=True
+BOOT_LOG=Path("/run/pmw-bench/boot.log")
+BASE=Path("/sys/class/misc/pmw-rx-ring-bench")
+NODE=Path("/dev/pmw-rx-ring-bench")
+IIO=Path("/sys/bus/iio/devices")
+MARKER=Path("/sys/firmware/devicetree/base/pmw,pluto-rx-only-pl")
+RECEIVER="/usr/bin/pmw-bench-start"
+ADMIN="/usr/bin/pmw-admin-control"
+
+def log(text):
+    print(text,flush=True)
+
+def controller():
+    loader=importlib.machinery.SourceFileLoader("bench_control",RECEIVER)
+    spec=importlib.util.spec_from_loader(loader.name,loader)
+    module=importlib.util.module_from_spec(spec);loader.exec_module(module)
+    return module
+
+def address():
+    try:
+        r=subprocess.run(["/sbin/ip","-4","addr","show","dev","usb0"],capture_output=True,text=True,timeout=2,check=True)
+        values=[line.split()[1].split("/")[0] for line in r.stdout.splitlines() if line.split()[:1]==["inet"]]
+        if len(values)!=1:return None
+        ip=ipaddress.IPv4Address(values[0])
+        if ip.is_loopback or ip.is_unspecified or ip.is_multicast or not ip.is_private or int(ip)==0xffffffff:return None
+        return str(ip)
+    except (OSError,ValueError,subprocess.SubprocessError,IndexError):
+        return None
+
+def rf_ready():
+    try:
+        if not MARKER.exists() or not stat.S_ISCHR(NODE.stat().st_mode):
+            return False
+        if (BASE/"route_capacity").read_text().strip()!="30" or not os.access(BASE/"routes",os.W_OK):
+            return False
+        phys=[d for d in IIO.glob("iio:device*") if (d/"name").is_file() and (d/"name").read_text().strip()=="ad9361-phy"]
+        if len(phys)!=1:return False
+        phy=phys[0]
+        if (phy/"out_altvoltage1_TX_LO_powerdown").read_text().strip()!="1":
+            return False
+        for attr in ("in_voltage_sampling_frequency","out_altvoltage0_RX_LO_frequency"):
+            if not (phy/attr).read_text().strip().isdecimal():return False
+        return True
+    except (OSError,ValueError):
+        return False
+
+def wait_for(probe,attempts=12,delay=1):
+    for i in range(attempts):
+        v=probe()
+        if v:return v
+        if i+1<attempts:time.sleep(delay)
+    return None
+
+def busy(module,control_path):
+    module.CONTROL=Path(control_path)
+    fd=module.lockfile()
+    try:
+        return not module.claim(fd)
+    finally:
+        os.close(fd)
+
+def run(args,env,seconds=15):
+    try:
+        r=subprocess.run(args,env=env,stdin=subprocess.DEVNULL,timeout=seconds,check=False)
+        return r.returncode==0
+    except (OSError,subprocess.SubprocessError) as e:
+        log(f"Command failed: {e}")
+        return False
+
+def boot(module):
+    env=os.environ.copy()
+    env.pop("PMW_BENCH_CALIBRATED",None)
+    env.pop("PMW_INGEST_TIMING",None)
+    env.pop("PMW_AIS_DECODE",None)
+    env.pop("PMW_AIS_CAPTURE_SECONDS",None)
+    env.pop("PMW_RECOVERY_INTERNAL",None)
+    # usb0 is already configured by S40network. Bound readiness checks only.
+    addr=wait_for(address)
+    if not addr:
+        log("PMW boot: USB IPv4 unavailable; no receiver/admin started")
+        return False
+    env["PMW_ADMIN_BIND"]=addr
+    receiver_ok=True
+    if busy(module,"/run/pmw-bench"):
+        log("PMW boot: receiver already active or starting")
+    elif not wait_for(rf_ready):
+        log("PMW boot: RF, TX powerdown, DMA or route readiness missing; capture not started")
+        receiver_ok=False
+    else:
+        receiver_ok=run([RECEIVER],env)
+        log("PMW boot: detached stock receiver requested" if receiver_ok else "PMW boot: receiver start refused")
+    # Admin is independently managed and starts even when RF readiness failed.
+    if busy(module,"/run/pmw-admin"):
+        log("PMW boot: admin already active or starting")
+        admin_ok=True
+    else:
+        admin_ok=run([ADMIN,"start"],env)
+        log(f"PMW boot: admin requested http://{addr}:8092/" if admin_ok else "PMW boot: admin start refused")
+    return receiver_ok and admin_ok
+
+def stop():
+    env=os.environ.copy()
+    receiver=run(["/usr/bin/pmw-bench-stop"],env)
+    admin=run([ADMIN,"stop"],env)
+    return admin and receiver
+
+def main():
+    if len(sys.argv)!=2 or sys.argv[1] not in ("start","stop"):
+        return 2
+    module=controller()
+    # Existing controller makes/validates private RAM directory.
+    fd=module.lockfile();os.close(fd)
+    guard=os.open(BOOT_LOG.with_name("boot.lock"),os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    try:
+        fcntl.flock(guard,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(guard);log("PMW boot action already in progress");return 1
+    try:
+        if sys.argv[1]=="stop":return 0 if stop() else 1
+        fd=os.open(BOOT_LOG,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600)
+        os.dup2(fd,1);os.dup2(fd,2);os.close(fd)
+        return 0 if boot(module) else 1
+    finally:
+        os.close(guard)
+
+if __name__=="__main__":
+    try:sys.exit(main())
+    except (OSError,ValueError,RuntimeError) as e:sys.exit(f"PMW boot: {e}")

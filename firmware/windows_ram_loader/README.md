@@ -1,0 +1,2 @@
+# Windows RAM launcher
+Exact loader and BAT scripts extracted from the full Area06/30 RAM ZIP. Use the complete supplied ZIP in practice: includes verified DFU and vendor dfu-util/libusb DLL with licenses. This source directory by itself cannot load a device. Loader supports PnP/USB serial, network discovery, SSH via PuTTY Plink or OpenSSH, strict RAM DFU identity, exact image SHA. No flash mode or driver replacement. [Instructions](../../installation/08_AREA06_FULL_RAM.md).

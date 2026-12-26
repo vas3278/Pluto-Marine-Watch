@@ -1,0 +1,82 @@
+#!/bin/sh
+# Explicit diagnostic launch, receiver only; no persistent archive or boot changes.
+set -eu
+die() { printf 'PMW bench: %s\n' "$*" >&2; exit 1; }
+[ "$#" -eq 1 ] || die 'invalid launch mode'
+case "$1" in foreground|detached) mode=$1 ;; *) die 'invalid launch mode' ;; esac
+[ "$(id -u)" -eq 0 ] || die 'root login required'
+case "${PMW_AIS_DECODE:-0}" in 0|1) : ;; *) die 'invalid AIS decode mode' ;; esac
+[ "${PMW_AIS_DECODE:-0}" != 1 ] || [ "${PMW_BENCH_CALIBRATED:-}" = 1 ] || die 'AIS requires explicit calibrated receiver mode'
+
+[ -e /sys/firmware/devicetree/base/pmw,pluto-rx-only-pl ] || die 'RX-only device tree required'
+ctrl=/sys/class/misc/pmw-rx-ring-bench
+node=/dev/pmw-rx-ring-bench
+[ -c "$node" ] || die 'PMW DMA character device missing'
+[ "$(cat "$ctrl/route_capacity")" = 30 ] || die 'expected Standard30 hardware'
+phy=
+for d in /sys/bus/iio/devices/iio:device*; do
+    [ -r "$d/name" ] || continue
+    [ "$(cat "$d/name")" = ad9361-phy ] || continue
+    [ -z "$phy" ] || die 'multiple AD9361 PHY devices'
+    phy=$d
+done
+[ -n "$phy" ] || die 'AD9361 PHY not found'
+tx="$phy/out_altvoltage1_TX_LO_powerdown"
+fs="$phy/in_voltage_sampling_frequency"
+lo="$phy/out_altvoltage0_RX_LO_frequency"
+[ "$(cat "$tx")" = 1 ] || die 'TX LO is not confirmed powered down; no RF changes made'
+storage=/mnt/pmw-bench
+[ ! -L "$storage" ] || die 'archive mountpoint must not be a symlink'
+mkdir -p "$storage"
+mount_kind() {
+    awk -v p="$storage" '$5==p {for (i=7;i<NF;i++) if ($i=="-") {print $(i+1) ":" $6; break}}' /proc/self/mountinfo
+}
+kind=$(mount_kind)
+if [ -z "$kind" ]; then
+    mount -t tmpfs -o size=96M,mode=0700,nosuid,nodev,noexec tmpfs "$storage" || die 'cannot mount dedicated archive tmpfs'
+    kind=$(mount_kind)
+fi
+case "$kind" in
+    tmpfs:rw|tmpfs:rw,*) : ;;
+    *) die 'archive mountpoint is not a single writable dedicated tmpfs; no overlay or remount performed' ;;
+esac
+usb_addresses=$(ip -4 addr show dev usb0 | awk '$1=="inet" {split($2,a,"/"); print a[1]}')
+set -- $usb_addresses
+[ "$#" -eq 1 ] || die 'expected exactly one IPv4 address on usb0'
+addr=$1
+case "$addr" in 127.*|0.*|255.*) die 'unsafe USB address' ;; esac
+pmw-runtime check --storage "$storage" --quota-bytes 16000000 --physical-limit 64000000 --reserve-bytes 16000000
+[ "$(cat "$tx")" = 1 ] || die 'TX LO state changed before setup'
+[ "$(cat "$fs")" = 12800000 ] || printf '%s\n' 12800000 > "$fs"
+[ "$(cat "$fs")" = 12800000 ] || die 'sampling frequency readback differs from 12800000'
+actual=$(cat "$lo")
+case "$actual" in ''|*[!0-9]*) die 'invalid RX LO readback' ;; esac
+if [ "$actual" -lt 159024995 ] || [ "$actual" -gt 159025005 ]; then
+    printf '%s\n' 159025000 > "$lo"
+    actual=$(cat "$lo")
+fi
+case "$actual" in ''|*[!0-9]*) die 'invalid RX LO readback' ;; esac
+[ "$actual" -ge 159024995 ] && [ "$actual" -le 159025005 ] || die 'RX LO readback differs by more than 5 Hz'
+[ "$(cat "$fs")" = 12800000 ] || die 'sampling frequency changed after RX retune'
+[ "$(cat "$tx")" = 1 ] || die 'TX LO changed after RX retune; capture not started'
+printf 'PMW bench: RX LO %s Hz, 12.8 MS/s, TX LO powered down, web http://%s:8090/\n' "$actual" "$addr"
+set --
+if [ "${PMW_BENCH_CALIBRATED:-}" = 1 ]; then
+    if /usr/bin/pmw-bench-calibrate --validate; then
+        set -- --bench-quiet-calibration /run/pmw-bench/quiet-floors.json
+        if [ "${PMW_AIS_DECODE:-0}" = 1 ]; then
+            set -- "$@" --ais-decode
+        fi
+        settings=/run/pmw-bench/sql.json
+        if [ ! -L "$settings" ] && { [ ! -e "$settings" ] || [ -f "$settings" ]; }; then
+            set -- "$@" --bench-sql-settings "$settings"
+        else
+            printf '%s\n' 'PMW bench: unsafe SQL settings path; persistence disabled' >&2
+        fi
+    else
+        [ "${PMW_AIS_DECODE:-0}" != 1 ] || die 'AIS requires valid quiet calibration'
+        printf '%s\n' 'PMW bench: invalid quiet calibration; using stock mode' >&2
+    fi
+fi
+[ "$mode" != detached ] || exec >/dev/null 2>&1
+exec /usr/bin/pmw-runtime start --storage "$storage" --quota-bytes 16000000 --physical-limit 64000000 --reserve-bytes 16000000     --input "$node" --input-format dma_pages --profile standard --standard-capacity 30     --bench-route-control "$ctrl/routes" --confirm-bench-rf-configured --rx-only-board --ui-bind "$addr" "$@"

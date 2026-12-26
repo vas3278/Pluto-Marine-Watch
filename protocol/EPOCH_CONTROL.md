@@ -1,4 +1,6 @@
 # PMW epoch control v1 (development)
+
+> Актуально 26.12.2026: Area06 подавляет PMD1 ready/valid/last во время reset, новая эпоха после типизированного отказа только штатным stop/restart. ABI без изменений. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
 32-bit little-endian register offsets, no fixed physical address until board integration.
 0x00 ID 0x504d5731; 0x04 ABI 1; 0x08 profile ID (build-defined); 0x0c status bit0 running, bit1 reset-ready, bit2 sticky fault; 0x10 epoch counter.
 Write 0 to command port (proposed offset 0x14): hold reset and clear fault. Write 1: start only after >=15 processing cycles and external reset_ready. All other writes ignored. Fault stops run and latches until explicit reset.

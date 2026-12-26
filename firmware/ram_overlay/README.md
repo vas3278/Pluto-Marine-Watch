@@ -1,0 +1,10 @@
+# Точный RAM overlay Area06/30 — повторная упаковка, не новая сборка Linux/FPGA
+Вход — отдельно сохранённый pluto_pmw_area06_30_ais_bench.zip (SHA256 57aff7052564482bb4d9cde171b18448be0686c3da843545bd45af5f6bd1af89); обязательный DFU SHA256 ad4c524e2e2728041385ea545a69b72885c83c4ff26fceb3a6e9aef87b7aec39. Этот бинарный вход и полный выданный ZIP в Git не хранятся. Не подменять архив другой версией. Не нужен Vivado/Buildroot для изменённого только userspace overlay; для clean hardware/kernel build требуются исходники и полный независимый набор проверок.
+
+В корне репозитория:
+```sh
+python firmware/ram_overlay/prepare_full_overlay.py --out stage
+python firmware/ram_overlay/pack_final.py --base /path/to/pluto_pmw_area06_30_ais_bench.zip --overlay stage --manifest firmware/ram_overlay/overlay_manifest.json --evidence firmware/ram_overlay/evidence.json --readme installation/08_AREA06_FULL_RAM.md --out out
+```
+
+Проверяются исходные хеши и ровно 24 production paths, 5 новых файлов, 1449 неизменных raw CPIO records. Пересчитываются FIT ramdisk hash и DFU CRC. Все остальные hardware/native payloads byte-identical. Точные файлы boot/controller и ARM ELF зафиксированы в firmware/runtime-overlay/ как extracted reference; новый stock Buildroot не включает их автоматически. Не устанавливать эти файлы на обычную stock-прошивку отдельно. Репак не пишет устройство и не заменяет физическую приёмку. Windows loader scripts в firmware/windows_ram_loader; полная версия ZIP содержит комплект vendor dfu-util/DLL и исходные лицензии. Инструкции: [RAM загрузка](../../installation/08_AREA06_FULL_RAM.md).

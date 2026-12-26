@@ -1,4 +1,6 @@
 # Kernel bench compile gate
+
+> Актуально 26.12.2026: Предыдущий RAM-образ с Linux 5.15.0 и DMA ring загрузился, передавал PCM/IQ и показал реальные ENOBUFS userspace queue. Точное состояние post-Area05 kernel source пока не восстановлено; этот driver source не считать точным исходником загруженного ядра. [Текущий статус](../../docs/AREA06_FULL_BENCH.md).
 The ring driver is built-in only. Compile it against the pinned ADI Linux tree before adding a device-tree node. No stock DMA channel may be rebound. The ADC and processing reset acknowledgment and AXI clock arrangement must be verified before enabling the node.
 
 ## Standard 04 route-capable bench driver

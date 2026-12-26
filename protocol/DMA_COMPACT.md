@@ -1,5 +1,7 @@
 # Compact DMA v2 (prototype)
 
+> Актуально 26.12.2026: ABI без изменений; активный Area06 профиль 30, IQ24 для цифровых маршрутов. Записи/формат не подменяют сведения о качестве UTC. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
 Little-endian 16-byte header: magic u32 0x32574d50, kind u8, dense channel u8, count u8, flags u8, start u64.
 PCM kind 1: count 32, flags 0, start is absolute PCM index from reset, 32 signed little-endian 16-bit samples. Reconstruct ADC frame as floor(index*25/8)*hop. IQ kind 2: count 32, flags 0, start is PFB frame ordinal from reset, 32 pairs of signed little-endian 24-bit I,Q. Metric kind 3: count 1, start is absolute ADC frame index, flags and two u64 sums as in DMA32. All lengths are multiples of eight. No additional padding. Partial groups are not valid v2 records. Hardware must signal loss/reset out of band and never silently rebase timestamps. Groups may arrive in different order across channels; per-channel monotonicity mandatory. Metric watermarks remain required for PCM alignment.
 

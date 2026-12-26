@@ -3,7 +3,7 @@ import hashlib
 import json
 from contextlib import closing
 from protocol.framing import decode
-from .audio_archive import inspect_event, wav_bytes
+from .audio_archive import inspect_event, wav_bytes, presentation_pcm
 
 class DesktopArchive:
     def __init__(self,inbox):
@@ -160,12 +160,12 @@ class DesktopArchive:
                     gap=summary["status"]=="gap",next=pos,pcm_hex=b"".join(parts).hex(),
                     summary=summary)
 
-    def audio(self,ident):
+    def audio(self,ident,presentation=False):
         records=self.records(ident)
         if not records:return None
         summary,pcm=inspect_event(records,True)
         if pcm is None:raise ValueError("event not playable")
-        return wav_bytes(pcm)
+        return wav_bytes(presentation_pcm(pcm,summary) if presentation else pcm)
     def health(self):
         with closing(self.inbox.connect()) as db:
             return dict(sources=[dict(device_id=s,archive_id=a,cursor=c) for s,a,c in db.execute("SELECT source,archive,cursor FROM sources")],lost_records=db.execute("SELECT COALESCE(SUM(last_cursor-first_cursor+1),0) FROM losses").fetchone()[0])

@@ -1,5 +1,7 @@
 # 04. Ссылки и комплект поставки
 
+> Актуально 26.12.2026: Полный pluto_pmw_area06_30_full_bench.zip выдан оператору отдельно; не опубликован на GitHub Releases. Имя, размер и SHA256 — в документе 08. Не заменять несовместимым stock pluto.frm. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
 | Назначение | Ссылка | Статус |
 |---|---|---|
 | PMW исходники | [Рабочая ветка](https://github.com/vas3278/Pluto-Marine-Watch/tree/architecture-marine-profiles) | Разработка |
@@ -17,4 +19,4 @@
 | Icarus Verilog | [iverilog](https://github.com/steveicarus/iverilog) | RTL-симуляция |
 | ARM приложения | [ADI Embedded Code](https://wiki.analog.com/university/tools/pluto/devs/embedded_code) | Интеграция |
 
-Будущий пакет PMW должен содержать pluto.frm, манифест совместимости, SHA256, release notes, процедуру восстановления, зависимости и клиент Windows/Linux. Сейчас ссылки на готовые PMW бинарники отсутствуют, поскольку они не созданы.
+Будущий пакет PMW должен содержать pluto.frm, манифест совместимости, SHA256, release notes, процедуру восстановления, зависимости и клиент Windows/Linux. Полный RAM-бинарник создан и выдан отдельно; публичных release-ссылок нет.

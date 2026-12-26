@@ -22,7 +22,7 @@ button,a{cursor:pointer}a{color:var(--accent)}label{display:inline-block;margin:
 <div><small>Последний курсор</small><div class="stat" id="cursor">—</div></div>
 <div><small>Архив</small><div class="stat" id="usage">—</div></div></div>
 <progress id="quota" max="1" value="0"></progress><small id="floor"></small></section>
-<section><h2>Прослушивание эфира</h2><button id="listen-auto" type="button">▶ Авто</button> <button id="listen-stop" type="button">■ Стоп</button> <label>Громкость <input id="listen-volume" type="range" min="0" max="1" step="0.05" value="0.7"></label><p id="listen-status" role="status">Прослушивание выключено</p></section>
+<section><h2>Прослушивание эфира</h2><button id="listen-auto" type="button">▶ Авто</button> <button id="listen-stop" type="button">■ Стоп</button> <label><input id="listen-monitor" type="checkbox"> Без шумоподавителя (только вручную)</label> <label>Громкость <input id="listen-volume" type="range" min="0" max="1" step="0.05" value="0.7"></label><p id="listen-status" role="status">Прослушивание выключено</p></section>
 <section><h2>Каналы приёмника</h2><p class="muted">Закреплённые каналы сверху, остальные — по последнему приёму. Пин добавляет канал в конец закреплённой группы; Распин возвращает его в общий порядок.</p><p id="channel-message" role="status" class="muted"></p><div class="scroll"><table><thead><tr><th>Канал</th><th>Частота, МГц</th><th>Режим</th><th>Последний приём</th><th>Эфир</th><th>Порядок</th></tr></thead><tbody id="channels"></tbody></table></div></section>
 <section id="plan-editor"><h2>Частотный план</h2>
 <p id="plan-current" role="status">Читаем конфигурацию приёмника…</p>
@@ -40,17 +40,18 @@ button,a{cursor:pointer}a{color:var(--accent)}label{display:inline-block;margin:
 <section><h2>Архив переговоров</h2><form id="filters"><label>Частота, МГц <input id="frequency" inputmode="decimal" placeholder="Все частоты"></label><button>Обновить</button></form>
 <p id="message" role="status" class="muted"></p><div class="scroll"><table><thead><tr><th>Канал</th><th>Частота, МГц</th><th>Время UTC / отсчёт</th><th>Длительность</th><th>Статус</th><th>Аудио</th></tr></thead><tbody id="events"></tbody></table></div></section>
 <footer class="muted">Режим просмотра. Радиоуправление и цифровые декодеры подключаются отдельно.</footer>
-</main><script>
+</main><script src="/recording_clock.js"></script><script>
 "use strict";
 const by=id=>document.getElementById(id);
 const put=(id,v)=>{by(id).textContent=String(v)};
 const bytes=n=>(n/1e6).toFixed(2)+" МБ";
 const statuses={complete:"Полная",gap:"Разрыв",incomplete:"Неполная",open:"Записывается"};
-async function json(url){const r=await fetch(url,{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}
+async function json(url){const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}
 function cell(row,value){const td=row.insertCell();td.textContent=value??"—";return td}
-async function health(){try{const h=await json("/api/v1/health");put("connection","Связь установлена");by("connection").className="ok";put("device",h.device_id);put("radio",h.radio==="not_connected"?"Не подключён":h.radio);put("cursor",h.archive.latest);put("usage",bytes(h.archive.used_bytes)+" / "+bytes(h.archive.quota_bytes));by("quota").max=h.archive.quota_bytes;by("quota").value=h.archive.used_bytes;put("floor","Удалённые курсоры: до "+h.archive.floor)}catch(e){put("connection","Нет связи: "+e.message);by("connection").className="warn"}}
-let generation=0;
-async function archive(){const g=++generation;try{const raw=by("frequency").value.trim().replace(",",".");const f=Math.round(Number(raw)*1e6);if(raw&&(!Number.isSafeInteger(f)||f<=0))throw Error("Некорректная частота");const rows=await json("/api/v1/events?limit=100"+(raw?"&frequency_hz="+f:""));if(g!==generation)return;by("events").replaceChildren();for(const e of rows){const row=by("events").insertRow();cell(row,e.channel);cell(row,(e.frequency_hz/1e6).toFixed(3));cell(row,e.start_utc||("отсчёт "+e.start_sample));cell(row,(e.duration_ms/1000).toFixed(2)+" с");cell(row,statuses[e.status]||e.status);const td=cell(row,"");if(e.playable){const url="/api/v1/events/"+encodeURIComponent(e.event_id)+"/audio.wav";const audio=document.createElement("audio");audio.controls=true;audio.preload="none";audio.src=url;const a=document.createElement("a");a.href=url;a.download=e.event_id+".wav";a.textContent=" WAV";td.append(audio,a)}else td.textContent="—"}put("message",rows.length?"Записей: "+rows.length:"Записей пока нет")}catch(e){if(g===generation)put("message",e.message)}}
+let healthBusy=false;
+async function health(){if(document.hidden||healthBusy)return;healthBusy=true;try{const h=await json("/api/v1/health");put("connection","Связь установлена");by("connection").className="ok";put("device",h.device_id);put("radio",h.radio==="not_connected"?"Не подключён":h.radio);put("cursor",h.archive.latest);put("usage",bytes(h.archive.used_bytes)+" / "+bytes(h.archive.quota_bytes));by("quota").max=h.archive.quota_bytes;by("quota").value=h.archive.used_bytes;put("floor","Удалённые курсоры: до "+h.archive.floor)}catch(e){put("connection","Нет связи: "+e.message);by("connection").className="warn"}finally{healthBusy=false}}
+let generation=0,archiveBusy=false,archivePending=false;
+async function archive(){if(document.hidden)return;if(archiveBusy){archivePending=true;generation++;return}archiveBusy=true;const g=++generation;try{const raw=by("frequency").value.trim().replace(",",".");const f=Math.round(Number(raw)*1e6);if(raw&&(!Number.isSafeInteger(f)||f<=0))throw Error("Некорректная частота");const rows=await json("/api/v1/events?limit=100"+(raw?"&frequency_hz="+f:""));await PMWRecordingClock.refresh();if(g!==generation)return;by("events").replaceChildren();for(const e of rows){const row=by("events").insertRow();cell(row,e.channel);cell(row,(e.frequency_hz/1e6).toFixed(3));cell(row,PMWRecordingClock.format(e));cell(row,(e.duration_ms/1000).toFixed(2)+" с");cell(row,statuses[e.status]||e.status);const td=cell(row,"");if(e.playable){const url="/api/v1/events/"+encodeURIComponent(e.event_id)+"/audio.wav";const audio=document.createElement("audio");audio.controls=true;audio.preload="none";audio.src=url;const a=document.createElement("a");a.href=url;a.download=e.event_id+".wav";a.textContent=" WAV";td.append(audio,a)}else td.textContent="—"}put("message",rows.length?"Записей: "+rows.length:"Записей пока нет")}catch(e){if(g===generation)put("message",e.message)}finally{archiveBusy=false;if(archivePending){archivePending=false;archive()}}}
 let channelRows=[],pins=[],pinKey="",channelBusy=false;
 function loadPins(key){try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?[...new Set(v.filter(Number.isSafeInteger))]:[]}catch(e){return []}}
 function savePins(){try{localStorage.setItem(pinKey,JSON.stringify(pins))}catch(e){put("channel-message","Не удалось сохранить порядок в браузере")}}
@@ -74,7 +75,7 @@ function renderChannels(){
  const b=ctl(controls,"",(pinned?"Распин — открепить ":"Пин — закрепить ")+c.channel,()=>togglePin(f));b.className="pin-toggle"+(pinned?" pin-on":"");b.setAttribute("aria-pressed",String(pinned));b.innerHTML=pinned?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-4 2-2 5-3 1-4-4 1-3 5-2z"/><path d="m12 16-6 6M3 3l18 18"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-4 2-2 5-3 1-4-4 1-3 5-2z"/><path d="m12 16-6 6"/></svg>';if(pinned){ctl(controls,"↑","Поднять "+c.channel,()=>movePin(f,-1),i===0);ctl(controls,"↓","Опустить "+c.channel,()=>movePin(f,1),i===pins.length-1)}
  }
 }
-async function channels(){if(channelBusy)return;channelBusy=true;try{const h=await json("/api/v1/channels");const key="pmw-pins-v1:"+h.device_id;if(key!==pinKey){pinKey=key;pins=loadPins(key)}channelRows=h.channels;const available=new Set(channelRows.map(c=>c.frequency_hz));pins=pins.filter(f=>available.has(f));renderChannels();put("channel-message","Каналов: "+channelRows.length+(h.channel_limit?" / "+h.channel_limit:"")+" · план: "+(h.plan_status||"—"))}catch(e){put("channel-message","Не удалось обновить каналы: "+e.message)}finally{channelBusy=false}}
+async function channels(){if(document.hidden||channelBusy)return;channelBusy=true;try{const h=await json("/api/v1/channels");const key="pmw-pins-v1:"+h.device_id,deviceChanged=key!==pinKey;if(deviceChanged){pinKey=key;pins=loadPins(key)}const changed=deviceChanged||JSON.stringify(channelRows)!==JSON.stringify(h.channels);channelRows=h.channels;const available=new Set(channelRows.map(c=>c.frequency_hz));pins=pins.filter(f=>available.has(f));if(changed)renderChannels();put("channel-message","Каналов: "+channelRows.length+(h.channel_limit?" / "+h.channel_limit:"")+" · план: "+(h.plan_status||"—"))}catch(e){put("channel-message","Не удалось обновить каналы: "+e.message)}finally{channelBusy=false}}
 let listenMode=null,listenAbort=null,ctx=null,gain=null,scheduled=0,playingSources=new Set();
 let autoCurrent=null,waiting=new Map(),queuedSamples=0;
 const MAX_WAIT=16000*30;
@@ -84,7 +85,7 @@ function playPCM(pcm){if(!pcm.byteLength)return;const n=pcm.byteLength/2;if(sche
 function acceptLive(h,pcm,mode){
  if(h.type==="GAP"){clearAudio();put("listen-status","Пропуск в живом потоке");return}
  if(h.type!=="LIVE_PCM"||h.sample_rate_hz!==16000||pcm.length%2)return;
- const f=h.frequency_hz;if(mode!==0){if(f===mode&&h.active)playPCM(pcm);return}
+ const f=h.frequency_hz;if(mode!==0){if(f===mode&&(h.active||by("listen-monitor").checked))playPCM(pcm);return}
  if(autoCurrent===null&&h.active&&!waiting.size){autoCurrent=f;put("listen-status","Авто: "+(f/1e6).toFixed(3)+" МГц")}
  if(f===autoCurrent){if(h.active){playPCM(pcm);return}autoCurrent=null;while(waiting.size){const [next,q]=waiting.entries().next().value;waiting.delete(next);for(const data of q.parts){queuedSamples-=data.length/2;playPCM(data)}if(q.active){autoCurrent=next;put("listen-status","Авто: "+(next/1e6).toFixed(3)+" МГц");break}}if(autoCurrent===null)put("listen-status","Авто: ожидание приёма");return}
  if(h.active){if(!waiting.has(f))waiting.set(f,{parts:[],active:true});const q=waiting.get(f);q.active=true;if(queuedSamples+pcm.length/2<=MAX_WAIT){q.parts.push(pcm);queuedSamples+=pcm.length/2}else{put("listen-status","Авто: очередь переполнена");}}
@@ -98,5 +99,5 @@ async function startListening(mode){stopListening();const controller=new AbortCo
  }catch(e){if(!controller.signal.aborted&&listenAbort===controller){stopListening();put("listen-status","Прослушивание: "+e.message)}}}
 by("listen-auto").onclick=()=>listenMode===0?stopListening():startListening(0);by("listen-stop").onclick=stopListening;by("listen-volume").oninput=()=>{if(gain)gain.gain.value=Number(by("listen-volume").value)};
 channels();setInterval(channels,2000);
-by("filters").addEventListener("submit",e=>{e.preventDefault();archive()});health();archive();setInterval(health,3000);
+by("filters").addEventListener("submit",e=>{e.preventDefault();archive()});health();archive();setInterval(health,3000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){health();channels();if(!generation)archive()}});
 </script><script src="/plan_editor.js" defer></script></body></html>

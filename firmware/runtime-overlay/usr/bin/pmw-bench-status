@@ -1,0 +1,198 @@
+#!/usr/bin/python3
+"""Start or control the explicitly requested RAM-only PMW receiver."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import signal
+import stat
+import sys
+import time
+
+CONTROL = Path("/run/pmw-bench")
+LAUNCH = "/usr/libexec/pmw-bench-launch"
+FLAGS = os.O_NOFOLLOW | os.O_CLOEXEC
+
+
+def lockfile():
+    CONTROL.mkdir(mode=0o700, exist_ok=True)
+    s = CONTROL.lstat()
+    if not stat.S_ISDIR(s.st_mode) or s.st_uid != 0 or s.st_mode & 0o077:
+        raise RuntimeError("unsafe control directory")
+    fd = os.open(CONTROL / "receiver.lock", os.O_RDWR | os.O_CREAT | FLAGS, 0o600)
+    s = os.fstat(fd)
+    if not stat.S_ISREG(s.st_mode) or s.st_uid != 0 or s.st_nlink != 1:
+        raise RuntimeError("unsafe control lock")
+    return fd
+
+
+def claim(fd):
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def recovery_intent(command, after_claim=False):
+    """Manual stop wins over internal restart, even if stop sees no receiver."""
+    if CONTROL != Path("/run/pmw-bench") or command=="pmw-bench-status":
+        return
+    flag=os.environ.get("PMW_RECOVERY_INTERNAL","0")
+    if flag not in ("0","1"):
+        raise ValueError("invalid recovery intent flag")
+    marker=CONTROL/"manual-stop"
+    internal=flag=="1"
+    if command=="pmw-bench-stop" and not internal and not after_claim:
+        fd=os.open(marker,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|FLAGS,0o600)
+        os.close(fd)
+    elif command=="pmw-bench-start":
+        if internal:
+            if os.path.lexists(marker):
+                raise RuntimeError("manual stop pending; automatic restart refused")
+        elif after_claim:
+            marker.unlink(missing_ok=True)
+
+def start_ticks(pid):
+    return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19])
+
+
+def arm_pidfd_call(number, *args):
+    # The pinned 32-bit ARM kernel exports 424/434, but Buildroot Python
+    # was built against older headers. Never fall back to signaling a PID.
+    if sys.platform != "linux" or not os.uname().machine.startswith(("armv7", "armv8l")):
+        raise RuntimeError("pidfd unavailable; no signal sent")
+    import ctypes
+    syscall = ctypes.CDLL(None, use_errno=True).syscall
+    syscall.restype = ctypes.c_long
+    value = syscall(ctypes.c_long(number), *(ctypes.c_long(x) for x in args))
+    if value < 0:
+        errno = ctypes.get_errno()
+        raise OSError(errno, os.strerror(errno))
+    return value
+
+
+def pidfd_open(pid):
+    native = getattr(os, "pidfd_open", None)
+    return native(pid) if native else arm_pidfd_call(434, pid, 0)
+
+
+def pidfd_send(handle, signum):
+    native = getattr(signal, "pidfd_send_signal", None)
+    if native:
+        native(handle, signum)
+    else:
+        arm_pidfd_call(424, handle, signum, 0, 0)
+
+
+def identity(fd):
+    pid, ticks, child_fd = json.loads(os.pread(fd, 128, 0))
+    if type(pid) is not int or pid < 2 or type(ticks) is not int or type(child_fd) is not int or child_fd < 3:
+        raise ValueError("invalid receiver process identity")
+    handle = pidfd_open(pid)
+    try:
+        a, b = os.fstat(fd), os.stat(f"/proc/{pid}/fd/{child_fd}")
+        if (a.st_dev, a.st_ino) != (b.st_dev, b.st_ino) or start_ticks(pid) != ticks:
+            raise RuntimeError("receiver identity changed")
+        return pid, handle
+    except BaseException:
+        os.close(handle)
+        raise
+
+
+def launch(fd, foreground, ready=None):
+    if not foreground:
+        os.setsid()
+        os.chdir("/")
+        quiet = os.open("/dev/null", os.O_RDONLY)
+        os.dup2(quiet, 0)
+        os.close(quiet)
+        log = os.open(CONTROL / "last-preflight", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | FLAGS, 0o600)
+        os.dup2(log, 1)
+        os.dup2(log, 2)
+        os.close(log)
+    if CONTROL == Path("/run/pmw-bench") and os.environ.get("PMW_RECOVERY_INTERNAL")=="1":
+        recovery_intent("pmw-bench-start", after_claim=True)
+    os.set_inheritable(fd, True)
+    pid = os.getpid()
+    data = json.dumps([pid, start_ticks(pid), fd]).encode()
+    os.pwrite(fd, data, 0)
+    os.ftruncate(fd, len(data))
+    if ready is not None:
+        os.write(ready, b"1")
+        os.close(ready)
+    os.execv(LAUNCH, [LAUNCH, "foreground" if foreground else "detached"])
+
+
+def main():
+    if os.geteuid() != 0:
+        raise RuntimeError("root login required")
+    command = Path(sys.argv[0]).name
+    foreground = sys.argv[1:] == ["--foreground"]
+    if sys.argv[1:] and not (command == "pmw-bench-start" and foreground):
+        raise RuntimeError("usage: pmw-bench-start [--foreground] | pmw-bench-stop | pmw-bench-status")
+    fd = lockfile()
+    recovery_intent(command)
+    if command != "pmw-bench-start":
+        if command not in ("pmw-bench-stop", "pmw-bench-status"):
+            raise RuntimeError("unknown bench command")
+        if claim(fd):
+            print("PMW bench is stopped.")
+            return 0
+        # The detached child may be publishing its identity just after fork.
+        for _ in range(10):
+            try:
+                pid, handle = identity(fd)
+                break
+            except (OSError, ValueError, RuntimeError):
+                if claim(fd):
+                    print("PMW bench is stopped.")
+                    return 0
+                time.sleep(0.05)
+        else:
+            raise RuntimeError("receiver lock busy but process identity could not be verified; no signal sent")
+        if command == "pmw-bench-status":
+            os.close(handle)
+            print(f"PMW bench process exists (PID {pid}); for receiver readiness see localhost:8091/api/v1/health.")
+            return 0
+        try:
+            pidfd_send(handle, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        finally:
+            os.close(handle)
+        for _ in range(100):
+            if claim(fd):
+                print("PMW bench stopped. RAM archive retained.")
+                return 0
+            time.sleep(0.1)
+        raise RuntimeError("shutdown pending after 10 s; no forced kill")
+    if not claim(fd):
+        raise RuntimeError("receiver already active or starting; use pmw-bench-status")
+    recovery_intent(command, after_claim=True)
+    os.ftruncate(fd, 0)
+    if foreground:
+        launch(fd, True)
+    rd, wr = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        os.close(rd)
+        try:
+            launch(fd, False, wr)
+        except BaseException as exc:
+            print(f"PMW bench startup: {exc}", file=sys.stderr, flush=True)
+            os._exit(1)
+    os.close(wr)
+    with os.fdopen(rd, "rb") as ready:
+        if ready.read(1) != b"1":
+            raise RuntimeError("detachment failed; see /run/pmw-bench/last-preflight")
+    os.close(fd)
+    print(f"PMW bench requested (PID {pid}); check pmw-bench-status and localhost:8091/api/v1/health.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, RuntimeError, AttributeError) as exc:
+        sys.exit(f"PMW bench: {exc}")

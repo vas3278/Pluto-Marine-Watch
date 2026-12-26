@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+[ "$#" -eq 1 ] && [ "$1" = detached ] || exit 2
+: "${PMW_ADMIN_BIND:?USB IPv4 required}"
+export PYTHONDONTWRITEBYTECODE=1
+cd /opt/pmw
+printf 'PMW admin: binding %s:8092\n' "$PMW_ADMIN_BIND"
+exec /usr/bin/python3 -m pmw.admin_service --bind "$PMW_ADMIN_BIND" --port 8092

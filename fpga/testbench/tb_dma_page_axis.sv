@@ -30,7 +30,13 @@ module tb_dma_page_axis;
  initial begin
  fd=$fopen("dma_pages_rtl.bin","wb");
  if(!fd) $fatal(1,"capture");
- repeat(3) @(negedge clk);rst=0;
+ // DMA may be ready while the producer is still held in reset.
+ m_axis_tready=1;s_axis_tvalid=1;
+ repeat(3) begin
+   @(negedge clk);
+   if(m_axis_tvalid||m_axis_tlast||s_axis_tready) $fatal(1,"handshake leaked during reset");
+ end
+ rst=0;s_axis_tvalid=0;m_axis_tready=0;
  while(received_count<24&&cycle_idx<300) begin
  s_axis_tvalid=sent_count<15;
  s_axis_tdata=sent_count;

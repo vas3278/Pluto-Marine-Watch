@@ -33,7 +33,7 @@ async function testOffCatalogueVoice(){
   async resume(){}
  }
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../pmw/auto_listen.js'),'utf8'),{
-  AutoQueue,AbortSignal,performance,window:{AudioContext,
+  AutoQueue,PMWAudioPresentation:require("../pmw/audio_presentation.js"),AbortSignal,performance,window:{AudioContext,
    archivedChannelLabel:r=>r.channel_label},document:{getElementById,createElement:stub},
   setInterval:fn=>callbacks.push(fn),fetch:async url=>{
    const name=url.replace('/api/v1/desktop/','');paths.push(name);

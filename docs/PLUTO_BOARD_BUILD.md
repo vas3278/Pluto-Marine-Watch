@@ -1,5 +1,7 @@
 # Pluto full-board Vivado candidate
 
+> Актуально 26.12.2026: Полная RX-only Area06/30 успешно routed на 100 МГц. Нынешний полный RAM-образ использует именно этот FPGA, Linux/DTB неизменны относительно AIS bench. Повторный Vivado не нужен для 24-файлового userspace overlay; clean build ещё требует восстановления точного kernel/native DMA C. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
 Extract the complete staged Windows package into a fresh short path (for example
 C:\pmw\board). In a Vivado 2022.2-enabled Windows command prompt, run
 `build_pmw_pluto.cmd`. No Linux tools, make, Git, or Python are required on the

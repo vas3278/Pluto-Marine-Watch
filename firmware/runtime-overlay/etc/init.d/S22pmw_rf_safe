@@ -1,0 +1,36 @@
+#!/bin/sh
+# No PMW process is started by boot; recovery must work even if RF is absent.
+case "$1" in
+  start|"")
+    rm -f /run/pmw-tx-lo-powerdown
+    count=0
+    while [ "$count" -lt 5 ]; do
+      found=0
+      phy=
+      for dev in /sys/bus/iio/devices/iio:device*; do
+        [ -r "$dev/name" ] || continue
+        [ "$(cat "$dev/name")" = ad9361-phy ] || continue
+        found=$((found + 1))
+        phy=$dev
+      done
+      if [ "$found" -eq 1 ]; then
+        powerdown="$phy/out_altvoltage1_TX_LO_powerdown"
+        if [ -w "$powerdown" ] && printf '1\n' >"$powerdown" &&
+           [ "$(cat "$powerdown")" = 1 ]; then
+          mkdir -p /run
+          printf '%s\n' "$phy" >/run/pmw-tx-lo-powerdown
+          logger -t pmw-rf 'TX LO powerdown verified; PMW acquisition not started'
+          exit 0
+        fi
+      elif [ "$found" -gt 1 ]; then
+        break
+      fi
+      count=$((count + 1))
+      sleep 1
+    done
+    logger -t pmw-rf 'TX LO powerdown NOT verified; no acquisition or remote IIO is enabled'
+    printf '%s\n' 'PMW: TX LO powerdown NOT verified. Do not start capture.' >&2
+    ;;
+  stop) : ;;
+  *) exit 1 ;;
+esac

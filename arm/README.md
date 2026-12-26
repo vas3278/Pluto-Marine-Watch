@@ -1,5 +1,7 @@
 # Native ARM transport prototype
 
+> Актуально 26.12.2026: Реальный предыдущий RAM стенд использовал native DMA ingest/page-reader и AIS companion. /arm/ais_rx source, runtime-overlay exact native ELF. Точная post-Area05 версия kernel C и два DMA ELF C отсутствуют; ранняя C extraction prototype ниже не доказывает текущую скорость. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
 Build on Linux or with the matching Buildroot ARM cross compiler:
 
 ```sh

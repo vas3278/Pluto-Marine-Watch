@@ -1,5 +1,7 @@
 # Runtime FFT route traversal
 
+> Актуально 26.12.2026: На полном испытательном устройстве применяется Standard/30, остальные 36-route описания сохраняются как отдельная проектная конфигурация. FFT/hop/mathematics unchanged. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
 Standard 04 uses a stopped, staged route bank and a fixed maximum of 36 active
 physical frequencies. The FFT backend traverses the active map by dense
 route ID, with entries sorted by bin. Its lookup can prefetch the **next**

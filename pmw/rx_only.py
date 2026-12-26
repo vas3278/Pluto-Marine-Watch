@@ -28,5 +28,9 @@ def verify_rx_only(config, *, required=False, marker=MARKER, iio_root=IIO_ROOT):
                       ("out_altvoltage0_RX_LO_frequency",config["lo_hz"]),
                       ("out_altvoltage1_TX_LO_powerdown",1)):
         value=(matches[0]/attr).read_text(encoding="ascii").strip()
-        if value!=str(want):
+        if attr=="out_altvoltage0_RX_LO_frequency":
+            matches_value=value.isdecimal() and abs(int(value)-int(want))<=5
+        else:
+            matches_value=value==str(want)
+        if not matches_value:
             raise ValueError(f"RX-only board requires {attr}={want}; found {value!r}")

@@ -1,5 +1,7 @@
 # Plan activation: stopped, explicit, epoch-bound
 
+> Актуально 26.12.2026: Текущий профиль Standard/30: 1–30 маршрутов, заводские 24+6. Веб-редактор не активирует аппаратный план на лету; staging при остановленном RX. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
 Standard 04 keeps the 93-frequency candidate catalog separate from its active
 plan. Compile and validate an explicit set of 1–36 distinct frequencies,
 including digital routes, using the shared generator. A change of route

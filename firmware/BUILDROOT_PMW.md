@@ -1,5 +1,7 @@
 # PMW userspace Buildroot integration
 
+> Актуально 26.12.2026: Описанный standalone Buildroot остаётся source-only/manual. Фактический RAM-пакет содержит Python3.11, controller/auto-start и проверенные native ELF; они отдельно зафиксированы в runtime-overlay. Clean stock build с ними не квалифицирован. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
+
 Pinned ADI v0.38 / Buildroot f70f4aff40bcc16e3d9a920984d034ad108f4993.
 The pinned Python recipe specifies Python 3.11.5. PMW selects Python3, SQLite and zlib.
 The package is a BR2_EXTERNAL tree; no edits to the stock ADI checkout are required.

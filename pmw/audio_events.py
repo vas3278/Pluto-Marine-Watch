@@ -40,6 +40,7 @@ class AudioEvents:
         self.chunk_samples=chunk_samples
         self.segment_samples=segment_samples
         self.live=live
+        self.recording_clock_enabled=False
 
     def _emit(self,ch,kind,index,payload=b"",**extra):
         st=self.states[ch]
@@ -70,7 +71,9 @@ class AudioEvents:
         st.trigger_sample=trigger
         st.written_samples=0
         st.pending.clear()
-        self._emit(ch,"EVENT_START",index,trigger_sample_index=trigger,
+        from .recording_clock import recording_stamp
+        stamp=recording_stamp(trigger-index) if self.recording_clock_enabled else {}
+        self._emit(ch,"EVENT_START",index,trigger_sample_index=trigger,**stamp,
                    preroll_samples=trigger-index,continued=continued)
 
     def _finish(self,ch,reason):
@@ -115,7 +118,7 @@ class AudioEvents:
             if discard<len(data)//2:
                 st.history.appendleft((idx+discard,data[2*discard:]))
 
-    def ingest(self,ch,index,pcm,active):
+    def ingest(self,ch,index,pcm,active,*,publish_live=None):
         """One contiguous PCM block with constant squelch state.
 
         Edges apply before the first sample in this block. No padding across gaps.
@@ -126,8 +129,13 @@ class AudioEvents:
         if type(index) is not int or index<0 or len(pcm)%2 or type(active) is not bool:
             raise ValueError("invalid PCM block")
         if self.live is not None:
-            for offset in range(0,max(1,len(pcm)),32000):
-                self.live.publish(self.frequencies[ch],pcm[offset:offset+32000],active)
+            publish=self.live.publish if publish_live is None else publish_live
+            freq=self.frequencies[ch]
+            if len(pcm)<=32000:
+                publish(freq,pcm,active)
+            else:
+                for offset in range(0,len(pcm),32000):
+                    publish(freq,pcm[offset:offset+32000],active)
         if st.next_sample is not None and index!=st.next_sample:
             if st.event_id is not None:
                 self._flush(ch)

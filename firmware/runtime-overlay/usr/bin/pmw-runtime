@@ -1,0 +1,5 @@
+#!/bin/sh
+# Foreground only; explicit archive storage required.
+export PYTHONDONTWRITEBYTECODE=1
+cd /opt/pmw || exit 1
+exec /usr/bin/python3 tools/pluto_runtime.py "$@"

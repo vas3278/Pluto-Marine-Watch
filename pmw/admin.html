@@ -1,0 +1,132 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PMW • Администрирование</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101b25;color:#e3edf4;font:15px system-ui}main{max-width:1100px;margin:auto;padding:16px}header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}h1{font-size:23px;margin:0}a{color:#8ed6e7}h2{font-size:15px;margin:0 0 12px;color:#a8c9d6}p{margin:7px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}.card{background:#172936;border:1px solid #405665;border-radius:8px;padding:14px;min-width:0}.wide{grid-column:1/-1}.big{font-size:21px;font-weight:600;overflow-wrap:anywhere}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.muted{color:#a7bccb;font-size:13px}.warn{color:#ffcf82}button{padding:10px 13px;border-radius:5px;background:#203d49;border:1px solid #6c91a0;color:white;cursor:pointer;font:inherit}button:disabled{opacity:.45;cursor:default}#stop{background:#633a40}#start{background:#286052}progress{width:100%;height:13px;accent-color:#79c6b7}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;font-size:12px;margin:8px 0}label{display:flex;align-items:flex-start;gap:8px}input{margin-top:5px}.tag{border:1px solid #58717f;border-radius:15px;padding:5px 10px}.good{color:#91dec1}.row a{padding:5px}[hidden]{display:none!important}#updated{font-variant-numeric:tabular-nums}.navCoord{display:grid;gap:4px;flex:1 1 160px;min-width:0}.navCoord input{width:100%;margin:0;padding:8px;border:1px solid #6c91a0;border-radius:4px;background:#10212c;color:inherit;font:inherit}@media(max-width:500px){main{padding:10px}h1{font-size:19px}.row button{flex-grow:1}}
+</style></head>
+<body><main><header><div><h1>Pluto Marine Watch</h1><p class="muted">Управление приёмником · USB · RAM</p></div><div class="row"><a id="receiver" href="http://192.168.2.1:8090/">Открыть приём</a><a href="/api/diagnostics" download>Скачать диагностику</a></div></header>
+<section class="grid">
+<div class="card wide"><h2>Состояние приёмника</h2><p id="state" class="big">Ожидание…</p><p id="updated" class="muted">—</p><div class="row"><button id="start" disabled>Запустить</button><button id="start_calibrated" disabled>Запустить с сохранённой калибровкой</button><button id="start_calibrated_ais" disabled>Запустить SQL + AIS</button><button id="restart_calibrated_ais" disabled>Включить AIS (перезапуск)</button><button id="restart_calibrated" disabled>Выключить AIS (перезапуск)</button><button id="stop" disabled>Остановить</button></div><p id="action" aria-live="polite"></p><pre id="result"></pre><p class="muted">Панель остаётся доступной после остановки. Архив в RAM не удаляется. После выключения питания данные RAM теряются.</p></div>
+<div class="card"><h2>Поток FPGA → ARM</h2><p id="pages" class="big">—</p><p id="rate">—</p><p id="pcm">—</p><p id="iq">—</p><p id="dmaerr" class="warn"></p><p id="recoveryState" class="muted"></p><p id="aisState" class="muted"></p><progress id="queue" max="512"></progress><p id="queueText" class="muted">Очередь: —</p></div>
+<div class="card"><h2>Архив</h2><p id="archive" class="big">—</p><progress id="archiveBar" max="100"></progress><p id="records">—</p><p id="archiveNote" class="muted">—</p><button id="archive_clear" disabled>Очистить архив сообщений</button><p class="muted">Сначала остановите приём. IQ-записи и настройки сохраняются; текущие AIS-цели при перезапуске приёмника будут обновляться заново.</p></div>
+<div class="card"><h2>Ресурсы Pluto</h2><p id="cpu" class="big">—</p><progress id="cpuBar" max="100"></progress><p id="load">—</p><p id="ram">—</p><progress id="ramBar" max="100"></progress><p id="uptime" class="muted">—</p></div>
+<div class="card wide"><h2>Собственное положение · вручную</h2><p id="navSaved" class="muted">—</p>
+<div class="row"><label class="navCoord">Широта, ° (−90…90)<input id="navLat" type="number" min="-90" max="90" step="any" inputmode="decimal" placeholder="Например 60.12345"></label><label class="navCoord">Долгота, ° (−180…180)<input id="navLon" type="number" min="-180" max="180" step="any" inputmode="decimal" placeholder="Например 29.12345"></label></div>
+<div class="row"><button id="navSave" disabled>Сохранить координаты</button><button id="navClear" disabled>Очистить координаты</button></div><p id="navMessage" class="muted" aria-live="polite"></p><p class="muted">Десятичные градусы WGS84. Южная широта и западная долгота — отрицательные. Ручная точка не является GPS-фиксацией, не задаёт курс или скорость. Сохраняется в RAM при остановке и запуске приёмника; питание выключено — данные теряются.</p></div>
+<div class="card wide"><h2>Время архива</h2><p id="timeState" class="big">—</p><p id="timeSource" class="muted"></p><p id="timeWarning" class="warn"></p><div class="row"><button id="time_sync_ais" disabled>Синхронизировать время по AIS</button><button id="time_sync_cancel" disabled>Остановить уточнение AIS</button><button id="time_sync_reset" disabled>Сбросить привязку</button></div><p class="muted">Первое корректное сообщение 4/11 после нажатия задаёт время архива. Следующие согласованные уточняют его; GPS/NMEA имеет приоритет. CRC не подтверждает истинность даты. Системные часы Linux не переводятся. После выключения питания привязка теряется.</p></div>
+<div class="card wide"><h2>Шумоподавитель и калибровка</h2><p id="sql" class="big">—</p><p id="floors" class="muted">—</p><p class="warn">Калибровать только при независимо подтверждённом отсутствии сигналов, на неизменной антенне и усилении. Калибровка перезапускает приём, не выполняется автоматически.</p><div class="row"><label><input id="quiet" type="checkbox">Подтверждаю заведомо тихий эфир</label><button id="calibrate" disabled>Калибровать и запустить</button></div><p class="muted">IQ цифровых маршрутов не зависит от голосового SQL. Счётчики IQ не подтверждают декодирование AIS/DSC.</p></div>
+<div class="card wide"><h2>Запись IQ · цифровые каналы</h2><p id="iqCaptureState" class="big">—</p>
+<p class="muted">Выберите 1–2 доступных цифровых канала · 50 квыб/с на канал · signed IQ24 LE. При старте один короткий перезапуск, затем все 30 маршрутов продолжают приём. Архив и SQL не меняются. Запись только в RAM.</p>
+<div id="iqRouteChoices" class="row" aria-label="Цифровые каналы для записи IQ"></div><p id="iqChoiceStatus" class="muted">—</p>
+<div class="row"><label>Длительность, с <input id="iqSeconds" type="number" min="10" max="300" step="1" value="180" style="width:76px"></label><button id="capture" disabled>Записать IQ</button><button id="capture_clear" disabled>Удалить запись IQ</button></div>
+<p id="iqProgress1">IQ1: —</p><progress id="iqCap1"></progress><p id="iqProgress2">IQ2: —</p><progress id="iqCap2"></progress><p id="iqError" class="warn"></p>
+<div id="iqDownloads" hidden><div class="row"><a id="iqZip" href="/api/iq/capture.zip">Скачать запись ZIP (IQ + JSON)</a></div><details><summary>Отдельные файлы / ZIP без сжатия</summary><a href="/api/iq/capture-stored.zip">ZIP без сжатия</a><div class="row"><a id="iqFile1" href="/api/iq/IQ1.iq24" download>IQ1</a><a id="iqFile2" href="/api/iq/IQ2.iq24" download>IQ2</a><a href="/api/iq/capture.json" download>Метаданные JSON</a></div></details></div>
+<p class="muted">Скачайте один ZIP после завершения. ZIP с быстрым сжатием без потерь, без второй копии файла в памяти Pluto. При перегрузке приёмника загрузка прервётся, запись останется доступна. Для максимально быстрой загрузки можно остановить приёмник: готовая запись сохранится; после скачивания возобновите приём. При ошибке доступен только подтверждённый префикс; метаданные содержат статус. Остановка приёмника прерывает запись и сохраняет подтверждённый префикс. Перед новой записью скачайте и удалите предыдущую. Нужно ≥128 МиБ свободной памяти после выделения.</p></div>
+<div class="card wide"><h2>Журнал запуска и ошибки</h2><p id="lastError" class="warn"></p><details><summary>Последний запуск</summary><pre id="preflight"></pre></details><details><summary>Загрузка системы</summary><pre id="boot"></pre></details></div>
+</section></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+$('receiver').href='http://'+location.hostname+':8090/';
+const fmt=x=>typeof x==='number'&&Number.isFinite(x)?x.toLocaleString('ru-RU'):'—';
+const mb=x=>typeof x==='number'?(x/1e6).toFixed(1)+' МБ':'—';
+const set=(id,x)=>{const node=$(id),value=String(x??'—');if(node.textContent!==value)node.textContent=value};
+function bar(id,val,max=100){const p=$(id);if(typeof val==='number'&&typeof max==='number'&&max>0){if(p.max!==max)p.max=max;if(p.value!==val)p.value=val}else if(p.hasAttribute('value'))p.removeAttribute('value')}
+let current=null,sending=false,refreshing=false,routeKey='',chosen=new Set();
+let navDirty=false,navSending=false;
+function navValid(){const a=$('navLat'),b=$('navLon');return a.value!==''&&b.value!==''&&a.validity.valid&&b.validity.valid&&Number.isFinite(a.valueAsNumber)&&Number.isFinite(b.valueAsNumber)}
+function navControls(){const ready=!!current&&!current.stale&&!navSending; $('navSave').disabled=!ready||!navValid();$('navClear').disabled=!ready||(!current?.manual_navigation?.position&&!navDirty);}
+function renderNavigation(nav){const p=nav?.source==='manual'&&nav.valid===true?nav.position:null;set('navSaved',p?'Сохранённая точка: '+p.lat+'°; '+p.lon+'°':'Ручная точка не задана');if(!navDirty&&!navSending){$('navLat').value=p?.lat??'';$('navLon').value=p?.lon??'';}navControls()}
+async function saveNavigation(clear){if(navSending||(!clear&&!navValid()))return;navSending=true;navControls();set('navMessage','Сохранение…');try{const body=clear?{action:'navigation_clear'}:{action:'navigation_set',lat:$('navLat').valueAsNumber,lon:$('navLon').valueAsNumber};const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-PMW-Admin':'1'},body:JSON.stringify(body),signal:AbortSignal.timeout(2500)});if(!r.ok)throw Error('HTTP '+r.status);navDirty=false;navSending=false;await refresh();set('navMessage',clear?'Координаты очищены.':'Координаты сохранены.');}catch(e){set('navMessage','Изменение не подтверждено; проверьте состояние.');}finally{navSending=false;navControls()}}
+for(const id of ['navLat','navLon'])$(id).oninput=()=>{navDirty=true;navControls()};$('navSave').onclick=()=>saveNavigation(false);$('navClear').onclick=()=>saveNavigation(true);
+function updateRoutes(routes){
+ routes=Array.isArray(routes)?routes:[];
+ const key=JSON.stringify(routes);
+ if(key===routeKey)return;
+ routeKey=key;const previous=new Set(chosen);
+ chosen=new Set(routes.filter(r=>previous.has(r.frequency_hz)).map(r=>r.frequency_hz));
+ if(!chosen.size){
+    const ais=routes.filter(r=>[161975000,162025000].includes(r.frequency_hz));
+    for(const r of (ais.length?ais:routes).slice(0,2))chosen.add(r.frequency_hz);
+ }
+ const host=$('iqRouteChoices');host.replaceChildren();
+ for(const r of routes){
+    const label=document.createElement('label'),box=document.createElement('input');
+    box.type='checkbox';box.value=String(r.frequency_hz);box.checked=chosen.has(r.frequency_hz);
+    box.onchange=()=>{if(box.checked&&chosen.size<2)chosen.add(r.frequency_hz);else chosen.delete(r.frequency_hz);box.checked=chosen.has(r.frequency_hz);controls()};
+    label.append(box,document.createTextNode((r.label||r.mode)+' · '+(r.frequency_hz/1e6).toFixed(3)+' МГц'));host.append(label);
+ }
+}
+
+function controls(){
+ const s=current?.process_state, cap=current?.capture, active=['preparing','recording','unknown'].includes(cap?.state), baseBusy=sending||current?.action?.state==='running'||!current||current.stale||current.cleanup_pending, busy=baseBusy||active;
+ $('start').disabled=busy||s!=='stopped';
+ $('start_calibrated').disabled=busy||s!=='stopped'||!current?.saved_floors_present;
+ const recovering=current?.action?.name==='recover_enobufs'&&current?.action?.state==='running';
+ $('start_calibrated_ais').disabled=busy||s!=='stopped'||!current?.saved_floors_present;
+ const calibratedRunning=!busy&&current?.receiver?.radio==='adapter_connected'&&current?.receiver?.squelch?.enabled;
+ $('restart_calibrated_ais').disabled=!calibratedRunning||current?.receiver?.ais_requested;
+ $('restart_calibrated').disabled=!calibratedRunning||!current?.receiver?.ais_requested;
+ $('stop').disabled=!recovering&&(baseBusy||s==='stopped'||s==='unknown');
+ $('calibrate').disabled=busy||s==='unknown'||!$('quiet').checked;
+ const canChoose=!busy&&!cap&&current?.receiver?.radio==='adapter_connected'&&current?.receiver?.dma_backend==='native';
+ for(const box of $('iqRouteChoices').querySelectorAll('input'))box.disabled=!canChoose||(!box.checked&&chosen.size>=2);
+ const canCapture=canChoose&&chosen.size>=1&&chosen.size<=2;
+ set('iqChoiceStatus','Выбрано '+chosen.size+' / 2 · только цифровой IQ');
+ const seconds=$('iqSeconds').valueAsNumber, valid=Number.isInteger(seconds)&&seconds>=10&&seconds<=300;
+ $('iqSeconds').disabled=!canChoose;
+ const n=chosen.size*seconds*50000*6;
+ $('capture').textContent=valid?'Записать IQ · '+(n/1e6).toFixed(1)+' МБ':'Записать IQ (10–300 с)';
+ $('capture').disabled=!canCapture||!valid||!Number.isFinite(current?.system?.memory_available)||current.system.memory_available<n+132*1024*1024;
+ $('capture_clear').disabled=busy||!['complete','error'].includes(cap?.state);
+ $('archive_clear').disabled=busy||s!=='stopped';navControls();
+ $('time_sync_ais').disabled=sending||!current||current.stale||!current?.receiver?.ais_requested;
+ $('time_sync_cancel').disabled=sending||!current||current.stale||!current?.time_sync?.armed;
+ $('time_sync_reset').disabled=sending||!current||current.stale||(!current?.time_sync?.anchor&&!current?.time_sync?.armed);
+
+}
+function render(x){
+ current=x;renderNavigation(x.manual_navigation);
+ const clock=x.time_sync||{},anchor=clock.anchor;
+ const localTime=Number.isFinite(clock.utc_now_ms)?new Date(clock.utc_now_ms).toLocaleString('ru-RU',{timeZoneName:'short'}):null;
+ set('timeState',localTime?'≈ '+localTime:clock.waiting?'Ожидание даты AIS':'Часы браузера · приблизительно');
+ set('timeSource',anchor?(anchor.source==='nmea'?'GPS/NMEA':'AIS · MMSI '+anchor.mmsi+' · тип '+anchor.message_type+' · '+(anchor.count===1?'предварительно':'согласовано: '+anchor.count))+(clock.waiting?' | Ожидание нового AIS':''):'Нет привязки UTC');
+ set('timeWarning',clock.warning||'');const h=x.receiver||{},a=h.archive||{},s=x.system||{},q=h.squelch||{};
+ const labels={adapter_connected:'Приём работает',adapter_error:'Ошибка приёмника',waiting_adapter:'Ожидание DMA',stopped:'Остановлен',process_exists:'Процесс запущен, состояние DMA неизвестно',unknown:'Состояние неизвестно'};
+ set('state',labels[h.radio]||labels[x.process_state]||'Данные недоступны');
+ $('state').className='big '+(h.radio==='adapter_connected'?'good':'warn');
+ set('updated',x.stale?'Устаревшие данные':'Последнее обновление: '+fmt(Math.round((x.age_ms||0)/1000))+' с назад');
+ set('pages',fmt(h.dma_reader_pages_read)+' страниц DMA');set('rate','Скорость: '+fmt(x.pages_per_second)+' стр/с');set('pcm','PCM блоков: '+fmt(h.ingest_blocks));set('iq','IQ отсчётов: '+fmt(h.digital_iq_samples));
+ const rec=x.recovery||{};
+ set('recoveryState','Восстановление RX: '+(rec.state||'—')+' · инциденты '+fmt(rec.incidents)+' · попытки '+fmt(rec.attempts)+' · успешно '+fmt(rec.recovered)+(rec.retry_in_seconds!=null?' · повтор через '+fmt(rec.retry_in_seconds)+' с':'')+(rec.reason?' · '+rec.reason:'')+(rec.incidents?' · длительность потерь неизвестна':''));
+ set('aisState','AIS: '+(h.ais_requested?(h.ais==='receiving'?'CRC принят':h.ais==='waiting_signal'?'ожидание CRC':'не подключён'):'выключен')+(h.ais_error?' · '+h.ais_error:''));
+ set('dmaerr',h.dma_reader_sticky_errno?'Ошибка DMA: '+h.dma_reader_sticky_errno:'');bar('queue',h.dma_reader_queued,512);
+ set('queueText','Очередь: '+fmt(h.dma_reader_queued)+' / 512; максимум: '+fmt(h.dma_reader_high_water)+'; возраст: '+fmt(h.dma_reader_stats_age_ms)+' мс');
+ set('archive',mb(a.used_bytes)+' / '+mb(a.quota_bytes));bar('archiveBar',a.used_bytes,a.quota_bytes);set('records','Курсор: '+fmt(a.floor)+' — '+fmt(a.latest));set('archiveNote',h.archive_stale?'Данные архива устарели':x.receiver?'Возраст: '+fmt(h.archive_age_ms)+' мс':'Статистика недоступна при остановке');
+ set('cpu','CPU: '+fmt(s.cpu_percent)+(s.cpu_percent==null?'':' %'));bar('cpuBar',s.cpu_percent);
+ set('load','Load: '+(s.load_average?s.load_average.map(n=>n.toFixed(2)).join(' / '):'—')+' · CPU: '+fmt(s.cpu_count));
+ const used=typeof s.memory_total==='number'&&typeof s.memory_available==='number'?s.memory_total-s.memory_available:null;
+ set('ram','RAM: '+mb(used)+' / '+mb(s.memory_total));bar('ramBar',used,s.memory_total);set('uptime','Время работы: '+fmt(s.uptime_seconds)+' с');
+ set('sql',x.receiver?(q.enabled?'SQL '+fmt(q.global_level)+' · исключений '+fmt(q.overrides):'Аппаратный SQL (без ARM-калибровки)'):'—');
+ set('floors',(q.enabled?'Калибровано '+fmt(q.calibrated)+' · квалифицировано '+fmt(q.qualified)+' · fail-open '+fmt(q.fail_open)+' · ':'')+(x.saved_floors_present?'Файл калибровки сохранён; проверяется при запуске.':'Сохранённой калибровки нет.'));
+ set('lastError',h.last_error||'');set('boot',x.boot_log||'Нет данных');set('preflight',x.preflight_log||'Нет данных');
+ if(Array.isArray(h.digital_routes))updateRoutes(h.digital_routes);
+ const cap=x.capture;
+ const capLabels={preparing:'Подготовка записи',recording:'Запись идёт',complete:'Запись завершена',error:'Неполная запись',unknown:'Состояние записи неизвестно'};
+ set('iqCaptureState',cap?capLabels[cap.state]||'—':'Нет записи');
+ for(const [i,n] of [[0,'1'],[1,'2']]){
+    const r=cap?.channels?.[i];set('iqProgress'+n,r?(r.label||r.mode||'IQ')+' · '+(r.frequency_hz/1e6).toFixed(3)+' МГц: '+fmt(r.samples)+' / '+fmt(cap.expected_samples)+' отсчётов':'IQ'+n+': —');bar('iqCap'+n,r?.samples,cap?.expected_samples);
+    $('iqProgress'+n).hidden=Boolean(cap&&!r);$('iqCap'+n).hidden=Boolean(cap&&!r);$('iqFile'+n).hidden=!r;
+ }
+ set('iqError',cap?.error||'');$('iqDownloads').hidden=!['complete','error'].includes(cap?.state);$('iqZip').textContent=cap?.state==='error'?'Скачать неполную запись ZIP (IQ + JSON)':'Скачать запись ZIP (IQ + JSON)';
+ const statuses={running:'Выполняется…',success:'Выполнено, состояние подтверждено',error:'Ошибка или состояние не подтверждено'};
+ set('action',x.cleanup_pending?'Ожидание безопасного завершения процесса':x.action?statuses[x.action.state]:'');set('result',x.action?.message||'');controls();
+}
+async function refresh(){if(document.hidden||refreshing)return;refreshing=true;try{const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(2500)});if(!r.ok)throw Error();render(await r.json())}catch(e){if(current)current.stale=true;set('updated','Панель недоступна, данные устарели');controls()}finally{refreshing=false}}
+async function action(name){if(sending)return;if(name==='archive_clear'&&!confirm('Безвозвратно удалить все записи архива сообщений? IQ-записи и настройки останутся. Приём должен быть остановлен.'))return;if(name==='capture_clear'&&!confirm('Удалить предыдущую запись AIS IQ из RAM?'))return;if(name==='stop'&&current?.capture?.state==='recording'&&!confirm('Остановить приём и прервать запись IQ?'))return;sending=true;controls();try{
+ const body={action:name};if(name==='time_sync_ais')body.browser_utc_ms=Date.now();if(name==='archive_clear')body.confirm_clear_archive=true;if(name==='capture'){body.routes=[...chosen];body.seconds=$('iqSeconds').valueAsNumber;}if(name==='calibrate'){if(!$('quiet').checked)return;body.confirm_known_quiet=true;$('quiet').checked=false}
+ const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-PMW-Admin':'1'},body:JSON.stringify(body),signal:AbortSignal.timeout(2500)});
+ if(!r.ok){set('action','Запрос отклонён: '+r.status);return}
+ set('action','Запрос принят');await refresh()
+ }catch(e){set('action','Запрос не подтверждён; проверяйте состояние')}finally{sending=false;controls()}}
+for(const name of ['start','start_calibrated','start_calibrated_ais','restart_calibrated_ais','restart_calibrated','stop','calibrate','capture','capture_clear','archive_clear','time_sync_ais','time_sync_cancel','time_sync_reset'])$(name).onclick=()=>action(name);
+$('quiet').onchange=controls;$('iqSeconds').oninput=controls;refresh();setInterval(()=>{if(!document.hidden)refresh()},4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+</script></body></html>
