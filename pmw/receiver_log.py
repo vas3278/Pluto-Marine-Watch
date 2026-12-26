@@ -387,6 +387,55 @@ class IngestWriter:
             if timed is not None:
                 timed(monotonic_ns()-started,committed,evicted if committed else 0,floor,used,thread_time_ns()-cpu_started)
 
+    def clear_live(self, budget_ms=150):
+        """Ingest owner only. A single atomic generation swap, no VACUUM.
+
+        A small bounded busy timeout and progress deadline refuse a lengthy
+        transaction instead of blocking the DMA consumer. SQLite commit/OS
+        scheduling are not hard real-time; qualify on the physical receiver.
+        Uncommitted batch rows are discarded only after a successful commit.
+        """
+        if self.failed:
+            raise OSError("receiver archive writer has failed")
+        if self.db is None:self.db=self.owner.connect()
+        db=self.db;started=monotonic_ns();deadline=started+budget_ms*1000000
+        timeout=db.execute("PRAGMA busy_timeout").fetchone()[0]
+        checkpoint=db.execute("PRAGMA wal_autocheckpoint").fetchone()[0]
+        archive_id=uuid.uuid4().hex
+        try:
+            db.execute("PRAGMA busy_timeout=25")
+            db.execute("PRAGMA wal_autocheckpoint=0")
+            db.set_progress_handler(lambda:int(monotonic_ns()>=deadline),256)
+            db.execute("BEGIN IMMEDIATE")
+            floor,used=db.execute("SELECT floor,used FROM receiver_state").fetchone()
+            seq=db.execute("SELECT seq FROM sqlite_sequence WHERE name='receiver_log'").fetchone()
+            count,latest=db.execute("SELECT COUNT(*),COALESCE(MAX(cursor),0) FROM receiver_log").fetchone()
+            high=max(floor,latest,seq[0] if seq else 0)
+            # Truncate optimization for whole-table DELETE; indexes emptied
+            # with their table, never unlink the DB or force a checkpoint.
+            db.execute("DELETE FROM receiver_log")
+            db.execute("DELETE FROM receiver_starts")
+            db.execute("DELETE FROM channel_activity")
+            db.execute("UPDATE receiver_state SET floor=?,used=0 WHERE singleton=1",(high,))
+            db.execute("UPDATE archive_identity SET archive_id=? WHERE singleton=1",(archive_id,))
+            if monotonic_ns()>=deadline:raise TimeoutError("archive clear exceeded transaction budget")
+            db.commit()
+        except BaseException:
+            db.set_progress_handler(None,0)
+            if db.in_transaction:db.rollback()
+            raise
+        finally:
+            db.set_progress_handler(None,0)
+            db.execute("PRAGMA busy_timeout="+str(timeout))
+            db.execute("PRAGMA wal_autocheckpoint="+str(checkpoint))
+        pending=len(self.rows)
+        self.rows.clear();self.pending_bytes=0
+        self.owner.archive_id=archive_id
+        self.owner._publish_bounds(high,high,0)
+        return dict(state="cleared",archive_id=archive_id,floor=high,
+                    cleared_records=count,discarded_pending=pending,
+                    elapsed_ms=round((monotonic_ns()-started)/1e6,2))
+
     def close(self):
         try:
             if not self.failed:

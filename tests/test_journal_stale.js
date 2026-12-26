@@ -23,7 +23,7 @@ panel.append(...Object.values(nodes));const document={hidden:false,activeElement
 let now=1000,queue=[],requests=0;
 const ctx={document,el:id=>nodes[id],window:{archivedChannelLabel:r=>r.channel},channelLabels:new Map(),PMWRecordingClock:{format:()=>'-',refresh:async()=>{}},performance:{now:()=>now},AbortSignal,URLSearchParams,Option:function(t,v){const n=new Element('option');n.text=t;n.value=v;return n},fetch:()=>{requests++;return new Promise(resolve=>queue.push(resolve))},setInterval:()=>{}};
 vm.createContext(ctx);
-const a=html.slice(html.indexOf('let healthMode=null'),html.indexOf('let selected=null;'));
+const a=html.slice(html.indexOf('let healthMode=null'),html.indexOf('let selected=null'));
 let b=html.slice(html.indexOf('let eventBusy=false'),html.indexOf("el('q').addEventListener('input',()=>renderDesktopEvents())"));
 vm.runInContext(a+b+';healthMode="network";',ctx);
 const run=e=>vm.runInContext(e,ctx),row=(id,f)=>({id,frequency_hz:f,channel:'16',kind:'VOICE',playable:true,status:'complete'}),data=[row('a',156800000),row('b',156850000)];
@@ -49,5 +49,12 @@ const tick=()=>new Promise(r=>setImmediate(r));
  const radio=nodes.log.firstChild;
  p=run('load()');result(503,{});await p;assert.strictEqual(nodes.log.firstChild,radio);assert(!nodes.radioLogStatus.hidden);
  p=run('load()');result(200,[]);await p;assert.strictEqual(nodes.log.textContent,'Нет записей');assert(nodes.radioLogStatus.hidden);
+ // Clear while a response from the previous archive is in flight.
+ run('observedArchiveId="old"');
+ p=run('desktopEvents()');run('observedArchiveId="new";resetArchiveJournal()');
+ result(200,[data[0]]);await p;await tick();
+ assert.strictEqual(nodes.pmwEvents.children.length,0);
+ assert.strictEqual(queue.length,1);result(200,[row('new',156800000)]);await tick();
+ assert.strictEqual(nodes.pmwEvents.children.length,1);assert.strictEqual(nodes.pmwEvents.firstChild.dataset.eventId,'new');
  console.log('journal actual JS: pressure/recovery, identity, focus, delayed filter, true empty, separate legacy log PASS');
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -50,6 +50,23 @@
   }
   return out;
  }
+ const RANGES=Object.freeze([.5,1,2,5,10,20]);
+ // The nearest acceptable step includes 15% breathing room. Grow immediately,
+ // shrink only with an additional margin; keep the last scale on empty reports.
+ function autoRange(distances,previous=null){
+  const valid=(distances||[]).filter(d=>Number.isFinite(d)&&d>=0);
+  const old=RANGES.includes(previous)?previous:null;
+  if(!valid.length)return old??2;
+  const far=Math.min(20,Math.max(...valid));
+  const ideal=RANGES.find(r=>r>=far*1.15)??20;
+  if(old===null||ideal>=old)return ideal;
+  // Do not jump between adjacent scales when a target crosses one ring.
+  return far<=ideal*.75?ideal:old;
+ }
+ function targetDistances(f,targets){
+  const origin=reference(f);
+  return origin?(targets||[]).filter(visibleTarget).map(t=>relative(origin,t.position)?.distance_nm).filter(Number.isFinite):[];
+ }
  const collide=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
  const crowded=(a,b)=>collide({x:a.x-3,y:a.y-3,w:a.w+6,h:a.h+6},b);
  // Deterministic non-overlapping labels. Reserve compass, rings, own marker,
@@ -97,5 +114,5 @@
   for(const l of labels){g.fillStyle='#112b36';g.fillRect(l.x,l.y,l.w,l.h);g.fillStyle='#d5eff7';g.fillText(l.text,l.x+2,l.y+1)}
   return {origin,angle,points,labels,occupied};
  }
- return {wrap,pos,reference,orientation,relative,visibleTarget,mapPoints,placeLabels,collide,draw};
+ return {wrap,pos,reference,orientation,relative,visibleTarget,mapPoints,RANGES,autoRange,targetDistances,placeLabels,collide,draw};
 });

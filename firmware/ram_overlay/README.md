@@ -1,4 +1,6 @@
 # Точный RAM overlay Area06/30 — повторная упаковка, не новая сборка Linux/FPGA
+Этот рецепт относится к commit 2630241f62ce84dcc48a3ae967c563ca4e5e2121 и выданному Full Bench. Для воспроизведения старого ZIP используйте checkout этой ревизии. Новейшая source-only итерация имеет NEXT_SOURCE_MANIFEST.json и next_overlay_manifest.json, базой является уже выданный Full Bench; не используйте старый pack_final.py с новым manifest до адаптации по команде сборки.
+
 Вход — отдельно сохранённый pluto_pmw_area06_30_ais_bench.zip (SHA256 57aff7052564482bb4d9cde171b18448be0686c3da843545bd45af5f6bd1af89); обязательный DFU SHA256 ad4c524e2e2728041385ea545a69b72885c83c4ff26fceb3a6e9aef87b7aec39. Этот бинарный вход и полный выданный ZIP в Git не хранятся. Не подменять архив другой версией. Не нужен Vivado/Buildroot для изменённого только userspace overlay; для clean hardware/kernel build требуются исходники и полный независимый набор проверок.
 
 В корне репозитория:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26 — следующая source-only итерация (не собрана в DFU)
+- Голосовой SQL гарантированно закрыт первые 32 000 PCM samples каждого маршрута (2 с), transient PCM не попадает в live, архив или pre-roll. После стабилизации действует сохранённая калибровка SQL; обычный старт использует её при наличии и валидности. IQ/AIS не задерживаются.
+- Шкала карты 0,5/1/2/5/10/20 NM, Auto с запасом и гистерезисом, вне круга явно учитывается.
+- Очистка полного архива без остановки: запрос из админки после подтверждения, owner writer на границе native DMA page, при давлении отказ, только история голоса/сообщений. Generation/монотонный cursor, активная запись начинает новое событие без прежнего pre-roll. IQ, AIS, SQL, live RX не прерываются. ARM QEMU 16 MB/4831 records: 16,8 ms; физическая длительная приёмка ещё нужна.
+
+
 ## 2026-12-26 — Area06/30 Full Bench (development, RAM only)
 - Exact Area06 PMD1 reset handshake source restored; 100 MHz board result retained.
 - Consolidated embedded runtime, autostart/admin, SQL/live/archive, ZIP IQ, bounded DMA diagnostics and typed recovery, AIS receive decoder, manual reference/map/NOAA WMM2025, operator AIS time synchronization. No new flash or FPGA/kernel change.

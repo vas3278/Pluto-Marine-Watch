@@ -1,5 +1,8 @@
 # Pluto Marine Watch v0.0.5
 
+> Следующий source-only этап (26.12): первые 2 с физического голосового PCM принудительно закрыты, RAM SQL восстанавливается после паузы; ручные дальности 0,5/1/2/5/10/20 NM + авто; очистка архивной истории без остановки RX при низкой DMA очереди. **В ещё выданном Full Bench DFU этих трёх изменений нет.** Не записывать flash до физической приёмки.
+
+
 > Development branch: `architecture-marine-profiles`. Status updated 2026-12-26. Release version unchanged. Full Area06/30 RAM bench package supplied to the operator; no flash release. [Текущее состояние и приёмка](docs/AREA06_FULL_BENCH.md).
 
 ## Назначение

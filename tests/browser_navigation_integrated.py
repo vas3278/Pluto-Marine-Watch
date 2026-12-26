@@ -49,6 +49,22 @@ def main():
      assert '555555555' in ui.locator('#details').text_content()
      assert ui.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
      ui.locator('[data-widget=map]').screenshot(path=f'{os.environ["PMW_NAV_EVIDENCE"]}/manual-map-{width}.png')
+     # The entire range set and the dynamic range are rendered through HTTP.
+     assert ui.locator('#range option').evaluate_all("o=>o.map(x=>x.value)")==['auto','0.5','1','2','5','10','20']
+     ui.locator('#range').select_option('0.5')
+     ui.wait_for_function("document.querySelector('#mapSummary').textContent.includes('0.5 NM')")
+     ui.locator('#range').select_option('20')
+     ui.wait_for_function("document.querySelector('#mapSummary').textContent.includes('20 NM')")
+     ui.locator('#range').select_option('auto')
+     ui.wait_for_function("document.querySelector('#mapSummary').textContent.includes('Авто') && document.querySelector('#mapSummary').textContent.includes('2 NM')")
+     far=frame(168,1,666666666,fields=[(61,28,29*600000),(89,27,round(60.17*600000))])
+     assert ais.accept(far,168,161975000)
+     ui.wait_for_function("document.querySelector('#mapSummary').textContent.includes('Авто') && document.querySelector('#mapSummary').textContent.includes('20 NM')")
+     ui.locator('[data-widget=map]').screenshot(path=f'{os.environ["PMW_NAV_EVIDENCE"]}/auto-map-{width}.png')
+     with ais.lock:ais._targets.pop('666666666',None)
+     ui.wait_for_function("document.querySelector('#mapSummary').textContent.includes('Авто') && document.querySelector('#mapSummary').textContent.includes('2 NM')")
+     ui.locator('#range').select_option('2')
+
      nmea.feed(sentence('HCHDM,350.0,M'))
      ui.wait_for_function("document.querySelector('#nav').textContent.includes('истинный курс')")
      # Expected model from the same independently validated official JS, browser date.
@@ -72,7 +88,7 @@ def main():
      ui.wait_for_function("document.querySelector('#nav').textContent.includes('Нет действительных')")
      assert not errors,errors
      ui.close();adm.close()
-     print(width,'PASS actual admin→RAM→HTTP→map, manual north, magnetic WMM, fresh COG >3, explicit N, 3kn/stale fallback and clear',flush=True)
+     print(width,'PASS actual admin→RAM→HTTP→map, manual north, magnetic WMM, fresh COG >3, explicit N, 3kn/stale fallback, 0.5–20 NM auto range and clear',flush=True)
     b.close()
   finally:
    for x in (s,a):x.shutdown();x.server_close()

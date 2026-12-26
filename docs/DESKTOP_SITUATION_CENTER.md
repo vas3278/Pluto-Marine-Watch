@@ -1,5 +1,8 @@
 # Desktop situation center and dedicated machine transport
 
+> Следующая source-only версия: 0,5/1/2/5/10/20 NM + Auto по крайним свежим координатам с гистерезисом, сохранение последней шкалы при временном отсутствии данных. Смена archive ID сбрасывает старую очередь архивного воспроизведения, не прямой эфир.
+
+
 > Актуально 26.12.2026: Текущий embedded экран Area06/30: 24 voice + 6 digital, 93-каталог отдельно. Прямой live PCM, журнал сохраняет строки при 503, общий/индивидуальный SQL, ручная позиция и карта AIS; старые 36-route расчёты ниже — проектная оценка. CPA/TCPA, ASR и внешняя долговременная агрегация не подтверждены. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
 
 Windows and Linux are first-class targets. Pluto remains autonomous; desktop disconnection must not interrupt RX, digital decoding or recording.

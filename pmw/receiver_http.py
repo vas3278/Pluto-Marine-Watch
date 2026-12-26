@@ -1,6 +1,7 @@
 """Read-only local receiver HTTP service. Host reference, not a radio driver."""
 import argparse
 import ipaddress
+import hmac
 import json
 import os
 import sys
@@ -23,7 +24,7 @@ from .plan_preview import MAX_PREVIEW_BYTES, catalog, prepare
 
 def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None,
             machine_only=False, status_provider=None, metric_provider=None, receiver_config=None,
-            receiver_priority=False,squelch_provider=None,ais_provider=None,pressure_provider=None,manual_navigation=None,navigation_provider=None):
+            receiver_priority=False,squelch_provider=None,ais_provider=None,pressure_provider=None,manual_navigation=None,navigation_provider=None,internal_clear=None):
     config=receiver_config
     if config is None and channel_plan is None:
         config=build(factory_request(),allow_extended_tuning=True)
@@ -96,6 +97,18 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
 
         def do_POST(self):
             self.close_connection=True
+            if self.path=="/internal/archive-clear":
+                if not machine_only or internal_clear is None or self.client_address[0]!="127.0.0.1":
+                    return self.reply({"error":"not found"},404)
+                token,boot,action=internal_clear
+                supplied=self.headers.get_all("X-PMW-Internal") or []
+                if (len(supplied)!=1 or not supplied[0].isascii() or not hmac.compare_digest(supplied[0],token)
+                    or self.headers.get_all("X-PMW-Boot")!=[boot]
+                    or self.headers.get_all("Content-Length")!=["0"] or self.headers.get("Transfer-Encoding")):
+                    return self.reply({"error":"private archive control required"},403)
+                self._admission_ready()
+                r=action()
+                return self.reply(r,200 if r.get("state")=="cleared" else 409)
             sql=self.path=="/api/v1/squelch" and squelch_provider is not None
             if machine_only or (not sql and self.path!="/api/v1/plans/validate"):
                 return self.reply({"error":"not found"},404)
@@ -319,7 +332,8 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                 if url.path not in ("/api/v1/log","/api/v1/stream"):
                     return self.reply({"error":"not found"},404)
                 check_archive_pressure()
-                if "archive_id" in query and query["archive_id"][0]!=log.archive_id:
+                generation=log.archive_id
+                if "archive_id" in query and query["archive_id"][0]!=generation:
                     return self.reply({"error":"archive_changed"},409)
                 after=int(query.get("after",["0"])[0])
                 limit=int(query.get("limit",["100"])[0])
@@ -327,30 +341,31 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                     return self.reply({"error":"cursor_ahead"},409)
                 rows=log.read(after,limit)
                 check_archive_pressure()
+                if generation!=log.archive_id:return self.reply({"error":"archive_changed"},409)
                 if url.path=="/api/v1/log":
                     return self.reply(b"".join(frame for _,frame in rows),kind="application/x-pmw1",
-                        headers={"X-PMW-Next-Cursor":rows[-1][0] if rows else after,"X-PMW-Archive-ID":log.archive_id})
+                        headers={"X-PMW-Next-Cursor":rows[-1][0] if rows else after,"X-PMW-Archive-ID":generation})
                 if not slots.acquire(blocking=False):
                     return self.reply({"error":"stream_capacity"},503)
                 try:
                     self.send_response(200)
                     self.send_header("Content-Type","application/x-pmw1")
-                    self.send_header("X-PMW-Archive-ID",log.archive_id)
+                    self.send_header("X-PMW-Archive-ID",generation)
                     self.send_header("Cache-Control","no-store")
                     self.send_header("Connection","close")
                     self.end_headers()
                     self.close_connection=True
                     deadline=time.monotonic()+tail_seconds
                     while time.monotonic()<deadline:
-                        if archive_pressure():break
+                        if archive_pressure() or generation!=log.archive_id:break
                         for j,(cursor,frame) in enumerate(rows):
-                            if j%16==0 and archive_pressure():return
+                            if j%16==0 and (archive_pressure() or generation!=log.archive_id):return
                             self.wfile.write(frame)
                             after=cursor
                         self.wfile.flush()
                         if not rows:
                             time.sleep(0.1)
-                        if archive_pressure():break
+                        if archive_pressure() or generation!=log.archive_id:break
                         try:
                             rows=log.read(after,limit)
                         except CursorExpired:

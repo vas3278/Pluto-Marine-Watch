@@ -18,6 +18,7 @@ import zipfile
 from .http_admission import BoundedHTTPServer
 from . import iq_capture
 from .archive_clear import clear_stopped_archive
+from .archive_control import request_live_clear
 from .time_sync import TimeSync
 from .manual_navigation import ManualNavigation, position as manual_position
 from .recovery import Journal,PATH as RECOVERY_PATH,eligible as recovery_eligible,failure_key as recovery_failure_key
@@ -309,11 +310,14 @@ class Admin:
                     return True
                 return False
             if cap and cap.get("state") in (*iq_capture.ACTIVE,"unknown") and a!="stop":return False
-            if a=="archive_clear" and (self.sample.get("process_state")!="stopped" or self.sample_at is None or time.monotonic()-self.sample_at>12):return False
+            if a=="archive_clear":
+                h=self.sample.get("receiver") or {}
+                ready=self.sample.get("process_state")=="stopped" or (self.sample.get("process_state")=="running" and h.get("archive_clear_capable") is True)
+                if not ready or self.sample_at is None or time.monotonic()-self.sample_at>12:return False
             if a=="capture" and cap:return False
             if a=="capture_clear" and (not cap or cap.get("state") not in iq_capture.TERMINAL):return False
             # Capture management does not express an intention to stop RX.
-            if a not in ("capture","capture_clear"):
+            if a not in ("capture","capture_clear","archive_clear"):
                 self.recovery.cancel_waiting("operator action: "+a)
             self.action={"name":a,"state":"running","message":""}
             self.worker=threading.Thread(target=self._execute,args=(a,request.get("routes"),request.get("seconds")),daemon=True,name="admin-action")
@@ -333,8 +337,26 @@ class Admin:
         ok=False
         try:
             if a=="archive_clear":
-                # Never stop/restart automatically. Fresh controller proof plus
-                # same real flock inside clear_stopped_archive closes start race.
+                # No stop/restart. Running receiver owns the clear transaction.
+                h=self.probe()
+                if h is not None:
+                    if h.get("archive_clear_capable") is not True:
+                        raise RuntimeError("live archive clear not supported in this receiver state")
+                    old=h.get("archive_id");boot=h.get("boot_id")
+                    try:result=request_live_clear(boot)
+                    except (OSError,ValueError,http.client.HTTPException):
+                        result=dict(state="unknown")
+                    if result.get("state")=="cleared":
+                        ok=True
+                        message="Архив очищен без остановки: "+str(result["cleared_records"])+" записей. Новые передачи продолжают записываться."
+                        return
+                    if result.get("state")=="unknown":
+                        after=self.probe()
+                        if after and after.get("boot_id")==boot and after.get("archive_id")!=old:
+                            ok=True;message="Новая история подтверждена без остановки приёма.";return
+                        raise RuntimeError("Очистка не подтверждена; проверьте состояние архива, не повторяйте сразу.")
+                    raise RuntimeError("Очистка отложена: "+str(result.get("reason","receiver busy")))
+                # Fixed stopped-only fallback retains the real wrapper flock.
                 if self._controller()!="stopped" or self.probe() is not None:
                     raise RuntimeError("receiver stop not confirmed; archive not cleared")
                 result=clear_stopped_archive()
@@ -359,6 +381,10 @@ class Admin:
                 rc,output=self.run("stop")
                 if rc or self._controller()!="stopped":raise RuntimeError("receiver stop not confirmed")
                 a="start_calibrated_ais" if a=="restart_calibrated_ais" else "start_calibrated"
+            # Normal operator start restores an existing, validated floor/settings.
+            # Explicit recovery/capture modes are preserved independently.
+            if a=="start" and FLOORS.is_file():
+                a="start_calibrated"
             if a in ("start_calibrated","start_calibrated_ais"):
                 rc,output=self.run("validate")
                 if rc:raise RuntimeError("Saved calibration invalid: "+output)

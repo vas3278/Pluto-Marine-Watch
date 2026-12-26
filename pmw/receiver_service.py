@@ -8,6 +8,7 @@ import json
 import os
 import errno
 import stat
+import sqlite3
 import threading
 import signal
 import uuid
@@ -75,6 +76,8 @@ class ReceiverService:
         self.state="waiting_adapter"
         self.last_error=None
         self.stop_requested=threading.Event()
+        self._clear_request=None
+        self._clear_authorized=False
 
     def snapshot(self):
         with self.lock:
@@ -90,7 +93,9 @@ class ReceiverService:
                         **reader_status,dma_reader_stats_age_ms=age,ingest_timing=self._ingest_timing_health,
                         **self.ais_store.health(),ais_error=self.ais.error if self.ais is not None else None,
                         ais_requested=self.ais_decode,recovery_ready=self.recovery_ready,
-                        recovery_reason="native_enobufs" if self.recovery_ready else None)
+                        recovery_reason="native_enobufs" if self.recovery_ready else None,
+                        startup_voice=self.audio.startup_status(),
+                        archive_clear_capable=self._clear_authorized and isinstance(self._archive_writer,IngestWriter) and self.state=="adapter_connected" and self.dma_backend=="native" and reader_status.get("dma_reader_backend")=="native")
 
     def pressure_snapshot(self):
         """Cheap, bounded web admission view. No AIS/archive or JSON work."""
@@ -167,6 +172,12 @@ class ReceiverService:
                     n=m["bench_sql_level"]
                     m["bench_sql_state"]=("manual_open" if n==0 else
                         "threshold_fail_open" if OPEN2[n]*st[0]>=2**59 else "calibrated")
+        # Raw FPGA state remains diagnostic truth; the published effective SQL
+        # is deliberately closed during the first two seconds of voice PCM.
+        for ch,f in self.audio.frequencies.items():
+            if f in metrics and self.audio.startup_closed(ch):
+                metrics[f]["effective_rx_active"]=False
+                metrics[f]["bench_sql_state"]="startup_closed"
         return metrics
 
     def prepare_ingest(self,input_format,*,archive_command=None,archive_backend="sync",
@@ -177,6 +188,7 @@ class ReceiverService:
         if dma_reader not in ("auto","native","sync") or (dma_reader=="native" and input_format!="dma_pages"):
             raise ValueError("native reader requires PMD1 DMA pages")
         self.audio.recording_clock_enabled=bool(is_dma_device and input_format=="dma_pages")
+        self.audio.startup_mute_samples=2*self.audio.RATE if self.audio.recording_clock_enabled else 0
         # Only real bench input suppresses retention while no live stream is connected.
         self.live.set_idle_retention(not (is_dma_device and input_format=="dma_pages"))
         if input_format=="dma_pages" and self._prepared_writer is None:
@@ -226,6 +238,48 @@ class ReceiverService:
         if self._prepared_writer is not None:
             writer,self._prepared_writer=self._prepared_writer,None
             writer.close()
+
+    def request_archive_clear(self):
+        """HTTP worker queues exactly one request; ingest owns the DB/PCM cut."""
+        ticket={"state":"pending","done":threading.Event(),"result":None}
+        with self.lock:
+            if (not self._clear_authorized or self.state!="adapter_connected" or
+                not isinstance(self._archive_writer,IngestWriter) or self.dma_backend!="native"):
+                return dict(state="refused",reason="live archive clear requires native sync receiver")
+            if self._clear_request is not None:
+                return dict(state="refused",reason="archive clear already pending")
+            self._clear_request=ticket
+        if not ticket["done"].wait(1.5):
+            with self.lock:
+                if ticket["state"]=="pending":
+                    self._clear_request=None
+                    return dict(state="refused",reason="ingest did not reach a safe page boundary")
+                if ticket["result"] is not None:return ticket["result"]
+            return dict(state="unknown",reason="archive clear already started; check archive identity")
+        return ticket["result"]
+
+    def _service_archive_clear(self,writer):
+        # Called at a complete native page boundary. Unlocked hint avoids a
+        # lock on normal pages. Refuse rather than clear under queue pressure.
+        if self._clear_request is None:return
+        with self.lock:
+            ticket=self._clear_request
+            if ticket is None:return
+            ticket["state"]="running"
+            age=(monotonic_ns()-self._reader_health_ns)//1_000_000 if self._reader_health_ns is not None else None
+            safe=(isinstance(writer,IngestWriter) and age is not None and age<250
+                  and self._reader_health.get("dma_reader_queued",512)<=32 and not self.stop_requested.is_set())
+        try:
+            if not safe:
+                result=dict(state="refused",reason="DMA pressure or stale status; retry when queue is low")
+            else:
+                result=writer.clear_live()
+                # No old pending PCM or event ID can cross the generation boundary.
+                self.audio.clear_archive_state()
+        except (sqlite3.Error,OSError,TimeoutError,ValueError) as exc:
+            result=dict(state="refused",reason=str(exc))
+        with self.lock:
+            ticket["result"]=result;ticket["done"].set();self._clear_request=None
 
     def _consume_native_pages(self, consume_native, library, stream, writer):
         live=[]
@@ -304,10 +358,12 @@ class ReceiverService:
             finally:
                 timings.finish_stage("archive_flush_overhead",started)
             timings.pages+=1
+            self._service_archive_clear(writer)
 
         def page_done_fast():
             publish_page()
             commit()
+            self._service_archive_clear(writer)
 
         pages=timed_pages() if timings is not None else DMAPageReader(stream).payloads()
         callback=page_done if timings is not None else page_done_fast
@@ -609,7 +665,14 @@ def main():
                 status[key]=diagnostics()
         return status
 
-    with BoundedHTTPServer((args.ui_bind,args.port),handler(log,args.device_id,receiver_config=service.config,live=service.live,status_provider=service.snapshot,metric_provider=service.metric_snapshot,squelch_provider=service.squelch_settings,ais_provider=service.ais_store,receiver_priority=bool(args.bench_route_control),pressure_provider=service.pressure_snapshot,navigation_provider=nav_provider),quiet_requests=bool(args.bench_route_control)) as ui, BoundedHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=machine_status,receiver_priority=bool(args.bench_route_control),pressure_provider=service.pressure_snapshot,navigation_provider=nav_provider),max_workers=4,quiet_requests=bool(args.bench_route_control)) as machine:
+    archive_clear_token=None
+    if args.bench_route_control and args.rx_only_board and args.archive_worker=="sync":
+        from .archive_control import create_authority
+        try:archive_clear_token=create_authority()
+        except OSError:pass # fail closed: stopped-only clear still available
+        service._clear_authorized=archive_clear_token is not None
+
+    with BoundedHTTPServer((args.ui_bind,args.port),handler(log,args.device_id,receiver_config=service.config,live=service.live,status_provider=service.snapshot,metric_provider=service.metric_snapshot,squelch_provider=service.squelch_settings,ais_provider=service.ais_store,receiver_priority=bool(args.bench_route_control),pressure_provider=service.pressure_snapshot,navigation_provider=nav_provider),quiet_requests=bool(args.bench_route_control)) as ui, BoundedHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=machine_status,receiver_priority=bool(args.bench_route_control),pressure_provider=service.pressure_snapshot,navigation_provider=nav_provider,internal_clear=(archive_clear_token,service.boot_id,service.request_archive_clear) if archive_clear_token else None),max_workers=4,quiet_requests=bool(args.bench_route_control)) as machine:
         nav_worker=None
         if nav_receiver is not None:
             nav_worker=threading.Thread(target=nav_receiver.run,daemon=True,name="pmw-nmea-readonly")

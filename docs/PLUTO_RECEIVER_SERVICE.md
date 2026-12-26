@@ -1,5 +1,8 @@
 # Autonomous Pluto receiver service
 
+> Следующая source-only версия: guard 2 с только physical voice PCM, SQL restored from RAM; live archive clear в sync owner на границе PMD1 при низкой очереди, private authenticated localhost control, ordinary machine API read-only. Глубокая очистка в одной SQLite транзакции с коротким busy/progress budget; новый epoch архива, без нового FPGA epoch.
+
+
 > Актуально 26.12.2026: Текущий RAM-стенд: 30, native queue, independent admin, local IQ ZIP, opциональный CRC AIS, ручная позиция и UTC. DSC и PMW1 persistent digital DATA остаются требованиями, не заявлены реализованными. Machine port read-only localhost, UI/admin USB only; аутентификация для общего LAN остаётся требованием. [Текущий статус](../docs/AREA06_FULL_BENCH.md).
 
 Status: design contract, with Area06/30 implementation; sustained physical qualification pending.

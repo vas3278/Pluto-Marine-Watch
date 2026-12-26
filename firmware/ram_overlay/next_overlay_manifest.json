@@ -1,0 +1,11 @@
+{
+  "opt/pmw/pmw/admin.html": "ec307b4761fabeab5d2e8d31a148781c34cecd650f46ebff2eba2301581cac51",
+  "opt/pmw/pmw/admin_service.py": "d95cf67c158bc5a024f9398a1882fa41f436436e50fc80c2ff9558c8c5298095",
+  "opt/pmw/pmw/archive_control.py": "3b9a1b040563cc09aee77e88d6d7c0f6d9fa3991c000da3b8939caf400d52431",
+  "opt/pmw/pmw/audio_events.py": "3cb70fe01245c68672a23e9055784d07e07239bf902b8ab39bdbbfb80f07980c",
+  "opt/pmw/pmw/index.html": "e5b980bafe781d4a32d61a4251eee7c541287318da2e420f96a7e5cfb319bf08",
+  "opt/pmw/pmw/receiver_http.py": "f09089083c542d1dc29b36c36ef72bb2532aab1f19cc1e5dc4085004e252c67b",
+  "opt/pmw/pmw/receiver_log.py": "7196c0949d4ca0ce4235ac7a50392b4f46ab429461bf3d9b8089f53dcd677c94",
+  "opt/pmw/pmw/receiver_service.py": "71019652597ab3024bc37e1be9fef9b20070624e35fda9ddb17eac7da9e0f66a",
+  "opt/pmw/pmw/relative_map.js": "ec08db81f2d342b11576a3a7143d42d96c66ebc2e418e792d1378fe745206d85"
+}

@@ -20,6 +20,9 @@ class ChannelState:
     written_samples: int = 0
     pending: bytearray = field(default_factory=bytearray)
     pending_start: int = 0
+    startup_until: int | None = None
+    startup_complete: bool = False
+    startup_muted_samples: int = 0
 
 class AudioEvents:
     RATE = 16000
@@ -41,6 +44,16 @@ class AudioEvents:
         self.segment_samples=segment_samples
         self.live=live
         self.recording_clock_enabled=False
+        # Physical bench only: protect archive/live from transient SQL at a new epoch.
+        self.startup_mute_samples=0
+
+    def startup_closed(self,ch):
+        return bool(self.startup_mute_samples and not self.states[ch].startup_complete)
+
+    def startup_status(self):
+        return dict(duration_ms=self.startup_mute_samples*1000//self.RATE,
+                    pending_channels=sum(self.startup_closed(ch) for ch in self.states),
+                    muted_pcm_samples=sum(st.startup_muted_samples for st in self.states.values()))
 
     def _emit(self,ch,kind,index,payload=b"",**extra):
         st=self.states[ch]
@@ -128,6 +141,24 @@ class AudioEvents:
         pcm=bytes(pcm)
         if type(index) is not int or index<0 or len(pcm)%2 or type(active) is not bool:
             raise ValueError("invalid PCM block")
+        # Do not place settling noise in *either* live PCM or pre-roll.
+        # Bench metrics continue updating their real gate during this interval.
+        # Sample ordinals give a deterministic interval regardless of DMA bursts.
+        if self.startup_closed(ch):
+            if st.startup_until is None:
+                # A zero-length squelch edge does not start the sample timer.
+                if not pcm:return
+                st.startup_until=index+self.startup_mute_samples
+            discarded=min(len(pcm)//2,max(0,st.startup_until-index))
+            if discarded:
+                st.startup_muted_samples+=discarded
+                index+=discarded
+                pcm=pcm[2*discarded:]
+                st.next_sample=index
+            if index>=st.startup_until:
+                st.startup_complete=True
+            if not pcm or not st.startup_complete:
+                return
         if self.live is not None:
             publish=self.live.publish if publish_live is None else publish_live
             freq=self.frequencies[ch]
@@ -155,6 +186,13 @@ class AudioEvents:
             self._record(ch,index,pcm)
         self._remember(st,index,pcm)
         st.next_sample=index+len(pcm)//2
+
+    def clear_archive_state(self):
+        """After a successful clear, drop old pending audio and pre-roll.
+        The next active PCM starts a fresh event; live fanout stays intact."""
+        for st in self.states.values():
+            st.event_id=None;st.pending.clear();st.history.clear();st.history_samples=0
+            st.written_samples=0;st.sequence=0
 
     def close(self, fault=False):
         """Close all active events; an acquisition fault has unknown missing tail."""

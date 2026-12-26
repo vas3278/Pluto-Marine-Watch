@@ -11,7 +11,7 @@
 <div id="autoDock"><button id="autoStart" aria-pressed="false">▶ Авто (архив)</button> <button id="autoStop">■ Стоп</button> <button id="autoSkip">Следующее</button> <button id="autoReplay" disabled>↶ Повтор</button> <span class="topSliders"><label class="volumeControl">Громкость <input id="autoVolume" type="range" min="0" max="1" step="0.05" value="0.7"></label> <label id="globalSQL">SQL общий <input id="sqlGlobal" type="range" min="0" max="9" step="1" value="3" disabled><output id="sqlGlobalValue" for="sqlGlobal">3</output></label></span><span id="sqlStatus" role="status">Проверка калибровки…</span> <strong id="autoStatus" role="status"></strong> <span id="autoCount"></span></div><div id="liveDock" class="liveDock"><strong id="liveStatus" role="status">Прямой эфир выключен</strong><label><input id="liveBypass" type="checkbox" disabled>Без SQL (ручной эфир)</label><span id="liveGaps" class="muted"></span></div><div id="historyDock"><strong id="historyTitle"></strong> <button id="historyOlder" disabled title="Более ранняя запись">|◀ Предыдущая</button> <button id="historyRestart" disabled>↶ С начала</button><button id="historyToggle" disabled>▶ Слушать</button> <button id="historyNewer" disabled title="Более поздняя запись">Следующая ▶|</button> <button id="historyLatest" disabled>Последняя</button> <button id="historyLive" disabled>Эфир канала</button> <span id="historyPlayback"></span><span id="historyMessage" role="status"></span></div><div id="tools" hidden><select id="widgetSelect" aria-label="Добавить панель"></select><button id="addWidget">Добавить</button><button id="resetLayout">Сброс раскладки</button><input id="presetName" maxlength="60" placeholder="Имя раскладки" aria-label="Имя раскладки"><button id="savePreset">Сохранить</button><select id="presetSelect" aria-label="Сохранённые раскладки"></select><button id="loadPreset">Загрузить</button><button id="deletePreset">Удалить</button><button id="exportLayout">Экспорт</button><label>Импорт <input id="importLayout" type="file" accept=".json,application/json"></label><span id="layoutMessage" role="status"></span></div>
 <main id="workspace">
 <section class="panel" data-widget="channels"><div class="bar"><strong>Каналы</strong></div><div class="content"><p class="muted">Справочник для прослушивания и архива, не план приёма</p><div id="channelSummary" class="muted"></div><input id="channelSearch" placeholder="Канал / частота" aria-label="Поиск каналов"><select id="channelFilter" aria-label="Фильтр каналов"><option value="all">Все частоты</option><option value="pinned">Закреплённые</option><option value="active">SQL открыт / открытые записи</option><option value="voice">Голосовые</option></select><p id="activityStatus" class="muted"></p><div id="channelList"></div><p id="channelInfo">Приёмник не подключён</p></div></section>
-<div class="marineSplitter" id="splitLeft" role="separator" aria-label="Ширина панели каналов" aria-orientation="vertical" tabindex="0"></div><section class="panel" data-widget="map"><div class="bar"><strong>AIS / ситуационный экран</strong></div><div class="content"><section id="nav"></section><label>Мили <select id="range"><option>2</option><option>5</option><option>10</option></select></label> <label>Ориентация <select id="orientation"><option value="north">Север</option><option value="auto" selected>Авто</option></select></label><canvas id="plot" width="480" height="480" aria-label="Относительный обзор целей AIS"></canvas><div id="mapSummary" class="muted" role="status"></div><div id="mapSelection"></div><div id="details"></div><small>Относительный обзор, не навигационная карта.</small></div></section>
+<div class="marineSplitter" id="splitLeft" role="separator" aria-label="Ширина панели каналов" aria-orientation="vertical" tabindex="0"></div><section class="panel" data-widget="map"><div class="bar"><strong>AIS / ситуационный экран</strong></div><div class="content"><section id="nav"></section><label>Мили <select id="range"><option value="auto">Авто</option><option value="0.5">0,5</option><option value="1">1</option><option value="2" selected>2</option><option value="5">5</option><option value="10">10</option><option value="20">20</option></select></label> <label>Ориентация <select id="orientation"><option value="north">Север</option><option value="auto" selected>Авто</option></select></label><canvas id="plot" width="480" height="480" aria-label="Относительный обзор целей AIS"></canvas><div id="mapSummary" class="muted" role="status"></div><div id="mapSelection"></div><div id="details"></div><small>Относительный обзор, не навигационная карта.</small></div></section>
 <div class="marineSplitter" id="splitRight" role="separator" aria-label="Ширина журнала" aria-orientation="vertical" tabindex="0"></div><section class="panel" data-widget="log"><div class="bar"><strong>Журнал</strong></div><div class="content"><input id="q" placeholder="Поиск"><select id="ch"><option value="">Все каналы</option></select><p id="archiveStatus" class="muted" role="status" hidden></p><div id="pmwEvents"></div><p id="radioLogStatus" class="muted" role="status" hidden></p><div id="log"></div></div></section>
 <section class="panel" data-widget="audio"><div class="bar"><strong>Аудио</strong></div><div class="content"><p>Общий проигрыватель находится в верхней строке и не останавливается при переключении режима.</p><div id="autoList"></div><div id="audioSelection">Запись не выбрана</div></div></section>
 <section class="panel" data-widget="diagnostics"><div class="bar"><strong>Диагностика</strong></div><div class="content"><div id="resourcePanel"><p class="muted">Нет данных ресурсов приёмника</p></div><details><summary>Исходные диагностические данные</summary><pre id="diagnostics"></pre></details></div></section>
@@ -22,7 +22,7 @@
 <script src="/recording_clock.js"></script><script>
 
 const el=id=>document.getElementById(id); 
-let healthMode=null,healthArchiveToken=null;
+let healthMode=null,healthArchiveToken=null,observedArchiveId=null;
 window.pmwArchiveCursor=()=>healthArchiveToken;
 function panelShown(id){const p=document.querySelector('[data-widget="'+id+'"]');return !!p&&!p.hidden&&!p.classList.contains('collapsed')}
 function journalStatus(id,text=''){const node=el(id);if(node.textContent!==text)node.textContent=text;node.hidden=!text}
@@ -51,7 +51,11 @@ async function load(){
  }catch{if(key===radioQuery())journalStatus('radioLogStatus',radioScope===key?'Журнал недоступен; показаны последние данные':'Журнал недоступен; прежний фильтр')}
  finally{radioBusy=false;if(radioPending||key!==radioQuery()){radioPending=false;load()}}
 }
-let selected=null;function plot(x){const c=el('plot'),g=c.getContext('2d'),r=Number(el('range').value),o=x.navigation,angle=el('orientation').value==='auto'?o.heading*Math.PI/180:0;g.clearRect(0,0,480,480);g.strokeStyle='#58717f';for(let i=1;i<=4;i++){g.beginPath();g.arc(240,240,55*i,0,2*Math.PI);g.stroke()}g.fillStyle='white';g.fillText('СИМУЛЯЦИЯ',10,15);g.fillText(el('orientation').value==='auto'?'HDG ↑':'N ↑',230,15);g.beginPath();g.moveTo(240,230);g.lineTo(234,249);g.lineTo(240,245);g.lineTo(246,249);g.closePath();g.fill();const points=[];for(const t of x.targets){const px=240+220/r*(t.east_nm*Math.cos(angle)-t.north_nm*Math.sin(angle)),py=240-220/r*(t.east_nm*Math.sin(angle)+t.north_nm*Math.cos(angle));if(Math.hypot(px-240,py-240)>220)continue;points.push([px,py,t]);g.fillStyle=t.id===selected?'#ffcf82':'#80d9ef';g.fillRect(px-4,py-4,8,8);g.fillText(t.name,px+6,py)}c.onclick=e=>{const b=c.getBoundingClientRect(),px=(e.clientX-b.left)*480/b.width,py=(e.clientY-b.top)*480/b.height;const hit=points.find(p=>Math.hypot(p[0]-px,p[1]-py)<15);selected=hit?hit[2].id:null;plot(x)};const t=x.targets.find(t=>t.id===selected);const f=v=>v==null?'—':v.toFixed(2);el('details').textContent=t?[t.name,'Дистанция '+f(t.distance_nm)+' NM','Пеленг '+f(t.bearing_deg)+'°','Относительный '+f(t.relative_bearing_deg)+'°','CPA '+f(t.cpa_nm)+' NM','TCPA '+f(t.tcpa_min)+' min'].join(' | '):'Выберите цель'}let navBusy=false,localNavFix=null,localTargetsFresh=false,lastSimulation=null,realMapMode=false,selectedLocalMmsi=null;
+let selected=null,localAutoRange=null,simAutoRange=null;
+function plot(x){const c=el('plot'),g=c.getContext('2d'),choice=el('range').value,api=window.PMWRelativeMap;
+ if(choice==='auto')simAutoRange=api?.autoRange((x.targets||[]).map(t=>Math.hypot(t.east_nm,t.north_nm)),simAutoRange)??2;
+ const r=choice==='auto'?simAutoRange:Number(choice);el('mapSummary').textContent=(choice==='auto'?'Авто: ':'')+r+' NM (симуляция)';
+ const o=x.navigation,angle=el('orientation').value==='auto'?o.heading*Math.PI/180:0;g.clearRect(0,0,480,480);g.strokeStyle='#58717f';for(let i=1;i<=4;i++){g.beginPath();g.arc(240,240,55*i,0,2*Math.PI);g.stroke()}g.fillStyle='white';g.fillText('СИМУЛЯЦИЯ',10,15);g.fillText(el('orientation').value==='auto'?'HDG ↑':'N ↑',230,15);g.beginPath();g.moveTo(240,230);g.lineTo(234,249);g.lineTo(240,245);g.lineTo(246,249);g.closePath();g.fill();const points=[];for(const t of x.targets){const px=240+220/r*(t.east_nm*Math.cos(angle)-t.north_nm*Math.sin(angle)),py=240-220/r*(t.east_nm*Math.sin(angle)+t.north_nm*Math.cos(angle));if(Math.hypot(px-240,py-240)>220)continue;points.push([px,py,t]);g.fillStyle=t.id===selected?'#ffcf82':'#80d9ef';g.fillRect(px-4,py-4,8,8);g.fillText(t.name,px+6,py)}c.onclick=e=>{const b=c.getBoundingClientRect(),px=(e.clientX-b.left)*480/b.width,py=(e.clientY-b.top)*480/b.height;const hit=points.find(p=>Math.hypot(p[0]-px,p[1]-py)<15);selected=hit?hit[2].id:null;plot(x)};const t=x.targets.find(t=>t.id===selected);const f=v=>v==null?'—':v.toFixed(2);el('details').textContent=t?[t.name,'Дистанция '+f(t.distance_nm)+' NM','Пеленг '+f(t.bearing_deg)+'°','Относительный '+f(t.relative_bearing_deg)+'°','CPA '+f(t.cpa_nm)+' NM','TCPA '+f(t.tcpa_min)+' min'].join(' | '):'Выберите цель'}let navBusy=false,localNavFix=null,localTargetsFresh=false,lastSimulation=null,realMapMode=false,selectedLocalMmsi=null;
 async function nav(){
  if(document.hidden||!panelShown('map')||navBusy||healthMode===null)return;
  if(realMapMode){
@@ -69,13 +73,17 @@ function renderLocalMap(){
   el('mapSummary').textContent='Относительные дальность и пеленг не вычисляются.';
   window.PMWAIS?.renderSituation();return;
  }
- const range=Number(el('range').value),mode=el('orientation').value;
+ const choice=el('range').value,mode=el('orientation').value;
+ const distances=api.targetDistances(fix,targets);
+ if(choice==='auto'&&localTargetsFresh)localAutoRange=api.autoRange(distances,localAutoRange);
+ const range=choice==='auto'?(localAutoRange??2):Number(choice);
+ const outside=distances.filter(d=>d>range).length;
  canvas.style.display='';
  const display=api.draw(canvas,fix,targets,range,mode,window.PMWWMM,new Date()),angle=display.angle;
  const source=fix.source==='manual'?'Ручная точка (не GPS)':'Свежая позиция NMEA';
  const heading=angle.source==='heading'?'Авто: истинный курс '+angle.degrees.toFixed(1)+'° (магн. '+fix.magnetic_heading.toFixed(1)+'°, WMM '+(angle.declination>=0?'+':'')+angle.declination.toFixed(1)+'°)':angle.source==='cog'?'Авто: COG '+angle.degrees.toFixed(1)+'° ист.':'Север сверху'+(mode==='auto'?' (нет достоверного курса)':'');
  el('nav').textContent=source+' · '+origin.lat.toFixed(5)+', '+origin.lon.toFixed(5)+' · '+heading;
- el('mapSummary').textContent=!localTargetsFresh?'Данные целей недоступны; позиции не отображаются.':'В радиусе '+range+' NM: '+display.points.length+' · подписи '+display.labels.length+'; список ниже (до 40).';
+ el('mapSummary').textContent=!localTargetsFresh?'Данные целей недоступны; позиции не отображаются.':(choice==='auto'?'Авто · ':'')+'В радиусе '+range+' NM: '+display.points.length+' · вне круга '+outside+' · подписи '+display.labels.length+'; список ниже (до 40).';
  function showSelected(){
   const hit=display.points.find(p=>p.target.mmsi===selectedLocalMmsi);
   el('mapSelection').textContent=hit?(hit.target.name||hit.target.mmsi)+' · дальность '+hit.distance_nm.toFixed(2)+' NM · истинный пеленг '+(hit.bearing_deg===null?'не определён':hit.bearing_deg.toFixed(1)+'°'):'';
@@ -89,7 +97,7 @@ function renderLocalMap(){
  };
  window.PMWAIS?.renderSituation(origin,targets,localTargetsFresh);
 }
-for(const id of ['range','orientation'])el(id).addEventListener('change',()=>{if(realMapMode)renderLocalMap();else if(lastSimulation)plot(lastSimulation)});
+for(const id of ['range','orientation'])el(id).addEventListener('change',()=>{if(id==='range'){localAutoRange=null;simAutoRange=null}if(realMapMode)renderLocalMap();else if(lastSimulation)plot(lastSimulation)});
 setInterval(()=>{if(!realMapMode)nav()},1000);el('q').oninput=load;el('ch').onchange=load;load();
 </script>
 <script>
@@ -279,6 +287,16 @@ async function statusRefresh(){
   const h=await r.json(),oldMode=healthMode;healthMode=h.mode;
   realMapMode=healthMode==='local'||healthMode==='network'&&Object.hasOwn(h,'navigation_fix');
   localNavFix=realMapMode?h.navigation_fix||null:null;
+  // Archive generation changed: old queued/playable recordings must not
+  // leak into the new journal. Direct live listening is independent.
+  if(h.mode==='local'&&typeof h.archive_id==='string'){
+   if(observedArchiveId!==null&&observedArchiveId!==h.archive_id){
+    window.stopAutoListening?.();window.clearChannelHistory?.();
+    resetArchiveJournal();
+    el('player').pause();el('player').removeAttribute('src');el('player').load();
+   }
+   observedArchiveId=h.archive_id;
+  }
   healthArchiveToken=(h.mode==='local'&&typeof h.archive_id==='string'&&Number.isSafeInteger(h.archive?.latest)&&Number.isSafeInteger(h.archive?.floor)&&!h.archive_stale)?JSON.stringify([h.archive_id,h.archive.latest,h.archive.floor]):null;
   el('health').textContent=(h.mode==='simulation'?'СИМУЛЯЦИЯ | ':'')+'RX: '+h.radio+' | AIS: '+h.ais;
   if(oldMode!==healthMode){load();nav();cachedDesktopHealth=null;desktopHealthAt=-Infinity;desktopHealthFailed=false}
@@ -360,6 +378,10 @@ function archiveNotice(){
  else if(eventScope!==current)journalStatus('archiveStatus','Обновляем архив выбранного канала…');
  else journalStatus('archiveStatus');
 }
+function resetArchiveJournal(){
+ eventRows=[];eventScope=null;eventCursor=null;eventFailure=null;eventBackoff=0;eventLastSuccess=-Infinity;
+ renderDesktopEvents();archiveNotice();
+}
 async function desktopEvents(force=true){
  const frequency=el('ch').value;
  if(frequency!==eventRequestedScope){
@@ -367,21 +389,21 @@ async function desktopEvents(force=true){
   renderDesktopEvents();archiveNotice();
  }
  if(document.hidden||!panelShown('log')||eventBusy||performance.now()<eventBackoff)return;
- const cursor=healthArchiveToken;
+ const cursor=healthArchiveToken,archiveGeneration=observedArchiveId;
  if(!force&&!eventFailure&&eventScope===frequency&&cursor!==null&&eventCursor===cursor&&performance.now()-eventLastSuccess<30000)return;
  eventBusy=true;
  try{
   const path='/api/v1/desktop/events'+(frequency?'?frequency_hz='+encodeURIComponent(frequency):'');
   const r=await fetch(path,{signal:AbortSignal.timeout(8000),cache:'no-store'});
-  if(r.status===503){if(frequency===el('ch').value){eventBackoff=performance.now()+1000;eventFailure='Архив занят приёмом; повторим запрос';archiveNotice()}return}
+  if(r.status===503){if(frequency===el('ch').value&&archiveGeneration===observedArchiveId){eventBackoff=performance.now()+1000;eventFailure='Архив занят приёмом; повторим запрос';archiveNotice()}return}
   if(!r.ok)throw Error();
   const rows=await r.json();if(!Array.isArray(rows))throw Error();
   await PMWRecordingClock.refresh();
-  if(frequency===el('ch').value){eventScope=frequency;eventRows=rows;eventCursor=cursor;eventLastSuccess=performance.now();eventFailure=null;renderDesktopEvents();archiveNotice()}
- }catch{if(frequency===el('ch').value){eventFailure='Архив недоступен';archiveNotice()}}
+  if(frequency===el('ch').value&&archiveGeneration===observedArchiveId){eventScope=frequency;eventRows=rows;eventCursor=cursor;eventLastSuccess=performance.now();eventFailure=null;renderDesktopEvents();archiveNotice()}
+ }catch{if(frequency===el('ch').value&&archiveGeneration===observedArchiveId){eventFailure='Архив недоступен';archiveNotice()}}
  finally{
   eventBusy=false;
-  if(frequency!==el('ch').value)desktopEvents();
+  if(frequency!==el('ch').value||archiveGeneration!==observedArchiveId)desktopEvents();
  }
 }
 el('q').addEventListener('input',()=>renderDesktopEvents());

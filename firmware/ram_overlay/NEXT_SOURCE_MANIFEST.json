@@ -1,0 +1,63 @@
+{
+  "source_only": true,
+  "base_zip": "pluto_pmw_area06_30_full_bench.zip",
+  "base_zip_sha256": "aa0c770b3e5347f7a0683415e3402e5363ceb0aaee7c1af7611ebc6a13526bbc",
+  "base_dfu": "pmw_area06_30_full_ram.dfu",
+  "base_dfu_sha256": "0cc0375b1c64d6f4ba698c9477be0329d7a12852efed92ec7042723c97430b66",
+  "production_files": {
+    "pmw/admin.html": {
+      "destination": "/opt/pmw/pmw/admin.html",
+      "old_sha256": "868655a89b3187fc84cbaf4f71b5e3fb51228aa6b6aedba10ec9d7b55fd01a39",
+      "new_sha256": "ec307b4761fabeab5d2e8d31a148781c34cecd650f46ebff2eba2301581cac51",
+      "bytes": 24556
+    },
+    "pmw/admin_service.py": {
+      "destination": "/opt/pmw/pmw/admin_service.py",
+      "old_sha256": "216342e99ec1cf566ee7d8741e8cf3fcea17402d378a8ae073fe758f37e12482",
+      "new_sha256": "d95cf67c158bc5a024f9398a1882fa41f436436e50fc80c2ff9558c8c5298095",
+      "bytes": 44907
+    },
+    "pmw/archive_control.py": {
+      "destination": "/opt/pmw/pmw/archive_control.py",
+      "old_sha256": null,
+      "new_sha256": "3b9a1b040563cc09aee77e88d6d7c0f6d9fa3991c000da3b8939caf400d52431",
+      "bytes": 2287
+    },
+    "pmw/audio_events.py": {
+      "destination": "/opt/pmw/pmw/audio_events.py",
+      "old_sha256": "77d5c17125e9a86ca2c2a1826c95c819c64071317b47b60375f940c7c631d88c",
+      "new_sha256": "3cb70fe01245c68672a23e9055784d07e07239bf902b8ab39bdbbfb80f07980c",
+      "bytes": 9315
+    },
+    "pmw/index.html": {
+      "destination": "/opt/pmw/pmw/index.html",
+      "old_sha256": "ea60cd40b43c1379b1b50c138bccd73ed0023b86ffef195bf4c06eb37b9f3c9c",
+      "new_sha256": "e5b980bafe781d4a32d61a4251eee7c541287318da2e420f96a7e5cfb319bf08",
+      "bytes": 56732
+    },
+    "pmw/receiver_http.py": {
+      "destination": "/opt/pmw/pmw/receiver_http.py",
+      "old_sha256": "a189ffbcffb14e9514751b2d18a3e6479e899eb6e5313ab4e832fecc885fa821",
+      "new_sha256": "f09089083c542d1dc29b36c36ef72bb2532aab1f19cc1e5dc4085004e252c67b",
+      "bytes": 25893
+    },
+    "pmw/receiver_log.py": {
+      "destination": "/opt/pmw/pmw/receiver_log.py",
+      "old_sha256": "4b67f2160d8fabf8e5d29bda0ea9c461d35d2a01b3992b04239808fd54ee682e",
+      "new_sha256": "7196c0949d4ca0ce4235ac7a50392b4f46ab429461bf3d9b8089f53dcd677c94",
+      "bytes": 23549
+    },
+    "pmw/receiver_service.py": {
+      "destination": "/opt/pmw/pmw/receiver_service.py",
+      "old_sha256": "073922fa905cb9a1aa3c07783eeb28d350831a8f38df84d3145b8ef81cedd8c9",
+      "new_sha256": "71019652597ab3024bc37e1be9fef9b20070624e35fda9ddb17eac7da9e0f66a",
+      "bytes": 37645
+    },
+    "pmw/relative_map.js": {
+      "destination": "/opt/pmw/pmw/relative_map.js",
+      "old_sha256": "6912a769fca3210f6f98089611239769813dc50f1f97f65f3e5b9a3afa4eb35d",
+      "new_sha256": "ec08db81f2d342b11576a3a7143d42d96c66ebc2e418e792d1378fe745206d85",
+      "bytes": 7137
+    }
+  }
+}

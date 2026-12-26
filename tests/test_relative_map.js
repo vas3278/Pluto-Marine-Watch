@@ -34,3 +34,19 @@ assert.equal(drawn.points.length,2);
 assert.equal(drawn.points[1].bearing_deg,null);
 for(const label of drawn.labels)for(const box of drawn.occupied)assert(!m.collide(label,box));
 console.log('PASS: orientation priority, east/west wrap, strict speed and freshness, WMM null/date, antimeridian and rotation, stale/missing/out-of-range targets, dense label collision');
+assert.deepEqual(m.RANGES,[.5,1,2,5,10,20]);
+assert.equal(m.autoRange([],null),2);
+assert.equal(m.autoRange([],10),10);
+assert.equal(m.autoRange([.1]),.5);
+assert.equal(m.autoRange([.46],.5),1);
+assert.equal(m.autoRange([.42],1),1); // avoid shrink/expand around border
+assert.equal(m.autoRange([.3],1),.5);
+assert.equal(m.autoRange([9],5),20); // 15% breathing room
+assert.equal(m.autoRange([19.9]),20);
+assert.equal(m.autoRange([100]),20);
+assert.equal(m.autoRange([NaN,-1,Infinity,.1]),.5);
+const dist=m.targetDistances(f,[t,{...t,mmsi:'123456701',stale:true},{...t,mmsi:'123456702',position:null},{...t,mmsi:'123456703',position:{lat:0,lon:.1}}]);
+assert.equal(dist.length,2);
+assert(dist[0]>.5&&dist[1]>5);
+assert.equal(m.targetDistances({...f,valid:false},[t]).length,0);
+console.log('PASS 0.5–20 NM auto range, margin, hysteresis, stale target exclusion, limit');
