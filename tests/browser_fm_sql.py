@@ -48,6 +48,8 @@ with tempfile.TemporaryDirectory() as d:
                 assert admin.locator("#calibrate").is_hidden() and admin.locator("#quiet").is_hidden()
                 assert admin.locator("#fmSqlInfo").is_visible()
                 assert "открыто 1 / 24" in admin.locator("#floors").inner_text()
+                detail=admin.locator("#floors").inner_text()
+                assert "удержание 600 мс" in detail and "CH "+svc.bench_gate.labels[freq] in detail,detail
                 assert admin.locator("#restart_fm").is_disabled()
                 for p in (page,admin):assert p.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
                 if os.environ.get("PMW_BROWSER_SCREENSHOTS"):

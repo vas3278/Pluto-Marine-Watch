@@ -19,3 +19,18 @@ assert.equal(raw[0],1000);assert.equal(raw.at(-1),20000);
 assert.equal(marker({...summary,preroll_samples:5}),null);
 ar.reset();assert.deepEqual(ar.accept(noise,{},true)[0],noise);
 console.log('PASS live guard, active sample preservation, edge fades, full bypass, archive onset/tail copy, invalid marker raw');
+
+// Hold only on events produced by the new SQL. Raw playback is untouched;
+// a terminal gap or untrusted marker must release every held sample.
+const raw2=new Int16Array(32000).fill(20000);raw2.fill(1000,22400);
+const base={start_sample:0,trigger_sample_index:480,preroll_samples:480,playback_trim_max_samples:7680,status:'open'};
+for(const [status,reason,trim,expected] of [['complete','squelch',7680,24320],['gap','gap',7680,32000],['complete','squelch',999999,32000]]){
+ let a=new ArchiveGate(),out=[];
+ for(let i=0;i<raw2.length;i+=3200)out.push(...a.accept(raw2.slice(i,i+3200),base,false));
+ out.push(...a.accept(new Int16Array(0),{...base,status,reason,playback_trim_tail_samples:trim},true));
+ const flat=out.flatMap(x=>Array.from(x));assert.equal(flat.length,expected);
+ assert.equal(flat[10000],20000);assert.equal(flat[22399],20000);
+ if(status==='gap')assert.equal(flat.at(-1),1000);
+}
+assert.equal(raw2.at(-1),1000);
+console.log('PASS continuous noise tail trim, gap raw retention, malformed marker fail-open');

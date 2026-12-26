@@ -6,13 +6,23 @@ from .recording_clock import recorded_fields
 
 def presentation_markers(first):
     """Only trust a self-consistent recorded SQL onset/pre-roll marker."""
+    maximum=first.get("playback_trim_max_samples")
+    trim=dict(playback_trim_max_samples=maximum) if type(maximum) is int and 0<maximum<=7680 else {}
     start=first.get("monotonic_sample_index")
     trigger=first.get("trigger_sample_index")
     pre=first.get("preroll_samples")
     if (type(start) is int and type(trigger) is int and type(pre) is int
             and 0<=start<=trigger and trigger-start==pre and 0<=pre<=80000):
-        return dict(start_sample=start,trigger_sample_index=trigger,preroll_samples=pre,continued=first.get("continued") is True)
+        return dict(start_sample=start,trigger_sample_index=trigger,preroll_samples=pre,continued=first.get("continued") is True,**trim)
     return dict(start_sample=start,trigger_sample_index=None,preroll_samples=None,continued=None)
+
+def presentation_tail(first,last,count,status):
+    maximum=presentation_markers(first).get("playback_trim_max_samples",0)
+    trim=last.get("playback_trim_tail_samples",0) if last else 0
+    if (status=="complete" and last is not None and last.get("type")=="EVENT_END" and last.get("reason")=="squelch"
+            and type(trim) is int and 0<trim<=maximum and trim<=count-1920):
+        return dict(playback_trim_tail_samples=trim)
+    return {}
 
 def presentation_pcm(pcm,summary):
     """Listening copy only. Keep 120 ms onset guard; never alter saved PCM."""
@@ -20,7 +30,12 @@ def presentation_pcm(pcm,summary):
     if type(pre) is not int or pre<0 or pre>80000:return pcm
     skip=max(0,pre-1920)
     if skip>=len(pcm)//2:return pcm
-    out=bytearray(pcm[skip*2:])
+    trim=summary.get("playback_trim_tail_samples",0)
+    maximum=summary.get("playback_trim_max_samples",0)
+    if (summary.get("status")!="complete" or summary.get("reason")!="squelch"
+            or type(trim) is not int or type(maximum) is not int or not 0<=trim<=maximum<=7680
+            or skip+trim>=len(pcm)//2):trim=0
+    out=bytearray(pcm[skip*2:len(pcm)-trim*2])
     n=len(out)//2;fade=min(128,n//2)
     if fade:
         for i in range(fade):
@@ -85,7 +100,7 @@ class EventInspector:
             channel=first.get("channel"),channel_label=first.get("channel_label"),
             plan_id=first.get("plan_id"),device_id=first.get("device_id"),boot_id=first.get("boot_id"),
             start_utc=first.get("start_utc"),clock_synchronized=first.get("clock_synchronized") is True,**recorded_fields(first),**presentation_markers(first),
-            duration_ms=self.count/16,status=status,reason=last.get("reason"),
+            duration_ms=self.count/16,status=status,reason=last.get("reason"),**presentation_tail(first,last,self.count,status),
             playable=status in ("complete","gap") and self.count>0)
 
 

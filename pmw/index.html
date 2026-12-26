@@ -227,6 +227,7 @@ function renderChannels(){
    if(Number.isFinite(current.noise_fraction))status.title='Автоматический ШП: доля ВЧ шума '+(current.noise_fraction*100).toFixed(1)+'%';
    else if(Number.isFinite(current.fm_noise_dbfs))status.textContent+=' · Шум '+current.fm_noise_dbfs.toFixed(1)+' dBFS';
    if(Number.isFinite(current.above_floor_db))status.textContent+=' · Над фоном '+current.above_floor_db.toFixed(1)+' dB';
+   if(current.sql_last_close_reason)status.title+=(status.title?'; ':'')+'Последнее закрытие: '+({noise:'шум',invalid:'невалидные данные',gap:'разрыв'}[current.sql_last_close_reason]||'—');
    if(current.raw_fpga_rx_active!==null)status.title=(status.title?status.title+'; ':'')+'Диагностика FPGA: сырой SQL '+(current.raw_fpga_rx_active?'открыт':'закрыт')+(Number.isFinite(current.raw_fpga_snr_db)?' · сырое отношение мощностей '+current.raw_fpga_snr_db.toFixed(1)+' dB':'');
  }else{
    status.textContent=receiving?'● Запись открыта':rows.length?'Есть запись':'Нет записей';

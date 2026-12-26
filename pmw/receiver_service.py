@@ -200,7 +200,9 @@ class ReceiverService:
         # Double *archive* packet length (PCM unchanged); direct live still uses
         # original 10-ms PCM callback and replay keeps the reference packetization.
         self.audio.chunk_samples=3200 if self.audio.recording_clock_enabled else 1600
-        if getattr(self.bench_gate,"mode",None)=="fm_auto_v2":self.audio.preroll_samples=1600
+        if getattr(self.bench_gate,"mode",None)=="fm_auto_v2":
+            self.audio.preroll_samples=1600
+            self.audio.playback_trim_max_samples=7680
         # Only real bench input suppresses retention while no live stream is connected.
         self.live.set_idle_retention(not (is_dma_device and input_format=="dma_pages"))
         if input_format=="dma_pages" and self._prepared_writer is None:
@@ -326,8 +328,8 @@ class ReceiverService:
             live.append((freq,pcm,active))
 
         # Bind the PCM callback once per epoch, not once per voice block.
-        def emit_audio(ch,index,payload,active,*,archive_active=None):
-            self.audio.ingest(ch,index,payload,active,publish_live=publish,archive_active=archive_active)
+        def emit_audio(ch,index,payload,active,*,archive_active=None,playback_trim_tail_samples=0):
+            self.audio.ingest(ch,index,payload,active,publish_live=publish,archive_active=archive_active,playback_trim_tail_samples=playback_trim_tail_samples)
 
         gate=self.bench_gate
         # Callback transport only: FM classifier still evaluates every 160

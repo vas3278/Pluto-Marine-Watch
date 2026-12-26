@@ -1,0 +1,97 @@
+{
+  "base_zip_sha256": "31e38c01a99c1b80120d5483236d3e8d4c1698b2dec416a271444fd347e83d98",
+  "base_dfu_sha256": "eb8688ed03f84079a8b6ed596066515a06696a7bee7393d98f4550ad2951c943",
+  "mode": "fm_auto_v2",
+  "abi": 3,
+  "release_ms": 600,
+  "trim_max_samples": 7680,
+  "physical_qualified": false,
+  "native_companion": {
+    "source": "arm/fm_sql/pmw_fm_sql.c",
+    "source_sha256": "c5557d365a542f7a70d9d123893e0b9e00f001961ad1e668702621a7d59d86de",
+    "build_script_sha256": "215a3b7d02ce482cc649a8a3f1c893f136cbe8aaea1752061d4bd536f2cb9f04",
+    "compiler": "Debian GCC 12.2.0-14cross1, hard-float Cortex-A9, freestanding",
+    "tested_arm_elf_sha256": "94e38ad5c4d419b0b7a1cdec156525492cf86480c9b7ebdd0f124f7c9c9b5f50",
+    "bytes": 5264
+  },
+  "host_tests": {
+    "total": 202,
+    "pass_": 191,
+    "skipped": 11
+  },
+  "arm_tests_pass": 10,
+  "js_tests": "PASS",
+  "browser": {
+    "version": "Chromium 150.0.7871.100",
+    "widths_px": [
+      1280,
+      360
+    ],
+    "automatic_sql": "PASS",
+    "selected_live": "PASS",
+    "synthetic_software_publication_to_output_ms": [
+      [
+        89.9,
+        129.7,
+        90.2
+      ],
+      [
+        90.3,
+        130.7,
+        92.6
+      ]
+    ],
+    "max_queued_ms": 250.0,
+    "injected_gap_and_reconnect_checks": "PASS",
+    "rf_to_audio_measured": false
+  },
+  "replays": {
+    "exact_quiet.pmd1": {
+      "pages": 5016,
+      "iq_samples": 4088832,
+      "archive_samples": 0,
+      "pcm_hashes_equal": true,
+      "ais_crc_count": 0,
+      "ais_errors": 0,
+      "old_cpu_s": [
+        2.683,
+        3.057,
+        2.742
+      ],
+      "new_cpu_s": [
+        2.93,
+        2.869,
+        2.832
+      ],
+      "cpu_median_old": 2.742,
+      "cpu_median_new": 2.869
+    },
+    "exact_rf_busy.pmd1": {
+      "pages": 5016,
+      "iq_samples": 4088832,
+      "archive_samples": 4465920,
+      "pcm_hashes_equal": true,
+      "ais_crc_count": 1,
+      "ais_errors": 0,
+      "old_cpu_s": [
+        4.253,
+        3.255,
+        3.295
+      ],
+      "new_cpu_s": [
+        3.712,
+        3.313,
+        3.451
+      ],
+      "cpu_median_old": 3.295,
+      "cpu_median_new": 3.451
+    }
+  },
+  "ais_180s": {
+    "crc_valid": 18,
+    "ais1": 9,
+    "ais2": 9,
+    "complex_samples_each": 9000000,
+    "old_new_payload_digest": "0a4c0af40d762504b52a431c288e160e8040b467100bbfebf54220860c6064b3"
+  }
+}

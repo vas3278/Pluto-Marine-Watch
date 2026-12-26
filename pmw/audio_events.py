@@ -44,6 +44,7 @@ class AudioEvents:
         self.segment_samples=segment_samples
         self.live=live
         self.recording_clock_enabled=False
+        self.playback_trim_max_samples=0
         # Physical bench only: protect archive/live from transient SQL at a new epoch.
         self.startup_mute_samples=0
 
@@ -87,17 +88,23 @@ class AudioEvents:
         from .recording_clock import recording_stamp
         stamp=recording_stamp(trigger-index) if self.recording_clock_enabled else {}
         self._emit(ch,"EVENT_START",index,trigger_sample_index=trigger,**stamp,
-                   preroll_samples=trigger-index,continued=continued)
+                   preroll_samples=trigger-index,continued=continued,
+                   **({"playback_trim_max_samples":self.playback_trim_max_samples} if self.playback_trim_max_samples else {}))
 
-    def _finish(self,ch,reason):
+    def _finish(self,ch,reason,playback_trim_tail_samples=0):
         st=self.states[ch]
         if st.event_id is None:
             return
         self._flush(ch)
+        # Trim applies only to a validated SQL noise closure. Never trim raw
+        # records, gaps, manual stops or all of an event after segmentation.
+        trim=(max(0,min(playback_trim_tail_samples,self.playback_trim_max_samples,7680,st.written_samples-1920))
+              if reason=="squelch" else 0)
         self._emit(ch,"EVENT_END",st.start_sample+st.written_samples,
                    end_utc=None,duration_ms=st.written_samples*1000/self.RATE,
                    sample_count=st.written_samples,reason=reason,
-                   dropped_samples=None if reason=="gap" else 0)
+                   dropped_samples=None if reason=="gap" else 0,
+                   **({"playback_trim_tail_samples":trim} if trim else {}))
         st.event_id=None
 
     def _record(self,ch,index,pcm):
@@ -131,7 +138,7 @@ class AudioEvents:
             if discard<len(data)//2:
                 st.history.appendleft((idx+discard,data[2*discard:]))
 
-    def ingest(self,ch,index,pcm,active,*,publish_live=None,archive_active=None):
+    def ingest(self,ch,index,pcm,active,*,publish_live=None,archive_active=None,playback_trim_tail_samples=0):
         """One contiguous PCM block with constant squelch state.
 
         Edges apply before the first sample in this block. No padding across gaps.
@@ -143,6 +150,8 @@ class AudioEvents:
         pcm=bytes(pcm)
         if type(index) is not int or index<0 or len(pcm)%2 or type(active) is not bool or (archive_active is not None and type(archive_active) is not bool):
             raise ValueError("invalid PCM block")
+        if type(playback_trim_tail_samples) is not int or not 0<=playback_trim_tail_samples<=7680 or (playback_trim_tail_samples and active):
+            raise ValueError("invalid playback tail marker")
         # Do not place settling noise in *either* live PCM or pre-roll.
         # Bench metrics continue updating their real gate during this interval.
         # Sample ordinals give a deterministic interval regardless of DMA bursts.
@@ -184,7 +193,7 @@ class AudioEvents:
             for prior,data in st.history:
                 self._record(ch,prior,data)
         elif not active and st.event_id is not None:
-            self._finish(ch,"squelch")
+            self._finish(ch,"squelch",playback_trim_tail_samples)
         if active:
             self._record(ch,index,pcm)
         self._remember(st,index,pcm)

@@ -16,7 +16,7 @@ class Result(C.Structure):
               ("active",C.c_uint32),("carrier_valid",C.c_uint32),("windows",C.c_uint32),
               ("modulation_valid",C.c_uint32)]
 class Edge(C.Structure):
-    _fields_=[("offset",C.c_uint32),("active",C.c_uint32)]
+    _fields_=[("offset",C.c_uint32),("active",C.c_uint32),("tail_trim",C.c_uint32),("close_reason",C.c_uint32)]
 
 
 def open_library(path):
@@ -26,7 +26,7 @@ def open_library(path):
     lib.pmw_sql_feed.argtypes=(C.c_void_p,C.c_char_p,C.c_uint32,C.c_uint32,
                                C.POINTER(Edge),C.c_uint32,C.POINTER(Result))
     lib.pmw_sql_feed.restype=C.c_int32
-    if lib.pmw_sql_abi()!=2 or not 1<=lib.pmw_sql_state_size()<=4096:
+    if lib.pmw_sql_abi()!=3 or not 1<=lib.pmw_sql_state_size()<=4096:
         raise ValueError("incompatible FM SQL companion")
     return lib
 
@@ -37,6 +37,8 @@ class Stream:
         self.edges=(Edge*103)();self.result=Result()
         self.next_index=None;self.active=False;self.rf_frame=None;self.rf_valid=False
         self.rf_runs=deque(maxlen=32)
+        self.opens=self.close_noise=self.close_invalid=self.close_gap=0
+        self.last_close_reason=None
         self.snapshot=(False,False,0.,0.,0.,False,0,1.)
     def remember_rf(self,end,valid):
         # Validated native metric covers exactly the preceding 160 PCM samples.
@@ -47,7 +49,7 @@ class Stream:
             runs[-1]=(runs[-1][0],end,valid)
         else:runs.append((start,end,valid))
 
-    def feed_confirmed(self,index,payload,emit):
+    def feed_confirmed(self,index,payload,emit,close_noise=None):
         stop=index+len(payload)//2;at=index;runs=self.rf_runs
         while at<stop:
             while runs and runs[0][1]<=at:runs.popleft()
@@ -56,28 +58,40 @@ class Stream:
             else:
                 # No metric for this portion: never assume valid RF.
                 end=min(stop,runs[0][0]) if runs else stop;valid=False
-            self.feed(at,payload if at==index and end==stop else payload[2*(at-index):2*(end-index)],valid,emit)
+            self.feed(at,payload if at==index and end==stop else payload[2*(at-index):2*(end-index)],valid,emit,close_noise)
             at=end
 
-    def feed(self,index,payload,rf,emit):
+    def feed(self,index,payload,rf,emit,close_noise=None):
         n=len(payload)//2
         if not n:return
         if len(payload)%2 or n>16000 or index<0 or type(index) is not int:
             raise ValueError("invalid PCM for FM SQL")
         if self.next_index is not None and index!=self.next_index:
             # Never carry an old carrier or filter across a gap/epoch.
+            if self.active:self.close_gap+=1;self.last_close_reason="gap"
             C.memset(self.state,0,len(self.state));self.active=False;rf=False
         previous=self.active
         count=self.lib.pmw_sql_feed(self.state,payload,n,rf,self.edges,len(self.edges),C.byref(self.result))
         if not 0<=count<=len(self.edges):raise ValueError("FM SQL native feed failed")
-        start=0
+        start=0;marked_close=False
         for i in range(count):
             at,new=self.edges[i].offset,bool(self.edges[i].active)
             if not start<=at<=n:raise ValueError("invalid FM SQL edge")
             if at>start:emit(index+start,payload[2*start:2*at],previous)
+            marked_close=False
+            why=int(self.edges[i].close_reason)
+            if new:self.opens+=1
+            elif why==1:self.close_noise+=1;self.last_close_reason="noise"
+            elif why==2:self.close_invalid+=1;self.last_close_reason="invalid"
+            else:raise ValueError("missing SQL close reason")
+            trim=int(self.edges[i].tail_trim)
+            if trim:
+                if new or not previous or not 0<trim<=7680:raise ValueError("invalid SQL close marker")
+                if close_noise is not None:
+                    close_noise(index+at,trim);marked_close=True
             previous=new;start=at
         if start<n:emit(index+start,payload[2*start:],previous)
-        elif count and not previous:
+        elif count and not previous and not marked_close:
             # Final falling edge closes the event at the exact sample watermark.
             emit(index+n,b"",False)
         self.active=bool(self.result.active);self.next_index=index+n
@@ -94,6 +108,7 @@ class FMSquelch:
         # never open or write old settings, including an old SQL0 override.
         self.hop=config["hop"]
         self.voice={r["frequency_hz"]:ch for ch,r in enumerate(config["routes"]) if r["kind"]=="voice"}
+        self.labels={r["frequency_hz"]:str(r["channel"]) for r in config["routes"] if r["kind"]=="voice"}
         lib=open_library(library)
         self.streams={ch:Stream(lib) for ch in self.voice.values()}
         self.archive_policy=archive_policy
@@ -108,7 +123,12 @@ class FMSquelch:
         return dict(enabled=True,mode=MODE,automatic=True,
                     routes=len(self.streams),open_routes=sum(s.snapshot[0] for s in self.streams.values()),
                     valid_routes=sum(s.snapshot[1] for s in self.streams.values()),
-                    calibration_required=False,envelope_policy="telemetry_only",pcm_batch_samples=self.native_batch_samples)
+                    calibration_required=False,envelope_policy="telemetry_only",pcm_batch_samples=self.native_batch_samples,
+                    native_abi=3,release_ms=600,tail_trim_max_ms=480,
+                    open_channels=[dict(frequency_hz=f,channel=self.labels[f]) for f,ch in self.voice.items() if self.streams[ch].snapshot[0]],
+                    closes_noise=sum(s.close_noise for s in self.streams.values()),
+                    closes_invalid=sum(s.close_invalid for s in self.streams.values()),
+                    closes_gap=sum(s.close_gap for s in self.streams.values()))
 
     def metric(self,ch,frame,power,flags):
         st=self.streams.get(ch)
@@ -129,8 +149,9 @@ class FMSquelch:
         rf=bool(s.rf_valid and s.rf_frame is not None and -3200<=s.rf_frame-index<=3200)
         if self.archive_policy is None:
             output=lambda at,data,active:emit(ch,at,data,active)
-            if self.native_batch_samples>160:s.feed_confirmed(index,payload,output)
-            else:s.feed(index,payload,rf,output)
+            close=lambda at,trim:emit(ch,at,b"",False,playback_trim_tail_samples=trim)
+            if self.native_batch_samples>160:s.feed_confirmed(index,payload,output,close)
+            else:s.feed(index,payload,rf,output,close)
         else:
             features=s.snapshot  # previous completed observation, no look-ahead
             def output(at,data,active):
@@ -149,4 +170,6 @@ class FMSquelch:
                     fm_noise_dbfs=db(noise) if windows and valid else None,
                     modulation_dbfs=db(voice) if mod else None,
                     modulation_envelope_delta=round(delta,5) if mod else None,
-                    carrier_metric_valid=valid,modulation_metric_valid=mod)
+                    carrier_metric_valid=valid,modulation_metric_valid=mod,
+                    sql_opens=s.opens,sql_closes_noise=s.close_noise,sql_closes_invalid=s.close_invalid,
+                    sql_closes_gap=s.close_gap,sql_last_close_reason=s.last_close_reason)

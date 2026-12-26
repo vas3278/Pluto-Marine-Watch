@@ -18,3 +18,5 @@ A producer may add `channel_label` (the label at acquisition) and `plan_id`
 change the frame format. New archive views should prefer the captured label
 and must not overwrite older labels using a new active plan. Legacy records
 without these fields remain playable by frequency.
+
+**Необязательные метки копии для прослушивания (FM SQL ABI3):** `EVENT_START.playback_trim_max_samples` (0…7680 при 16 kHz), `EVENT_END.playback_trim_tail_samples` (0…max). Учитываются только при целостной завершённой записи (`reason=squelch`), непрерывном шумовом суффиксе и валидной отметке начала; при gap/stop/невалидной метке не удалять отсчёты. Raw AUDIO, sample_count, duration, курсоры, CRC и экспорт обычного WAV не меняются. Потоковый player удерживает ограниченный хвост только для новых записей, чтобы применить подтверждённую терминальную метку без ретроспективного обрезания уже воспроизведённых отсчётов.

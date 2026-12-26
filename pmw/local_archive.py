@@ -3,7 +3,7 @@ from contextlib import closing
 from copy import copy
 from collections import OrderedDict
 from threading import RLock
-from .audio_archive import EventInspector, inspect_event, wav_bytes, presentation_markers, presentation_pcm
+from .audio_archive import EventInspector, inspect_event, wav_bytes, presentation_markers, presentation_pcm, presentation_tail
 from protocol.framing import decode
 from .receiver_log import CursorExpired
 from .plan_builder import route_kind
@@ -232,7 +232,7 @@ class LocalArchive:
                 # A retry may miss the bounded metadata cache. Restart explicitly;
                 # do not deliver an unvalidated suffix.
                 return error("playback checkpoint expired; restart recording")
-            parts=[];size=0;reason=None
+            parts=[];size=0;reason=None;terminal_header=None
             for i,(c,frame) in enumerate(db.execute("SELECT cursor,record FROM receiver_log WHERE event_id=? AND cursor>? ORDER BY cursor LIMIT 128",(ident,cursor))):
                 if i and i%16==0:self._check_pressure()
                 h,p=decode(frame)
@@ -248,7 +248,7 @@ class LocalArchive:
                 elif kind=="GAP":gap=True
                 elif kind=="EVENT_END":
                     if h.get("sample_count")!=count or h.get("monotonic_sample_index")!=expected:return error("invalid event end")
-                    ended=True;reason=h.get("reason")
+                    ended=True;reason=h.get("reason");terminal_header=h
                 else:return error("unexpected event record")
                 cursor=c;pos+=1
             if ended and db.execute("SELECT 1 FROM receiver_log WHERE event_id=? AND cursor>? LIMIT 1",(ident,cursor)).fetchone():
@@ -262,7 +262,8 @@ class LocalArchive:
                     summary=dict(event_id=ident,frequency_hz=first.get("frequency_hz"),duration_ms=count/16,**presentation_markers(first),
                                  channel=first.get("channel"),channel_label=first.get("channel_label"),
                                  plan_id=first.get("plan_id"),
-                                 status="gap" if ended and gap else "complete" if ended else "open",reason=reason))
+                                 status="gap" if ended and gap else "complete" if ended else "open",reason=reason,
+                                 **presentation_tail(first,terminal_header,count,"complete" if ended and not gap else "gap")))
     def audio(self,ident,presentation=False):
         records=self.records(ident)
         if not records:return None
@@ -295,6 +296,7 @@ class LocalArchive:
                 noise_fraction=m.get("noise_fraction") if valid else None,
                 modulation_dbfs=m.get("modulation_dbfs") if valid else None,
                 modulation_envelope_delta=m.get("modulation_envelope_delta") if valid else None,
+                sql_last_close_reason=m.get("sql_last_close_reason") if valid else None,
                 route_kind=kind,history_present=bool(a),metric_stale=not valid,
                 signal_dbfs=None,noise_dbfs=None,simulated=False))
         return result

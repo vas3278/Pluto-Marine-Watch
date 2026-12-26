@@ -46,14 +46,16 @@
  }
  class ArchiveGate{
   constructor(){this.reset()}
-  reset(){this.started=false;this.valid=false;this.skip=0;this.pending=new Int16Array(0);this.first=true}
+  reset(){this.started=false;this.valid=false;this.skip=0;this.pending=new Int16Array(0);this.first=true;this.tailHold=0}
   accept(samples,summary,terminal){
-   if(!this.started){const p=marker(summary);this.valid=p!==null;this.skip=this.valid?Math.max(0,p-ARCHIVE_GUARD):0;this.first=summary?.continued!==true;this.started=true}
+   if(!this.started){const p=marker(summary);this.valid=p!==null;this.skip=this.valid?Math.max(0,p-ARCHIVE_GUARD):0;this.first=summary?.continued!==true;const m=summary?.playback_trim_max_samples;this.tailHold=this.valid&&Number.isInteger(m)&&m>0&&m<=7680?m:0;this.started=true}
    if(!this.valid)return samples.length?[samples]:[];
    const skip=Math.min(this.skip,samples.length);this.skip-=skip;
    const data=concat(this.pending,samples.subarray(skip));
-   const tail=terminal?0:Math.min(FADE,data.length);
-   const out=data.slice(0,data.length-tail);this.pending=data.slice(data.length-tail);
+   const requested=summary?.playback_trim_tail_samples;
+   const trim=terminal&&summary?.status==='complete'&&summary?.reason==='squelch'&&Number.isInteger(requested)&&requested>0&&requested<=this.tailHold&&requested<data.length?requested:0;
+   const tail=terminal?trim:Math.min(FADE+this.tailHold,data.length);
+   const out=data.slice(0,data.length-tail);this.pending=terminal?new Int16Array(0):data.slice(data.length-tail);
    if(!out.length)return [];
    const result=fade(out,this.first,terminal&&summary?.status==='complete'&&summary?.reason==='squelch');
    this.first=false;return [result];
