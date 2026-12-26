@@ -100,7 +100,7 @@ def main():
                         print(width,"PASS: effective quiet, raw diagnostic only, keyed slider drag, one POST, keyboard global, inheritance/reset, rejected write reconciles, no digital slider, no overlap")
                     svc.bench_gate=None
                     page=browser.new_page();page.goto(url)
-                    page.wait_for_function("document.querySelector('#sqlStatus').textContent.includes('нужна калибровка') && document.querySelectorAll('.sqlChannelRange').length===24")
+                    page.wait_for_function("document.querySelector('#sqlStatus').textContent.includes('SQL недоступен') && document.querySelectorAll('.sqlChannelRange').length===24")
                     assert page.locator("#sqlGlobal").is_disabled()
                     assert page.locator(".sqlChannelRange:disabled").count()==24
                     page.close();browser.close()

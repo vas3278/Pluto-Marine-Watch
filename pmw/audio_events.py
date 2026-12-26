@@ -131,15 +131,17 @@ class AudioEvents:
             if discard<len(data)//2:
                 st.history.appendleft((idx+discard,data[2*discard:]))
 
-    def ingest(self,ch,index,pcm,active,*,publish_live=None):
+    def ingest(self,ch,index,pcm,active,*,publish_live=None,archive_active=None):
         """One contiguous PCM block with constant squelch state.
 
         Edges apply before the first sample in this block. No padding across gaps.
+        Optional archive_active is independent of the live carrier decision;
+        a future post-detector modulation policy can suppress archive only.
         Callers split blocks at edges; a falling edge can have an empty payload.
         """
         st=self.states[ch]
         pcm=bytes(pcm)
-        if type(index) is not int or index<0 or len(pcm)%2 or type(active) is not bool:
+        if type(index) is not int or index<0 or len(pcm)%2 or type(active) is not bool or (archive_active is not None and type(archive_active) is not bool):
             raise ValueError("invalid PCM block")
         # Do not place settling noise in *either* live PCM or pre-roll.
         # Bench metrics continue updating their real gate during this interval.
@@ -167,6 +169,7 @@ class AudioEvents:
             else:
                 for offset in range(0,len(pcm),32000):
                     publish(freq,pcm[offset:offset+32000],active)
+        active=active if archive_active is None else archive_active
         if st.next_sample is not None and index!=st.next_sample:
             if st.event_id is not None:
                 self._flush(ch)

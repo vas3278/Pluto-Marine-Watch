@@ -71,6 +71,7 @@ def main():
     p.add_argument("--confirm-bench-rf-configured",action="store_true")
     p.add_argument("--ui-bind",default="127.0.0.1")
     p.add_argument("--bench-quiet-calibration",type=Path)
+    p.add_argument("--fm-squelch",action="store_true")
     p.add_argument("--bench-sql-settings",type=Path)
     p.add_argument("--ais-decode",action="store_true",help="Opt-in receive-only AIS native companion")
     p.add_argument("--port",type=int,default=8090)
@@ -94,6 +95,7 @@ def main():
                    "--standard-capacity",str(a.standard_capacity)]
             if a.rx_only_board:args+=["--rx-only-board"]
             if a.ais_decode:args+=["--ais-decode"]
+            if a.fm_squelch:args+=["--fm-squelch"]
             if a.plan:args+=["--plan",str(a.plan.resolve(strict=True))]
             if a.bench_quiet_calibration:
                 args+=["--bench-quiet-calibration",str(a.bench_quiet_calibration.resolve(strict=True))]
@@ -104,7 +106,7 @@ def main():
             if a.confirm_bench_rf_configured:args+=["--confirm-bench-rf-configured"]
         elif a.ui_bind!="127.0.0.1":
             raise ValueError("archive-only bench uses SSH forwarding")
-        elif (a.plan or a.bench_quiet_calibration or a.allow_extended_tuning or a.bench_route_control or
+        elif (a.plan or a.fm_squelch or a.bench_quiet_calibration or a.allow_extended_tuning or a.bench_route_control or
               a.confirm_bench_rf_configured or a.rx_only_board or a.profile!="standard"):
             raise ValueError("receiver plan and route options require --input")
         os.chdir(ROOT)

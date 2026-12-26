@@ -41,6 +41,12 @@ jobs:
           cd arm/ais_rx
           sh build.sh
           echo "PMW_TEST_AIS_LIB=$(pwd)/libpmw_ais_rx_host.so" >> "$GITHUB_ENV"
+      - name: Build native FM SQL host companion (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          cd arm/fm_sql
+          sh build.sh
+          echo "PMW_TEST_FM_SQL_LIB=$(pwd)/libpmw_fm_sql_host.so" >> "$GITHUB_ENV"
       - run: python -m unittest discover -s tests -v
       - run: python firmware/ram_overlay/prepare_full_overlay.py --manifest firmware/ram_overlay/next_overlay_manifest.json --out verified-overlay
       - run: python tools/package_pluto_runtime.py --out pmw-pluto-runtime.zip

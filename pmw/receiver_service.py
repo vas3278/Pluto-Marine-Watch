@@ -34,7 +34,7 @@ NATIVE_DMA_PATH=Path(__file__).with_name("libpmw_dma_ingest.so")
 class ReceiverService:
     def __init__(self,log,plan,device_id="pluto",profile="standard",allow_extended_tuning=True,
                  *,standard_capacity=STANDARD_CHANNELS,native_dma_path=NATIVE_DMA_PATH,
-                 native_reader_path=NATIVE_READER_PATH, bench_calibration=None, bench_sql_settings=None, ais_decode=False):
+                 native_reader_path=NATIVE_READER_PATH, bench_calibration=None, bench_sql_settings=None, ais_decode=False, fm_squelch=False, fm_sql_library=None):
         self.log=log
         self.capture=None
         self.recovery_ready=False
@@ -56,7 +56,12 @@ class ReceiverService:
         self.boot_id=uuid.uuid4().hex
         self.config=build(plan,profile,allow_extended_tuning=allow_extended_tuning,standard_capacity=standard_capacity)
         from .bench_squelch import BenchSquelch,ram_settings_path
-        self.bench_gate=BenchSquelch(self.config,bench_calibration,ram_settings_path(bench_sql_settings)) if bench_calibration is not None else None
+        if fm_squelch:
+            if bench_calibration is not None:raise ValueError("FM SQL does not use a calibration")
+            from .fm_squelch import FMSquelch, LIBRARY
+            self.bench_gate=FMSquelch(self.config,ram_settings_path(bench_sql_settings),fm_sql_library or LIBRARY)
+        else:
+            self.bench_gate=BenchSquelch(self.config,bench_calibration,ram_settings_path(bench_sql_settings)) if bench_calibration is not None else None
         self.routes=self.config["routes"]
         from .ais_targets import AISTargetStore
         self.ais_store=AISTargetStore(enabled=False)
@@ -118,7 +123,7 @@ class ReceiverService:
     def squelch_settings(self, change=None):
         if self.bench_gate is None:
             if change is not None:
-                raise ValueError("calibrated bench squelch not enabled")
+                raise ValueError("adjustable squelch not enabled")
             return {"enabled":False,"global":3,"voice":{}}
         return self.bench_gate.settings(change)
 
@@ -162,6 +167,8 @@ class ReceiverService:
             for f,ch in gate.voice.items():
                 m=metrics.get(f)
                 if m is None:continue
+                if hasattr(gate,"enrich_metric"):
+                    m.update(gate.enrich_metric(ch));continue
                 st=gate.states.get(ch)
                 m["bench_sql_level"]=overrides.get(ch,level)
                 m["calibration_floor_power_sum"]=st[0] if st is not None else None
@@ -193,6 +200,7 @@ class ReceiverService:
         # Double *archive* packet length (PCM unchanged); direct live still uses
         # original 10-ms PCM callback and replay keeps the reference packetization.
         self.audio.chunk_samples=3200 if self.audio.recording_clock_enabled else 1600
+        if getattr(self.bench_gate,"mode",None)=="fm_noise_v1":self.audio.preroll_samples=1600
         # Only real bench input suppresses retention while no live stream is connected.
         self.live.set_idle_retention(not (is_dma_device and input_format=="dma_pages"))
         if input_format=="dma_pages" and self._prepared_writer is None:
@@ -318,8 +326,8 @@ class ReceiverService:
             live.append((freq,pcm,active))
 
         # Bind the PCM callback once per epoch, not once per voice block.
-        def emit_audio(ch,index,payload,active):
-            self.audio.ingest(ch,index,payload,active,publish_live=publish)
+        def emit_audio(ch,index,payload,active,*,archive_active=None):
+            self.audio.ingest(ch,index,payload,active,publish_live=publish,archive_active=archive_active)
 
         gate=self.bench_gate
         def pcm(ch,index,payload,active):
@@ -558,7 +566,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--db",required=True)
     p.add_argument("--ais-decode",action="store_true",help="Opt-in experimental native AIS RX from validated PMD1 pages")
-    p.add_argument("--bench-quiet-calibration",type=Path)
+    p.add_argument("--bench-quiet-calibration",type=Path,help="legacy offline replay only")
+    p.add_argument("--fm-squelch",action="store_true",help="continuous FM noise SQL without calibration")
     p.add_argument("--bench-sql-settings",type=Path)
     p.add_argument("--quota-bytes",type=int,required=True)
     p.add_argument("--physical-limit",type=int)
@@ -583,10 +592,12 @@ def main():
     p.add_argument("--confirm-bench-rf-configured",action="store_true",
                    help="Confirm external RF setup matches the plan LO; this service does not retune")
     args=p.parse_args()
-    if args.ais_decode and (args.profile!="standard" or args.input_format!="dma_pages" or not args.bench_quiet_calibration):
-        p.error("--ais-decode requires calibrated Standard DMA pages")
-    if args.bench_sql_settings and not args.bench_quiet_calibration:
-        p.error("SQL settings require bench quiet calibration")
+    if args.ais_decode and (args.profile!="standard" or args.input_format!="dma_pages" or not (args.bench_quiet_calibration or args.fm_squelch)):
+        p.error("--ais-decode requires adjustable SQL and Standard DMA pages")
+    if args.bench_sql_settings and not (args.bench_quiet_calibration or args.fm_squelch):
+        p.error("SQL settings require adjustable SQL")
+    if args.fm_squelch and (args.bench_quiet_calibration or args.profile!="standard" or args.input_format!="dma_pages"):
+        p.error("FM SQL requires Standard DMA pages, without calibration")
     if args.bench_quiet_calibration and (args.profile!="standard" or args.input_format not in ("dma_pages","dma_compact")):
         p.error("bench quiet calibration requires Standard PMW2")
     if args.profile!="standard" and args.standard_capacity!=STANDARD_CHANNELS:
@@ -610,7 +621,7 @@ def main():
     service=ReceiverService(log,plan,args.device_id,args.profile,allow_extended_tuning=args.plan is None or args.allow_extended_tuning,
                             standard_capacity=args.standard_capacity,
                             bench_calibration=(json.loads(args.bench_quiet_calibration.read_text())
-                                               if args.bench_quiet_calibration else None),bench_sql_settings=args.bench_sql_settings,ais_decode=args.ais_decode)
+                                               if args.bench_quiet_calibration else None),bench_sql_settings=args.bench_sql_settings,ais_decode=args.ais_decode,fm_squelch=args.fm_squelch)
     capture_seconds=os.environ.get("PMW_AIS_CAPTURE_SECONDS")
     if capture_seconds is not None:
         from .iq_capture import CaptureTap

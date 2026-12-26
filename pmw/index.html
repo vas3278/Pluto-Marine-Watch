@@ -167,17 +167,17 @@ function makeSQLRow(c){
 function drawSQL(){
  const enabled=Boolean(sqlState?.enabled),globalPending=pendingSQL('global'),global=globalPending?.global??sqlState?.global??3;
  sqlGlobal.disabled=!enabled;setSlider(sqlGlobal,global);sqlGlobalValue.value=sqlGlobal.value;
- el('sqlStatus').textContent=sqlError||(!enabled?'SQL недоступен: нужна калибровка':sqlInflight||sqlQueue.size?'Сохранение SQL…':sqlState.note?'Сохранённые уровни сброшены':'SQL · голос');
+ el('sqlStatus').textContent=sqlError||(!enabled?'SQL недоступен':sqlInflight||sqlQueue.size?'Сохранение SQL…':sqlState.note?'Сохранённые уровни сброшены':sqlState.mode==='fm_noise_v1'?'SQL · ЧМ-несущая':'SQL · голос');
  for(const row of el('channelList').querySelectorAll('.channelRow')){
   const box=row.querySelector('.sqlRow');if(!box)continue;
   const key=row.dataset.frequency,data=sqlState?.voice?.[key],pending=pendingSQL(key);
   const ov=pending?pending.override:data?.override??null;
-  const value=ov??global,calibrated=Boolean(data?.calibrated);
+  const value=ov??global,calibrated=Boolean(data?.ready??data?.calibrated);
   const [label,slider,out,reset,note]=box.children;
   slider.disabled=!(enabled&&calibrated);setSlider(slider,value);out.value=slider.value;
   reset.disabled=!(enabled&&calibrated&&ov!==null);
   const fail=data?.fail_open;
-  note.textContent=(!enabled?'Калибровка недоступна':!calibrated?'Без калибровки · SQL открыт':pending||globalPending&&ov===null?'Сохраняется…':ov===null?'':'Индивидуальный')+
+  note.textContent=(!enabled?'SQL недоступен':!calibrated?'Без калибровки · SQL открыт':pending||globalPending&&ov===null?'Сохраняется…':ov===null?'':'Индивидуальный')+
    (enabled&&calibrated&&!pending&&!(globalPending&&ov===null)?(value===0?(ov===null?'Открыт':' · открыт'):fail?(ov===null?'Порог недостижим':' · порог недостижим'):''):'');
   note.classList.toggle('sqlPending',Boolean(pending||globalPending&&ov===null));
  }
@@ -222,6 +222,7 @@ function renderChannels(){
    else if(current.sql_open===false)status.textContent='SQL закрыт';
    else status.textContent='SQL: нет актуальных данных';
    if(current.history_present)status.textContent+=' · Есть архив';
+   if(Number.isFinite(current.fm_noise_dbfs))status.textContent+=' · Шум '+current.fm_noise_dbfs.toFixed(1)+' dBFS';
    if(Number.isFinite(current.above_floor_db))status.textContent+=' · Над фоном '+current.above_floor_db.toFixed(1)+' dB';
    if(current.raw_fpga_rx_active!==null)status.title='Диагностика FPGA: сырой SQL '+(current.raw_fpga_rx_active?'открыт':'закрыт')+(Number.isFinite(current.raw_fpga_snr_db)?' · сырое отношение мощностей '+current.raw_fpga_snr_db.toFixed(1)+' dB':'');
  }else{

@@ -1,0 +1,128 @@
+/* Receive-only, continuous FM noise squelch. Fixed 16 kHz PCM, no RF calibration.
+ * ABI v1. Carrier policy and post-detector envelope features are independent.
+ * No memory allocation, transcendental functions or external dependencies. */
+typedef unsigned char u8;
+typedef unsigned int u32;
+typedef signed int i32;
+typedef long long i64;
+typedef struct {i32 x1,x2,y1,y2;} biquad;
+typedef struct {
+    float noise_power, voice_power, envelope_delta;
+    u32 active, carrier_valid, windows, modulation_valid;
+} pmw_sql_result;
+typedef struct {
+    biquad high[2],voice;
+    i64 high_sum,voice_sum;
+    u32 abs_sum;float envelope,delta;
+    i32 minimum,maximum;
+    u32 count,attack,hang,active,window_rf,windows,modulation_valid;
+    u32 level_initialized,level;
+    pmw_sql_result result;
+} state;
+typedef struct {u32 offset, active;} edge;
+
+/* Q14 Butterworth noise band, identical 2-SOS response to offline
+ * prototype (coefficients rounded); Q13 sample units. Direct Form I
+ * exploits ±2/1 numerator coefficients. Only per-window floats remain.
+ * State output bounded ±32767; all intermediate products fit int32,
+ * accumulation uses int64 for explicit overflow safety. */
+/* Provisional monotonic open thresholds -17..-33 dBFS, 2 dB close hysteresis. */
+static const float open_power[10]={0.f,0.01995262f,0.01258925f,0.00794328f,
+ 0.00501187f,0.00316228f,0.00199526f,0.00125893f,0.00079433f,0.00050119f};
+static inline float absf(float x){return x<0?-x:x;}
+static inline i32 filt(biquad *s,i32 x,i32 b0,i32 b1,i32 a1,i32 a2){
+    i32 numer=x+b1*s->x1+(b1==0?-s->x2:s->x2);
+    i64 acc=(i64)(b0*numer)-(i64)(a1*s->y1)-(i64)(a2*s->y2);
+    i32 y=(i32)((acc+(1<<13))>>14);
+    if(y>32767)y=32767;else if(y<-32767)y=-32767;
+    s->x2=s->x1;s->x1=x;s->y2=s->y1;s->y1=y;return y;
+}
+/* Second noise SOS has numerator exactly 1/2/1; avoid a 32-bit
+ * coefficient product of the full signed sum (use 64-bit shift via mul). */
+static inline i32 high2(biquad *s,i32 x){
+    i64 acc=(i64)(x+2*s->x1+s->x2)*16384-(i64)(9620*s->y1)-(i64)(12514*s->y2);
+    i32 y=(i32)((acc+(1<<13))>>14);
+    if(y>32767)y=32767;else if(y<-32767)y=-32767;
+    s->x2=s->x1;s->x1=x;s->y2=s->y1;s->y1=y;return y;
+}
+static void reset_voice(state *s){
+    s->voice.x1=s->voice.x2=s->voice.y1=s->voice.y2=0;
+    s->voice_sum=s->abs_sum=0;s->envelope=s->delta=0;
+    s->modulation_valid=0;
+}
+static void finish_window(state *s,u32 rf,u32 level){
+    float noise=(float)(u32)(s->high_sum>>8)*(256.f/(160.f*8192.f*8192.f));
+    u32 valid=rf && s->window_rf && s->maximum>s->minimum;
+    /* Level zero is an explicit manual audio bypass, not a carrier detection. */
+    if(!level){s->active=1;s->attack=s->hang=0;}
+    else if(!valid){s->active=0;s->attack=s->hang=0;}
+    else if(!s->active){
+        s->hang=0;
+        if(noise<=open_power[level]){
+            if(++s->attack>=3){s->active=1;s->attack=0;}
+        }else s->attack=0;
+    }else{
+        s->attack=0;
+        if(noise>open_power[level]*1.5848932f){
+            if(++s->hang>=15){s->active=0;s->hang=0;}
+        }else s->hang=0;
+    }
+    s->result.noise_power=noise;
+    s->result.voice_power=(float)(u32)(s->voice_sum>>8)*(256.f/(160.f*8192.f*8192.f));
+    /* Difference between successive 10ms mean absolute voice envelopes. */
+    float env=(float)s->abs_sum*(1.f/(160.f*8192.f));
+    s->delta=0.9f*s->delta+0.1f*absf(env-s->envelope);
+    s->envelope=env;
+    s->result.envelope_delta=s->delta;
+    s->result.active=s->active;
+    s->result.carrier_valid=valid;
+    s->result.modulation_valid=s->modulation_valid && valid;
+    s->result.windows=++s->windows;
+    if(!s->active && !s->attack)reset_voice(s);
+    s->count=0;s->high_sum=s->voice_sum=s->abs_sum=0;
+    s->minimum=32767;s->maximum=-32768;
+}
+u32 pmw_sql_abi(void){return 1;}
+u32 pmw_sql_state_size(void){return (u32)sizeof(state);}
+/* Edges are offsets in this block; a decision applies only after the
+ * completed observation window, so prior PCM is not retrospectively edited.
+ * Caller reserves n/160+3 edges. RF validity refers to validated metric data.
+ * Independent carrier and envelope outputs; the latter never gates PCM v1. */
+i32 pmw_sql_feed(void *opaque,const u8 *pcm,u32 n,u32 rf,u32 level,
+                 edge *edges,u32 capacity,pmw_sql_result *out){
+    if(!opaque || !pcm || !edges || !out || level>9 || n>16000 || capacity<n/160+3)return -1;
+    state *s=opaque;u32 e=0;
+    if(!s->level_initialized || s->level!=level){
+        u32 old=s->active;s->level=level;s->level_initialized=1;
+        s->attack=s->hang=0;
+        /* Switching from manual-open to a threshold requires a fresh attack. */
+        s->active=level==0;
+        if(old!=s->active)edges[e++]=(edge){0,s->active};
+    }
+    if(!rf){s->window_rf=0;s->attack=s->hang=0;
+        if(level && s->active){s->active=0;edges[e++]=(edge){0,0};}
+        s->result.carrier_valid=s->result.modulation_valid=0;
+    }
+    for(u32 i=0;i<n;i++){
+        i32 raw=(i32)((u32)pcm[2*i]|((u32)pcm[2*i+1]<<8));
+        if(raw>=32768)raw-=65536;
+        if(!s->count){s->minimum=raw;s->maximum=raw;s->window_rf=rf;}
+        if(raw<s->minimum)s->minimum=raw;
+        if(raw>s->maximum)s->maximum=raw;
+        i32 x=raw>>2;
+        i32 h=high2(&s->high[1],filt(&s->high[0],x,491,-2,1637,12314));
+        s->high_sum+=(i64)(h*h);
+        /* Extension stage starts only on carrier candidate/open; no FFT or
+         * per-sample Python. It is intentionally not a speech classifier. */
+        if(s->active || s->attack){
+            i32 v=filt(&s->voice,x,6054,0,-19093,4275);
+            s->voice_sum+=(i64)(v*v);s->abs_sum+=(u32)(v<0?-v:v);s->modulation_valid=1;
+        }
+        if(++s->count==160){
+            u32 before=s->active;finish_window(s,rf,level);
+            if(before!=s->active)edges[e++]=(edge){i+1,s->active};
+        }
+    }
+    s->result.active=s->active;
+    *out=s->result;return (i32)e;
+}

@@ -6,7 +6,8 @@ die() { printf 'PMW bench: %s\n' "$*" >&2; exit 1; }
 case "$1" in foreground|detached) mode=$1 ;; *) die 'invalid launch mode' ;; esac
 [ "$(id -u)" -eq 0 ] || die 'root login required'
 case "${PMW_AIS_DECODE:-0}" in 0|1) : ;; *) die 'invalid AIS decode mode' ;; esac
-[ "${PMW_AIS_DECODE:-0}" != 1 ] || [ "${PMW_BENCH_CALIBRATED:-}" = 1 ] || die 'AIS requires explicit calibrated receiver mode'
+[ "${PMW_BENCH_CALIBRATED:-0}" != 1 ] || die 'Legacy calibration is not part of this FM SQL receiver'
+[ -f /opt/pmw/pmw/libpmw_fm_sql.so ] && [ -r /opt/pmw/pmw/libpmw_fm_sql.so ] || die 'FM SQL native companion missing'
 
 [ -e /sys/firmware/devicetree/base/pmw,pluto-rx-only-pl ] || die 'RX-only device tree required'
 ctrl=/sys/class/misc/pmw-rx-ring-bench
@@ -60,23 +61,15 @@ case "$actual" in ''|*[!0-9]*) die 'invalid RX LO readback' ;; esac
 [ "$(cat "$fs")" = 12800000 ] || die 'sampling frequency changed after RX retune'
 [ "$(cat "$tx")" = 1 ] || die 'TX LO changed after RX retune; capture not started'
 printf 'PMW bench: RX LO %s Hz, 12.8 MS/s, TX LO powered down, web http://%s:8090/\n' "$actual" "$addr"
-set --
-if [ "${PMW_BENCH_CALIBRATED:-}" = 1 ]; then
-    if /usr/bin/pmw-bench-calibrate --validate; then
-        set -- --bench-quiet-calibration /run/pmw-bench/quiet-floors.json
-        if [ "${PMW_AIS_DECODE:-0}" = 1 ]; then
-            set -- "$@" --ais-decode
-        fi
-        settings=/run/pmw-bench/sql.json
-        if [ ! -L "$settings" ] && { [ ! -e "$settings" ] || [ -f "$settings" ]; }; then
-            set -- "$@" --bench-sql-settings "$settings"
-        else
-            printf '%s\n' 'PMW bench: unsafe SQL settings path; persistence disabled' >&2
-        fi
-    else
-        [ "${PMW_AIS_DECODE:-0}" != 1 ] || die 'AIS requires valid quiet calibration'
-        printf '%s\n' 'PMW bench: invalid quiet calibration; using stock mode' >&2
-    fi
+set -- --fm-squelch
+if [ "${PMW_AIS_DECODE:-0}" = 1 ]; then
+    set -- "$@" --ais-decode
+fi
+settings=/run/pmw-bench/sql.json
+if [ ! -L "$settings" ] && { [ ! -e "$settings" ] || [ -f "$settings" ]; }; then
+    set -- "$@" --bench-sql-settings "$settings"
+else
+    die 'unsafe SQL settings path'
 fi
 [ "$mode" != detached ] || exec >/dev/null 2>&1
 exec /usr/bin/pmw-runtime start --storage "$storage" --quota-bytes 16000000 --physical-limit 64000000 --reserve-bytes 16000000     --input "$node" --input-format dma_pages --profile standard --standard-capacity 30     --bench-route-control "$ctrl/routes" --confirm-bench-rf-configured --rx-only-board --ui-bind "$addr" "$@"

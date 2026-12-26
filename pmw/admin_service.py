@@ -25,6 +25,8 @@ from .recovery import Journal,PATH as RECOVERY_PATH,eligible as recovery_eligibl
 
 COMMANDS = {
     "start": ("/usr/bin/pmw-bench-start",),
+    "start_fm": ("/usr/bin/pmw-bench-start",),
+    "start_fm_ais": ("/usr/bin/pmw-bench-start",),
     "start_calibrated": ("/usr/bin/pmw-bench-start",),
     "start_calibrated_ais": ("/usr/bin/pmw-bench-start",),
     "stop": ("/usr/bin/pmw-bench-stop",),
@@ -96,21 +98,21 @@ def manual_stop_intent():
     except OSError:return True
 
 def run_command(action):
-    internal=action in ("recovery_stop","recovery_start","recovery_start_calibrated","recovery_start_calibrated_ais")
+    internal=action in ("recovery_stop","recovery_start","recovery_start_calibrated","recovery_start_calibrated_ais","recovery_start_fm","recovery_start_fm_ais")
     if internal:action=action[len("recovery_"):]
     env={"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","PYTHONPATH":"/opt/pmw",
          "LANG":"C","PYTHONDONTWRITEBYTECODE":"1"}
     if internal:env["PMW_RECOVERY_INTERNAL"]="1"
     if action in ("start_calibrated","start_calibrated_ais"):env["PMW_BENCH_CALIBRATED"]="1"
-    if action=="start_calibrated_ais":env["PMW_AIS_DECODE"]="1"
-    capture=re.fullmatch(r"capture_([1-9][0-9]{1,2})(_calibrated)?(_ais)?",action)
+    if action in ("start_calibrated_ais","start_fm_ais"):env["PMW_AIS_DECODE"]="1"
+    capture=re.fullmatch(r"capture_([1-9][0-9]{1,2})(_calibrated|_fm)?(_ais)?",action)
     if capture:
         seconds=int(capture.group(1))
         if not 10<=seconds<=300:raise ValueError("capture duration out of range")
         env["PMW_AIS_CAPTURE_SECONDS"]=str(seconds)
-        if capture.group(2):env["PMW_BENCH_CALIBRATED"]="1"
+        if capture.group(2)=="_calibrated":env["PMW_BENCH_CALIBRATED"]="1"
         if capture.group(3):
-            if not capture.group(2):raise ValueError("AIS requires calibrated capture")
+            if not capture.group(2):raise ValueError("AIS requires adjustable SQL capture")
             env["PMW_AIS_DECODE"]="1"
         return _run_fixed(COMMANDS["start"],env,15)
     return _run_fixed(COMMANDS[action],env,70 if action=="calibrate" else 15)
@@ -158,8 +160,9 @@ def system_stats():
     return out
 
 class Admin:
-    def __init__(self,run=run_command,health=read_health,interval=4,recovery_path=RECOVERY_PATH,stop_intent=manual_stop_intent,manual_navigation=None,time_sync=None):
+    def __init__(self,run=run_command,health=read_health,interval=4,recovery_path=RECOVERY_PATH,stop_intent=manual_stop_intent,manual_navigation=None,time_sync=None,fm_sql=False):
         self.run,self.health,self.interval=run,health,interval
+        self.fm_sql=bool(fm_sql)
         self.lock=threading.Lock()
         self.controller_gate=threading.RLock()
         self.closed=threading.Event()
@@ -187,7 +190,7 @@ class Admin:
         clock=self.time_sync.snapshot()
         with self.lock:
             age=None if self.sample_at is None else int((time.monotonic()-self.sample_at)*1000)
-            return dict(self.sample,manual_navigation=manual,time_sync=clock,age_ms=age,stale=age is None or age>12000,
+            return dict(self.sample,sql_control_mode="fm_noise_v1" if self.fm_sql else "legacy",manual_navigation=manual,time_sync=clock,age_ms=age,stale=age is None or age>12000,
                         cleanup_pending=bool(self.cleanup_pending),recovery=self.recovery.snapshot(include_history=include_recovery_history),
                         action=None if self.action is None else dict(self.action))
     def probe(self):
@@ -256,7 +259,7 @@ class Admin:
                 cap=self.capture_status()
             self._consider_recovery(h,cap)
             info=dict(receiver=h,process_state=state,system=stats,pages_per_second=rate,capture=cap,
-                      saved_floors_present=FLOORS.is_file(),
+                      saved_floors_present=not self.fm_sql and FLOORS.is_file(),
                       boot_log=bounded_tail("/run/pmw-bench/boot.log"),
                       preflight_log=bounded_tail("/run/pmw-bench/last-preflight"))
             with self.lock:
@@ -286,7 +289,9 @@ class Admin:
             # cancel recovery, or acquire the controller/ingest lock.
             self.manual_navigation.write(point)
             return True
-        if a not in ("start","start_calibrated","start_calibrated_ais","restart_calibrated_ais","restart_calibrated","stop","calibrate","capture","capture_clear","archive_clear"):
+        modern=("start","start_fm_ais","restart_fm_ais","restart_fm","stop","capture","capture_clear","archive_clear")
+        legacy=("start","start_calibrated","start_calibrated_ais","restart_calibrated_ais","restart_calibrated","stop","calibrate","capture","capture_clear","archive_clear")
+        if a not in (modern if self.fm_sql else legacy):
             raise ValueError("unknown action")
         if a=="calibrate":
             if set(request)!={"action","confirm_known_quiet"} or request["confirm_known_quiet"] is not True:
@@ -372,22 +377,32 @@ class Admin:
                 ok=True;message="Capture files cleared.";return
             if a=="capture":
                 message=self._capture_start(seconds,selected);ok=True;return
-            if a in ("restart_calibrated_ais","restart_calibrated"):
-                current=self.probe()
-                if not current or current.get("radio")!="adapter_connected" or not current.get("squelch",{}).get("enabled"):
-                    raise RuntimeError("AIS restart requires running calibrated receiver")
-                rc,output=self.run("validate")
-                if rc:raise RuntimeError("Saved calibration invalid: "+output)
-                rc,output=self.run("stop")
-                if rc or self._controller()!="stopped":raise RuntimeError("receiver stop not confirmed")
-                a="start_calibrated_ais" if a=="restart_calibrated_ais" else "start_calibrated"
-            # Normal operator start restores an existing, validated floor/settings.
-            # Explicit recovery/capture modes are preserved independently.
-            if a=="start" and FLOORS.is_file():
-                a="start_calibrated"
-            if a in ("start_calibrated","start_calibrated_ais"):
-                rc,output=self.run("validate")
-                if rc:raise RuntimeError("Saved calibration invalid: "+output)
+            if self.fm_sql:
+                if a in ("restart_fm_ais","restart_fm"):
+                    current=self.probe()
+                    if not current or current.get("radio")!="adapter_connected" or current.get("squelch",{}).get("mode")!="fm_noise_v1":
+                        raise RuntimeError("AIS restart requires running FM SQL receiver")
+                    rc,output=self.run("stop")
+                    if rc or self._controller()!="stopped":raise RuntimeError("receiver stop not confirmed")
+                    a="start_fm_ais" if a=="restart_fm_ais" else "start_fm"
+                if a=="start":a="start_fm"
+            else:
+                if a in ("restart_calibrated_ais","restart_calibrated"):
+                    current=self.probe()
+                    if not current or current.get("radio")!="adapter_connected" or not current.get("squelch",{}).get("enabled"):
+                        raise RuntimeError("AIS restart requires running calibrated receiver")
+                    rc,output=self.run("validate")
+                    if rc:raise RuntimeError("Saved calibration invalid: "+output)
+                    rc,output=self.run("stop")
+                    if rc or self._controller()!="stopped":raise RuntimeError("receiver stop not confirmed")
+                    a="start_calibrated_ais" if a=="restart_calibrated_ais" else "start_calibrated"
+                # Normal operator start restores an existing, validated floor/settings.
+                # Explicit recovery/capture modes are preserved independently.
+                if a=="start" and FLOORS.is_file():
+                    a="start_calibrated"
+                if a in ("start_calibrated","start_calibrated_ais"):
+                    rc,output=self.run("validate")
+                    if rc:raise RuntimeError("Saved calibration invalid: "+output)
             rc,message=self.run(a)
             if rc:raise RuntimeError(message)
             deadline=time.monotonic()+30
@@ -397,14 +412,16 @@ class Admin:
                 else:
                     h=self.probe()
                     if h and h.get("radio")=="adapter_connected":
+                        if a in ("start_fm","start_fm_ais") and h.get("squelch",{}).get("mode")!="fm_noise_v1":
+                            raise RuntimeError("requested FM SQL not enabled")
                         if a in ("calibrate","start_calibrated","start_calibrated_ais") and not h.get("squelch",{}).get("enabled"):
                             raise RuntimeError("receiver started but calibrated SQL not enabled")
-                        if a=="start_calibrated_ais":
+                        if a in ("start_calibrated_ais","start_fm_ais"):
                             if h.get("ais_requested") is not True or h.get("ais_error"):
                                 raise RuntimeError("receiver started but requested AIS decoder not enabled")
                             if h.get("ais") not in ("waiting_signal","receiving"):
                                 self.closed.wait(.5);continue
-                        if a=="start_calibrated" and h.get("ais_requested") is True:
+                        if a in ("start_calibrated","start_fm") and h.get("ais_requested") is True:
                             raise RuntimeError("unexpected AIS mode")
                         ok=True;break
                     if h and h.get("radio")=="adapter_error":
@@ -442,9 +459,12 @@ class Admin:
                 if self.recovery_cancel or self.stop_intent() or not recovery_eligible(fresh,self.capture_status()) or recovery_failure_key(fresh)!=recovery_failure_key(old):
                     raise RuntimeError("receiver recovery eligibility changed")
                 calibrated=old["squelch"]["enabled"];ais=old["ais_requested"]
+                fm=old["squelch"].get("mode")=="fm_noise_v1"
+                if self.fm_sql!=fm or fresh["squelch"].get("mode")!=old["squelch"].get("mode"):
+                    raise RuntimeError("receiver SQL mode changed")
                 if fresh["squelch"]["enabled"]!=calibrated or fresh["ais_requested"]!=ais:
                     raise RuntimeError("receiver mode changed")
-                if calibrated:
+                if calibrated and not fm:
                     rc,msg=self.run("validate")
                     if rc:raise RuntimeError("saved calibration invalid: "+msg)
                 rc,msg=self.run("recovery_stop")
@@ -453,7 +473,7 @@ class Admin:
                 if cancel:
                     state="cancelled";message="Stopped by operator; no recovery restart"
                 else:
-                    rc,msg=self.run("recovery_start_calibrated_ais" if ais else "recovery_start_calibrated" if calibrated else "recovery_start")
+                    rc,msg=self.run(("recovery_start_fm_ais" if ais else "recovery_start_fm") if fm else ("recovery_start_calibrated_ais" if ais else "recovery_start_calibrated" if calibrated else "recovery_start"))
                     if rc:raise RuntimeError(msg)
                     deadline=time.monotonic()+30
                     while time.monotonic()<deadline and not self.closed.is_set():
@@ -463,6 +483,7 @@ class Admin:
                         if h and h.get("radio")=="adapter_connected" and h.get("dma_backend")=="native" and h.get("dma_reader_pages_read",0)>0:
                             if (h.get("boot_id")==old["boot_id"] or h.get("plan_id")!=old["plan_id"]
                                 or bool(h.get("squelch",{}).get("enabled"))!=calibrated
+                                or h.get("squelch",{}).get("mode")!=old["squelch"].get("mode")
                                 or (h.get("ais_requested") is True)!=ais or (ais and h.get("ais_error"))):
                                 raise RuntimeError("restarted receiver mode/plan mismatch")
                             if ais and h.get("ais") not in ("waiting_signal","receiving"):
@@ -502,9 +523,11 @@ class Admin:
         if not h or h.get("radio")!="adapter_connected" or h.get("dma_backend")!="native":
             raise RuntimeError("capture requires running native receiver")
         calibrated=bool(h.get("squelch",{}).get("enabled"))
+        fm=h.get("squelch",{}).get("mode")=="fm_noise_v1"
+        if self.fm_sql!=fm:raise RuntimeError("receiver SQL mode mismatch")
         ais=h.get("ais_requested") is True
         if ais and not calibrated:raise RuntimeError("AIS requires calibrated receiver")
-        if calibrated:
+        if calibrated and not fm:
             rc,msg=self.run("validate")
             if rc:raise RuntimeError("saved calibration invalid: "+msg)
         if h.get("digital_sample_rate_hz")!=iq_capture.RATE:raise RuntimeError("unexpected digital IQ sample rate")
@@ -521,7 +544,7 @@ class Admin:
             if rc:raise RuntimeError(msg)
             if self.controller()!="stopped":raise RuntimeError("receiver stop not confirmed")
             start_attempted=True
-            command=f"capture_{seconds}"+("_calibrated" if calibrated else "")+("_ais" if ais else "")
+            command=f"capture_{seconds}"+("_fm" if fm else "_calibrated" if calibrated else "")+("_ais" if ais else "")
             rc,msg=self.run(command)
             if rc:raise RuntimeError(msg)
             till=time.monotonic()+35
@@ -529,7 +552,7 @@ class Admin:
                 cap=self.capture_status();new=self.probe()
                 if cap and cap.get("state")=="error":raise RuntimeError(cap.get("error","capture error"))
                 if new and new.get("radio")=="adapter_connected" and cap and cap.get("state") in ("recording","complete"):
-                    if calibrated!=bool(new.get("squelch",{}).get("enabled")) or ais!=(new.get("ais_requested") is True):raise RuntimeError("calibration/AIS mode changed")
+                    if calibrated!=bool(new.get("squelch",{}).get("enabled")) or new.get("squelch",{}).get("mode")!=h.get("squelch",{}).get("mode") or ais!=(new.get("ais_requested") is True):raise RuntimeError("SQL/AIS mode changed")
                     return "IQ capture started; receiver running."
                 if new and new.get("radio")=="adapter_error":raise RuntimeError(str(new.get("last_error") or "receiver error"))
                 self.closed.wait(.5)
@@ -544,7 +567,7 @@ class Admin:
             finally:
                 # Restore ordinary receiver only if lock is verified free.
                 # Never retry capture automatically or compete with a live child.
-                if verified_stopped:self.run("start_calibrated_ais" if ais else "start_calibrated" if calibrated else "start")
+                if verified_stopped:self.run(("start_fm_ais" if ais else "start_fm") if fm else ("start_calibrated_ais" if ais else "start_calibrated" if calibrated else "start"))
             raise
 
 class ZipDownloadBudget:
@@ -794,7 +817,7 @@ def main():
     if addr.is_unspecified or addr.is_loopback or addr.is_multicast or not addr.is_private:
         p.error("explicit private USB IPv4 required")
     if args.port<1024 or args.port>65535:p.error("invalid port")
-    admin=Admin()
+    admin=Admin(fm_sql=True)
     with USBServer((str(addr),args.port),handler(admin),"usb0") as server:
         admin.start()
         try:server.serve_forever()
