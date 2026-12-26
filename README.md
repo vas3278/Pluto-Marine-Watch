@@ -1,6 +1,6 @@
 # Pluto Marine Watch v0.0.5
 
-> Следующий source-only этап (26.12): первые 2 с физического голосового PCM принудительно закрыты, RAM SQL восстанавливается после паузы; ручные дальности 0,5/1/2/5/10/20 NM + авто; очистка архивной истории без остановки RX при низкой DMA очереди. **В ещё выданном Full Bench DFU этих трёх изменений нет.** Не записывать flash до физической приёмки.
+> Следующий source-only этап (26.12): первые 2 с физического голосового PCM принудительно закрыты, после паузы работает автоматический ШП без шкалы и калибровки; ручные дальности 0,5/1/2/5/10/20 NM + авто; очистка архивной истории без остановки RX при низкой DMA очереди. **В ещё выданном Full Bench DFU этих трёх изменений нет.** Не записывать flash до физической приёмки.
 
 
 > Development branch: `architecture-marine-profiles`. Status updated 2026-12-26. Release version unchanged. Full Area06/30 RAM bench package supplied to the operator; no flash release. [Текущее состояние и приёмка](docs/AREA06_FULL_BENCH.md).
@@ -14,7 +14,7 @@
 - Standard: 12.8 MS/s, FFT512/hop256, 25 kHz, LO159.025 MHz. Compact: 6.4 MS/s FFT256/hop128, экспериментальный.
 - FPGA: generated profile SHA-256 fingerprint (32-bit hardware compatibility ID; Windows/Linux fingerprint regression PASS; canonical LF and cross-OS comparison pending), ADC CDC, PFB/FFT, NFM, squelch, PCM16 at 16 kHz, digital IQ, compact PMW2 and 8192-byte PMD1 pages, AXI-Lite epoch control.
 - ARM: DMAengine, bounded native userspace queue 512 pages, Python/SQLite, local archive, independent admin and HTTP machine stream. Previous RAM image booted and received real RF; current full image awaits physical acceptance.
-- Browser: Marine/Geek, direct live PCM, archive, individual/global SQL, IQ ZIP, manual reference coordinate, AIS relative map with NOAA WMM, operator AIS time sync and diagnostics; physical stability pending.
+- Browser: Marine/Geek, direct live PCM, archive, automatic ratio-based FM squelch (no levels), IQ ZIP, manual reference coordinate, AIS relative map with NOAA WMM, operator AIS time sync and diagnostics; physical stability pending.
 - ADI v0.38, Vivado 2022.2, exact submodule pins in [upstream lock](firmware/upstream-lock.json).
 
 ## Подтверждённое состояние

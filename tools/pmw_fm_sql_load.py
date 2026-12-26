@@ -57,8 +57,7 @@ def run(path,library,parser,mode,seconds):
     legacy={"plan_id":cfg["plan_id"],"quiet_power_sum":{str(r["frequency_hz"]):1000 for r in cfg["routes"] if r["kind"]=="voice"}} if mode=="legacy" else None
     with tempfile.TemporaryDirectory() as d:
         log=ReceiverLog(Path(d)/"ring",16000000);svc=ReceiverService(log,req,standard_capacity=30,
-              native_dma_path=parser,fm_squelch=mode in ("0","3"),fm_sql_library=library,ais_decode=True,bench_calibration=legacy)
-        if mode in ("0","3"):svc.squelch_settings({"global":int(mode)})
+              native_dma_path=parser,fm_squelch=mode=="auto",fm_sql_library=library,ais_decode=True,bench_calibration=legacy)
         svc.prepare_ingest("dma_pages",dma_reader="sync",is_dma_device=True)
         t=time.perf_counter();cpu=time.process_time();err=None
         try:
@@ -82,7 +81,7 @@ def run(path,library,parser,mode,seconds):
 def main():
     a=argparse.ArgumentParser(description=__doc__);sub=a.add_subparsers(dest="action",required=True)
     b=sub.add_parser("make");b.add_argument("path",type=Path);b.add_argument("iq_zip",type=Path);b.add_argument("--seconds",type=int,default=8);b.add_argument("--open-routes",type=int,default=24)
-    b=sub.add_parser("run");b.add_argument("path",type=Path);b.add_argument("library",type=Path);b.add_argument("parser",type=Path);b.add_argument("mode",choices=("raw","legacy","0","3"));b.add_argument("--seconds",type=int,default=8)
+    b=sub.add_parser("run");b.add_argument("path",type=Path);b.add_argument("library",type=Path);b.add_argument("parser",type=Path);b.add_argument("mode",choices=("raw","legacy","auto"));b.add_argument("--seconds",type=int,default=8)
     x=a.parse_args()
     if x.action=="make":make(x.path,x.seconds,x.iq_zip,x.open_routes)
     else:run(x.path,x.library,x.parser,x.mode,x.seconds)

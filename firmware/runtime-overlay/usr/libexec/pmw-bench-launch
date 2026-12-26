@@ -65,11 +65,5 @@ set -- --fm-squelch
 if [ "${PMW_AIS_DECODE:-0}" = 1 ]; then
     set -- "$@" --ais-decode
 fi
-settings=/run/pmw-bench/sql.json
-if [ ! -L "$settings" ] && { [ ! -e "$settings" ] || [ -f "$settings" ]; }; then
-    set -- "$@" --bench-sql-settings "$settings"
-else
-    die 'unsafe SQL settings path'
-fi
 [ "$mode" != detached ] || exec >/dev/null 2>&1
 exec /usr/bin/pmw-runtime start --storage "$storage" --quota-bytes 16000000 --physical-limit 64000000 --reserve-bytes 16000000     --input "$node" --input-format dma_pages --profile standard --standard-capacity 30     --bench-route-control "$ctrl/routes" --confirm-bench-rf-configured --rx-only-board --ui-bind "$addr" "$@"

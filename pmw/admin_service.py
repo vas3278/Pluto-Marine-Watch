@@ -190,7 +190,7 @@ class Admin:
         clock=self.time_sync.snapshot()
         with self.lock:
             age=None if self.sample_at is None else int((time.monotonic()-self.sample_at)*1000)
-            return dict(self.sample,sql_control_mode="fm_noise_v1" if self.fm_sql else "legacy",manual_navigation=manual,time_sync=clock,age_ms=age,stale=age is None or age>12000,
+            return dict(self.sample,sql_control_mode="fm_auto_v2" if self.fm_sql else "legacy",manual_navigation=manual,time_sync=clock,age_ms=age,stale=age is None or age>12000,
                         cleanup_pending=bool(self.cleanup_pending),recovery=self.recovery.snapshot(include_history=include_recovery_history),
                         action=None if self.action is None else dict(self.action))
     def probe(self):
@@ -380,7 +380,7 @@ class Admin:
             if self.fm_sql:
                 if a in ("restart_fm_ais","restart_fm"):
                     current=self.probe()
-                    if not current or current.get("radio")!="adapter_connected" or current.get("squelch",{}).get("mode")!="fm_noise_v1":
+                    if not current or current.get("radio")!="adapter_connected" or current.get("squelch",{}).get("mode")!="fm_auto_v2":
                         raise RuntimeError("AIS restart requires running FM SQL receiver")
                     rc,output=self.run("stop")
                     if rc or self._controller()!="stopped":raise RuntimeError("receiver stop not confirmed")
@@ -412,7 +412,7 @@ class Admin:
                 else:
                     h=self.probe()
                     if h and h.get("radio")=="adapter_connected":
-                        if a in ("start_fm","start_fm_ais") and h.get("squelch",{}).get("mode")!="fm_noise_v1":
+                        if a in ("start_fm","start_fm_ais") and h.get("squelch",{}).get("mode")!="fm_auto_v2":
                             raise RuntimeError("requested FM SQL not enabled")
                         if a in ("calibrate","start_calibrated","start_calibrated_ais") and not h.get("squelch",{}).get("enabled"):
                             raise RuntimeError("receiver started but calibrated SQL not enabled")
@@ -459,7 +459,7 @@ class Admin:
                 if self.recovery_cancel or self.stop_intent() or not recovery_eligible(fresh,self.capture_status()) or recovery_failure_key(fresh)!=recovery_failure_key(old):
                     raise RuntimeError("receiver recovery eligibility changed")
                 calibrated=old["squelch"]["enabled"];ais=old["ais_requested"]
-                fm=old["squelch"].get("mode")=="fm_noise_v1"
+                fm=old["squelch"].get("mode")=="fm_auto_v2"
                 if self.fm_sql!=fm or fresh["squelch"].get("mode")!=old["squelch"].get("mode"):
                     raise RuntimeError("receiver SQL mode changed")
                 if fresh["squelch"]["enabled"]!=calibrated or fresh["ais_requested"]!=ais:
@@ -523,7 +523,7 @@ class Admin:
         if not h or h.get("radio")!="adapter_connected" or h.get("dma_backend")!="native":
             raise RuntimeError("capture requires running native receiver")
         calibrated=bool(h.get("squelch",{}).get("enabled"))
-        fm=h.get("squelch",{}).get("mode")=="fm_noise_v1"
+        fm=h.get("squelch",{}).get("mode")=="fm_auto_v2"
         if self.fm_sql!=fm:raise RuntimeError("receiver SQL mode mismatch")
         ais=h.get("ais_requested") is True
         if ais and not calibrated:raise RuntimeError("AIS requires calibrated receiver")

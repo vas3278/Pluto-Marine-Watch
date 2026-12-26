@@ -292,6 +292,7 @@ class LocalArchive:
                 raw_fpga_rx_active=m.get("rx_active") if valid else None,
                 above_floor_db=above_floor,sql_open=sql_open,sql_mode=sql_mode,
                 fm_noise_dbfs=m.get("fm_noise_dbfs") if valid else None,
+                noise_fraction=m.get("noise_fraction") if valid else None,
                 modulation_dbfs=m.get("modulation_dbfs") if valid else None,
                 modulation_envelope_delta=m.get("modulation_envelope_delta") if valid else None,
                 route_kind=kind,history_present=bool(a),metric_stale=not valid,

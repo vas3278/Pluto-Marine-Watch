@@ -23,10 +23,10 @@ def tone(seconds=1,amp=6000,freq=1000,noise=0,mod=False):
 @unittest.skipUnless(LIB,"build native FM SQL companion first")
 class FMTest(unittest.TestCase):
     def setUp(self):self.lib=open_library(LIB)
-    def feed(self,s,data,level=3,rf=True,step=160):
+    def feed(self,s,data,rf=True,step=160):
         rows=[];start=s.next_index or 0
         for n in range(0,len(data)//2,step):
-            s.feed(start+n,data[2*n:2*(n+step)],rf,level,
+            s.feed(start+n,data[2*n:2*(n+step)],rf,
                 lambda at,p,a:rows.append((at,p,a)))
         self.assertEqual(b"".join(r[1] for r in rows),data)
         return rows
@@ -44,19 +44,38 @@ class FMTest(unittest.TestCase):
         self.feed(s,clean);self.assertTrue(s.active)
         # Repeated changes in gain/noise don't depend on first quiet floor.
         self.feed(s,noisy*2);self.assertFalse(s.active)
-    def test_validity_bypass_and_independent_envelope(self):
+    def test_validity_and_independent_envelope(self):
         s=Stream(self.lib)
         self.feed(s,b"\x00\x00"*16000);self.assertFalse(s.active)
         self.feed(s,tone(.4,noise=300),rf=False);self.assertFalse(s.active)
-        self.feed(s,tone(.4,noise=300),level=0,rf=False);self.assertTrue(s.active)
-        self.feed(s,tone(.4,noise=300),level=3,rf=False);self.assertFalse(s.active)
+        self.feed(s,tone(.4,noise=300),rf=False);self.assertFalse(s.active)
         self.feed(s,tone(1,noise=200));self.assertTrue(s.active)
         self.assertTrue(s.snapshot[5]);steady=s.snapshot[4]
         self.feed(s,tone(2,noise=200,mod=True));self.assertTrue(s.active)
         # Envelope changes on AM-like speech proxy but does not mute carrier.
         self.assertGreater(s.snapshot[4],steady*2)
-        s.feed(s.next_index+1000,tone(.01,noise=100),True,3,lambda *x:None)
+        s.feed(s.next_index+1000,tone(.01,noise=100),True,lambda *x:None)
         self.assertFalse(s.active)
+    def test_gain_invariant_noise_and_tone(self):
+        def scaled(pcm,gain):
+            return b"".join(struct.pack("<h",round(v[0]*gain)) for v in struct.iter_unpack("<h",pcm))
+        noise=tone(.5,amp=8000,freq=4500,noise=2500)
+        voice=tone(.5,amp=6000,noise=400,mod=True)
+        for gain in (.125,.25,.5,1.0):
+            st=Stream(self.lib)
+            self.feed(st,scaled(noise,gain));self.assertFalse(st.active)
+            self.feed(st,scaled(voice,gain));self.assertTrue(st.active)
+            self.feed(st,scaled(noise,gain));self.assertFalse(st.active)
+        # Voice at startup, with no preceding quiet measurement.
+        st=Stream(self.lib);self.feed(st,scaled(voice,.125));self.assertTrue(st.active)
+    def test_dc_and_quantization_not_evidence(self):
+        st=Stream(self.lib)
+        for data in (struct.pack("<h",5000)*16000, (b"\x00\x00\x01\x00")*8000):
+            self.feed(st,data);self.assertFalse(st.active)
+        for freq,expected in ((1000,True),(4500,False)):
+            pcm=tone(.6,amp=1500,freq=freq,noise=100)
+            offset=b"".join(struct.pack("<h",v[0]+25000) for v in struct.iter_unpack("<h",pcm))
+            st=Stream(self.lib);self.feed(st,offset);self.assertEqual(st.active,expected)
     def test_chunking_invariant(self):
         data=tone(.5,freq=4500,noise=100)+tone(.5,noise=100)+tone(.5,freq=4500,noise=100)
         outputs=[]
@@ -72,11 +91,15 @@ class FMTest(unittest.TestCase):
             freq,ch=next(iter(gate.voice.items()));other=next(c for c in gate.voice.values() if c!=ch)
             self.assertEqual(len(gate.voice),24);self.assertEqual(gate.settings()["mode"],MODE)
             self.assertTrue(gate.settings()["voice"][str(freq)]["ready"])
-            gate.settings({"global":5});gate.settings({"frequency_hz":freq,"override":0})
-            self.assertEqual(FMSquelch(cfg,Path(d)/"sql.json",LIB).settings()["voice"][str(freq)]["effective"],0)
-            p=tone(.01,freq=4500,noise=100)
-            gate.metric(ch,499*256,100,16);gate.pcm(ch,0,p,False,lambda *x:None)
-            gate.metric(other,499*256,100,16);gate.pcm(other,0,p,True,lambda *x:None)
+            old=Path(d)/"sql.json";old.write_text('{"global":0,"override_hz":{}}')
+            restored=FMSquelch(cfg,old,LIB)
+            self.assertTrue(restored.settings()["automatic"])
+            for change in ({"global":5},{"global":0},{"frequency_hz":freq,"override":0}):
+                with self.assertRaises(ValueError):restored.settings(change)
+            self.assertEqual(old.read_text(),'{"global":0,"override_hz":{}}')
+            for i in range(10):
+                gate.metric(ch,(499+i*500)*256,100,16);gate.pcm(ch,i*160,tone(.01,freq=1000,noise=100),False,lambda *x:None)
+                gate.metric(other,(499+i*500)*256,100,16);gate.pcm(other,i*160,tone(.01,freq=4500,noise=100),True,lambda *x:None)
             self.assertTrue(gate.streams[ch].active);self.assertFalse(gate.streams[other].active)
             digit=next(i for i,r in enumerate(cfg["routes"]) if r["kind"]=="digital")
             self.assertIsNone(gate.metric(digit,0,100,16))
@@ -84,7 +107,6 @@ class FMTest(unittest.TestCase):
                  fm_squelch=True,fm_sql_library=LIB)
             svc.audio.startup_mute_samples=32000
             svc.state="adapter_connected"
-            svc.squelch_settings({"global":0})
             block=tone(.01)
             for i in range(200):
                 f=(499+i*500)*256
@@ -94,7 +116,7 @@ class FMTest(unittest.TestCase):
             svc.ingest_metric(ch,(499+200*500)*256,100,100,16)
             svc.ingest_pcm(ch,32000,block,True)
             self.assertIsNotNone(svc.audio.states[ch].event_id)
-            m=svc.metric_snapshot()[freq];self.assertEqual(m["bench_sql_state"],"manual_open")
+            m=svc.metric_snapshot()[freq];self.assertEqual(m["bench_sql_state"],MODE)
             self.assertTrue(m["effective_rx_active"])
     def test_future_envelope_policy_can_suppress_archive_not_live(self):
         req=factory_request(standard_capacity=30);cfg=build(req,allow_extended_tuning=True,standard_capacity=30)
@@ -113,7 +135,7 @@ class FMTest(unittest.TestCase):
             self.assertIsNone(svc.audio.states[ch].event_id)
             _,blocks=svc.live.read(0,0)
             self.assertTrue(any(f==freq and active for _,f,_,active,*_ in blocks))
-            svc.squelch_settings({"global":0})
+            svc.bench_gate.archive_policy=None
             svc.ingest_metric(ch,(499+50*500)*256,1000,100,16)
             svc.ingest_pcm(ch,50*160,pcm,True)
             self.assertIsNotNone(svc.audio.states[ch].event_id)

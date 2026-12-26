@@ -8,7 +8,7 @@
 #archiveStatus,#radioLogStatus{font-size:11px;margin:6px 0;color:#ffcf82;overflow-wrap:anywhere}.liveDock{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 12px;background:#1a303d;border-top:1px solid #405665;font-size:12px}.liveDock strong{color:#8edbc7}.liveDock label{display:flex;align-items:center;gap:4px}.liveDock input{margin:0}.liveDock span{overflow-wrap:anywhere}
 </style></head><body>
 <header><h1>Pluto Marine Watch</h1><button id="marine" aria-pressed="true">Морской</button><button id="resetMarine" title="Восстановить ширину панелей 20/50/30">20/50/30</button><button id="geek" aria-pressed="false">Гиковский</button><span id="playbackDock"><span id="playing">Аудио не выбрано</span> <audio id="player" controls preload="none"></audio></span><a id="planOpen" href="/classic#plan-editor" hidden>Частотный план</a><a href="/classic">Ручной монитор эфира</a><a id="adminLink" href="http://192.168.2.1:8092/">Администрирование</a><script>document.getElementById("adminLink").href="http://"+location.hostname+":8092/";</script><span id="health">Подключение…</span></header>
-<div id="autoDock"><button id="autoStart" aria-pressed="false">▶ Авто (архив)</button> <button id="autoStop">■ Стоп</button> <button id="autoSkip">Следующее</button> <button id="autoReplay" disabled>↶ Повтор</button> <span class="topSliders"><label class="volumeControl">Громкость <input id="autoVolume" type="range" min="0" max="1" step="0.05" value="0.7"></label> <label id="globalSQL">SQL общий <input id="sqlGlobal" type="range" min="0" max="9" step="1" value="3" disabled><output id="sqlGlobalValue" for="sqlGlobal">3</output></label></span><span id="sqlStatus" role="status">Проверка калибровки…</span> <strong id="autoStatus" role="status"></strong> <span id="autoCount"></span></div><div id="liveDock" class="liveDock"><strong id="liveStatus" role="status">Прямой эфир выключен</strong><label><input id="liveBypass" type="checkbox" disabled>Без SQL (ручной эфир)</label><span id="liveGaps" class="muted"></span></div><div id="historyDock"><strong id="historyTitle"></strong> <button id="historyOlder" disabled title="Более ранняя запись">|◀ Предыдущая</button> <button id="historyRestart" disabled>↶ С начала</button><button id="historyToggle" disabled>▶ Слушать</button> <button id="historyNewer" disabled title="Более поздняя запись">Следующая ▶|</button> <button id="historyLatest" disabled>Последняя</button> <button id="historyLive" disabled>Эфир канала</button> <span id="historyPlayback"></span><span id="historyMessage" role="status"></span></div><div id="tools" hidden><select id="widgetSelect" aria-label="Добавить панель"></select><button id="addWidget">Добавить</button><button id="resetLayout">Сброс раскладки</button><input id="presetName" maxlength="60" placeholder="Имя раскладки" aria-label="Имя раскладки"><button id="savePreset">Сохранить</button><select id="presetSelect" aria-label="Сохранённые раскладки"></select><button id="loadPreset">Загрузить</button><button id="deletePreset">Удалить</button><button id="exportLayout">Экспорт</button><label>Импорт <input id="importLayout" type="file" accept=".json,application/json"></label><span id="layoutMessage" role="status"></span></div>
+<div id="autoDock"><button id="autoStart" aria-pressed="false">▶ Авто (архив)</button> <button id="autoStop">■ Стоп</button> <button id="autoSkip">Следующее</button> <button id="autoReplay" disabled>↶ Повтор</button> <span class="topSliders"><label class="volumeControl">Громкость <input id="autoVolume" type="range" min="0" max="1" step="0.05" value="0.7"></label> <label id="globalSQL" style="display:none">SQL общий <input id="sqlGlobal" type="range" min="0" max="9" step="1" value="3" disabled><output id="sqlGlobalValue" for="sqlGlobal">3</output></label></span><span id="sqlStatus" role="status">Проверка шумоподавителя…</span> <strong id="autoStatus" role="status"></strong> <span id="autoCount"></span></div><div id="liveDock" class="liveDock"><strong id="liveStatus" role="status">Прямой эфир выключен</strong><label><input id="liveBypass" type="checkbox" disabled>Без SQL (ручной эфир)</label><span id="liveGaps" class="muted"></span></div><div id="historyDock"><strong id="historyTitle"></strong> <button id="historyOlder" disabled title="Более ранняя запись">|◀ Предыдущая</button> <button id="historyRestart" disabled>↶ С начала</button><button id="historyToggle" disabled>▶ Слушать</button> <button id="historyNewer" disabled title="Более поздняя запись">Следующая ▶|</button> <button id="historyLatest" disabled>Последняя</button> <button id="historyLive" disabled>Эфир канала</button> <span id="historyPlayback"></span><span id="historyMessage" role="status"></span></div><div id="tools" hidden><select id="widgetSelect" aria-label="Добавить панель"></select><button id="addWidget">Добавить</button><button id="resetLayout">Сброс раскладки</button><input id="presetName" maxlength="60" placeholder="Имя раскладки" aria-label="Имя раскладки"><button id="savePreset">Сохранить</button><select id="presetSelect" aria-label="Сохранённые раскладки"></select><button id="loadPreset">Загрузить</button><button id="deletePreset">Удалить</button><button id="exportLayout">Экспорт</button><label>Импорт <input id="importLayout" type="file" accept=".json,application/json"></label><span id="layoutMessage" role="status"></span></div>
 <main id="workspace">
 <section class="panel" data-widget="channels"><div class="bar"><strong>Каналы</strong></div><div class="content"><p class="muted">Справочник для прослушивания и архива, не план приёма</p><div id="channelSummary" class="muted"></div><input id="channelSearch" placeholder="Канал / частота" aria-label="Поиск каналов"><select id="channelFilter" aria-label="Фильтр каналов"><option value="all">Все частоты</option><option value="pinned">Закреплённые</option><option value="active">SQL открыт / открытые записи</option><option value="voice">Голосовые</option></select><p id="activityStatus" class="muted"></p><div id="channelList"></div><p id="channelInfo">Приёмник не подключён</p></div></section>
 <div class="marineSplitter" id="splitLeft" role="separator" aria-label="Ширина панели каналов" aria-orientation="vertical" tabindex="0"></div><section class="panel" data-widget="map"><div class="bar"><strong>AIS / ситуационный экран</strong></div><div class="content"><section id="nav"></section><label>Мили <select id="range"><option value="auto">Авто</option><option value="0.5">0,5</option><option value="1">1</option><option value="2" selected>2</option><option value="5">5</option><option value="10">10</option><option value="20">20</option></select></label> <label>Ориентация <select id="orientation"><option value="north">Север</option><option value="auto" selected>Авто</option></select></label><canvas id="plot" width="480" height="480" aria-label="Относительный обзор целей AIS"></canvas><div id="mapSummary" class="muted" role="status"></div><div id="mapSelection"></div><div id="details"></div><small>Относительный обзор, не навигационная карта.</small></div></section>
@@ -156,7 +156,7 @@ function wireSlider(slider,output,submit){
 wireSlider(sqlGlobal,sqlGlobalValue,v=>queueSQL({global:v}));
 function configuredVoice(c){return !c.archive_only&&(c.kind==='voice'||(channelLimit!==null&&hasVoice(c)))}
 function makeSQLRow(c){
- const f=c.frequency_hz,key=String(f),box=document.createElement('div');box.className='sqlRow';
+ const f=c.frequency_hz,key=String(f),box=document.createElement('div');box.className='sqlRow';box.style.display='none';
  const label=document.createElement('label'),slider=document.createElement('input'),out=document.createElement('output');
  label.textContent='SQL';slider.id='sql-'+key;label.htmlFor=slider.id;slider.type='range';slider.className='sqlChannelRange';slider.min=0;slider.max=9;slider.step=1;slider.value=3;slider.disabled=true;
  slider.setAttribute('aria-label','SQL '+channelTitle(c)+' '+(f/1e6).toFixed(3)+' МГц');out.htmlFor=slider.id;out.value='3';
@@ -165,11 +165,13 @@ function makeSQLRow(c){
  wireSlider(slider,out,v=>queueSQL({frequency_hz:f,override:v}));box.append(label,slider,out,reset,note);return box;
 }
 function drawSQL(){
- const enabled=Boolean(sqlState?.enabled),globalPending=pendingSQL('global'),global=globalPending?.global??sqlState?.global??3;
- sqlGlobal.disabled=!enabled;setSlider(sqlGlobal,global);sqlGlobalValue.value=sqlGlobal.value;
- el('sqlStatus').textContent=sqlError||(!enabled?'SQL недоступен':sqlInflight||sqlQueue.size?'Сохранение SQL…':sqlState.note?'Сохранённые уровни сброшены':sqlState.mode==='fm_noise_v1'?'SQL · ЧМ-несущая':'SQL · голос');
+ const automatic=Boolean(sqlState?.automatic),enabled=Boolean(sqlState?.enabled),globalPending=pendingSQL('global'),global=globalPending?.global??sqlState?.global??3;
+ el('globalSQL').style.display=enabled&&!automatic?'':'none';
+ sqlGlobal.disabled=!enabled||automatic;setSlider(sqlGlobal,global);sqlGlobalValue.value=sqlGlobal.value;
+ el('sqlStatus').textContent=sqlError||(!enabled?'SQL недоступен':sqlInflight||sqlQueue.size?'Сохранение SQL…':automatic?'ШП · Авто':sqlState.note?'Сохранённые уровни сброшены':'SQL · голос');
  for(const row of el('channelList').querySelectorAll('.channelRow')){
   const box=row.querySelector('.sqlRow');if(!box)continue;
+  if(automatic){box.remove();continue;}box.style.display=enabled?'':'none';
   const key=row.dataset.frequency,data=sqlState?.voice?.[key],pending=pendingSQL(key);
   const ov=pending?pending.override:data?.override??null;
   const value=ov??global,calibrated=Boolean(data?.ready??data?.calibrated);
@@ -192,7 +194,7 @@ async function loadSQL(){
  sqlLoading=true;try{sqlState=await requestSQL();sqlError=''}catch{sqlState=null;sqlError='SQL недоступен: проверьте соединение'}finally{sqlLoading=false;drawSQL();if(sqlQueue.size)drainSQL()}
 }
 function queueSQL(change){
- if(!sqlState?.enabled)return;
+ if(!sqlState?.enabled||sqlState.automatic)return;
  const key=keySQL(change);sqlQueue.set(key,change);sqlError='';drawSQL();drainSQL();
 }
 async function drainSQL(){
@@ -222,9 +224,10 @@ function renderChannels(){
    else if(current.sql_open===false)status.textContent='SQL закрыт';
    else status.textContent='SQL: нет актуальных данных';
    if(current.history_present)status.textContent+=' · Есть архив';
-   if(Number.isFinite(current.fm_noise_dbfs))status.textContent+=' · Шум '+current.fm_noise_dbfs.toFixed(1)+' dBFS';
+   if(Number.isFinite(current.noise_fraction))status.title='Автоматический ШП: доля ВЧ шума '+(current.noise_fraction*100).toFixed(1)+'%';
+   else if(Number.isFinite(current.fm_noise_dbfs))status.textContent+=' · Шум '+current.fm_noise_dbfs.toFixed(1)+' dBFS';
    if(Number.isFinite(current.above_floor_db))status.textContent+=' · Над фоном '+current.above_floor_db.toFixed(1)+' dB';
-   if(current.raw_fpga_rx_active!==null)status.title='Диагностика FPGA: сырой SQL '+(current.raw_fpga_rx_active?'открыт':'закрыт')+(Number.isFinite(current.raw_fpga_snr_db)?' · сырое отношение мощностей '+current.raw_fpga_snr_db.toFixed(1)+' dB':'');
+   if(current.raw_fpga_rx_active!==null)status.title=(status.title?status.title+'; ':'')+'Диагностика FPGA: сырой SQL '+(current.raw_fpga_rx_active?'открыт':'закрыт')+(Number.isFinite(current.raw_fpga_snr_db)?' · сырое отношение мощностей '+current.raw_fpga_snr_db.toFixed(1)+' dB':'');
  }else{
    status.textContent=receiving?'● Запись открыта':rows.length?'Есть запись':'Нет записей';
    const metrics=rows.find(x=>x.signal_dbfs!=null||x.snr_db!=null);
@@ -234,7 +237,7 @@ function renderChannels(){
  main.append(name,freq,status);
  const oldMain=row.querySelector('.channelMain');
  if(!oldMain)row.append(main);else if(oldMain.textContent!==main.textContent||oldMain.querySelector('small')?.title!==status.title)oldMain.replaceWith(main);
- if(configuredVoice(c)&&!row.querySelector('.sqlRow'))row.append(makeSQLRow(c));
+ if(configuredVoice(c)&&!sqlState?.automatic&&!row.querySelector('.sqlRow'))row.append(makeSQLRow(c));
  const oldActions=row.querySelector('.channelActions'),actionStamp=JSON.stringify([idx,pinned.length,hasVoice(c),channelLimit!==null,c.channel]);
  if(!oldActions||row.dataset.actionStamp!==actionStamp){
  const actions=document.createElement('div');actions.className='channelActions';const listen=button('▶',(channelLimit!==null?'Прямой эфир ':'Слушать архив ')+(f/1e6).toFixed(3)+' MHz',()=>window.listenFrequency?.(f));listen.disabled=!hasVoice(c);

@@ -4,15 +4,15 @@ from pathlib import Path
 from pmw.fm_squelch import open_library,Stream
 from tools.pmw_sql_replay import iq_pcm
 
-def replay(lib,pcm,level):
+def replay(lib,pcm):
     st=Stream(lib);on=total=0
     def emit(at,payload,active):
         nonlocal on,total
         if at>=32000:
             n=len(payload)//2;total+=n;on+=n if active else 0
     for i in range(0,len(pcm),160):
-        st.feed(i,pcm[i:i+160].astype("<i2").tobytes(),True,level,emit)
-    return dict(level=level,open_percent=round(100*on/max(1,total),3),windows=st.snapshot[-1])
+        st.feed(i,pcm[i:i+160].astype("<i2").tobytes(),True,emit)
+    return dict(open_percent=round(100*on/max(1,total),3),windows=st.snapshot[6],noise_fraction=st.snapshot[7])
 
 def main():
     a=argparse.ArgumentParser(description=__doc__);a.add_argument("library",type=Path);a.add_argument("captures",nargs="+",type=Path);args=a.parse_args()
@@ -25,5 +25,5 @@ def main():
                 raw=z.read(c["file"])
                 if len(raw)!=c["samples"]*6:raise ValueError("IQ count mismatch")
                 pcm=iq_pcm(raw)
-                print(json.dumps(dict(file=path.name,frequency_hz=c["frequency_hz"],levels=[replay(lib,pcm,l) for l in range(10)])))
+                print(json.dumps(dict(file=path.name,frequency_hz=c["frequency_hz"],auto=replay(lib,pcm))))
 if __name__=="__main__":main()

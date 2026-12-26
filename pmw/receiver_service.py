@@ -59,7 +59,7 @@ class ReceiverService:
         if fm_squelch:
             if bench_calibration is not None:raise ValueError("FM SQL does not use a calibration")
             from .fm_squelch import FMSquelch, LIBRARY
-            self.bench_gate=FMSquelch(self.config,ram_settings_path(bench_sql_settings),fm_sql_library or LIBRARY)
+            self.bench_gate=FMSquelch(self.config,None,fm_sql_library or LIBRARY)
         else:
             self.bench_gate=BenchSquelch(self.config,bench_calibration,ram_settings_path(bench_sql_settings)) if bench_calibration is not None else None
         self.routes=self.config["routes"]
@@ -163,7 +163,7 @@ class ReceiverService:
         if self.bench_gate is not None:
             from .bench_squelch import OPEN2
             gate=self.bench_gate
-            level,overrides=gate._settings
+            level,overrides=getattr(gate,"_settings",(None,{}))
             for f,ch in gate.voice.items():
                 m=metrics.get(f)
                 if m is None:continue
@@ -200,7 +200,7 @@ class ReceiverService:
         # Double *archive* packet length (PCM unchanged); direct live still uses
         # original 10-ms PCM callback and replay keeps the reference packetization.
         self.audio.chunk_samples=3200 if self.audio.recording_clock_enabled else 1600
-        if getattr(self.bench_gate,"mode",None)=="fm_noise_v1":self.audio.preroll_samples=1600
+        if getattr(self.bench_gate,"mode",None)=="fm_auto_v2":self.audio.preroll_samples=1600
         # Only real bench input suppresses retention while no live stream is connected.
         self.live.set_idle_retention(not (is_dma_device and input_format=="dma_pages"))
         if input_format=="dma_pages" and self._prepared_writer is None:

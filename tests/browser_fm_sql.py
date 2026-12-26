@@ -30,21 +30,20 @@ with tempfile.TemporaryDirectory() as d:
         with sync_playwright() as pw:
             b=pw.chromium.launch(executable_path=os.environ.get("PMW_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox","--disable-dev-shm-usage"])
             for width in (1280,360):
-                svc.squelch_settings({"global":3});svc.squelch_settings({"frequency_hz":freq,"override":None})
                 a.sample={"process_state":"running","receiver":h(),"system":{}};a.sample_at=time.monotonic()
                 page=b.new_page(viewport={"width":width,"height":900})
                 admin=b.new_page(viewport={"width":width,"height":900})
                 errors=[]
                 for p in (page,admin):p.on("pageerror",lambda e:errors.append(str(e)))
                 page.goto(f"http://127.0.0.1:{s.server_port}/");admin.goto(f"http://127.0.0.1:{adm.server_port}/")
-                page.wait_for_function("document.querySelector('#sqlStatus').textContent==='SQL · ЧМ-несущая' && document.querySelectorAll('.sqlChannelRange').length===24")
-                assert not page.locator("#sqlGlobal").is_disabled()
+                page.wait_for_function("document.querySelector('#sqlStatus').textContent==='ШП · Авто' && document.querySelectorAll('.sqlChannelRange').length===0")
+                assert page.locator("#sqlGlobal").is_hidden()
+                assert page.locator(".sqlChannelRange:visible").count()==0
                 assert page.locator(".channelRow.rxActive").count()==1
-                assert "Шум" in page.locator(f".channelRow[data-frequency='{freq}']").inner_text()
-                slide=page.locator(f"#sql-{freq}")
-                slide.focus();slide.press("End")
-                page.wait_for_function("document.querySelector('#sqlStatus').textContent==='SQL · ЧМ-несущая'")
-                assert svc.squelch_settings()["voice"][str(freq)]["override"]==9
+                assert "ШП" in page.locator(f".channelRow[data-frequency='{freq}'] small").first.get_attribute("title")
+                assert page.locator("#liveBypass").is_visible()
+                assert svc.squelch_settings()["automatic"]
+                assert page.evaluate("""async () => (await fetch('/api/v1/squelch',{method:'POST',headers:{'Content-Type':'application/json','X-PMW-Settings':'1'},body:JSON.stringify({global:0})})).status""")==400
                 admin.wait_for_function("!document.querySelector('#restart_fm_ais').disabled")
                 assert admin.locator("#calibrate").is_hidden() and admin.locator("#quiet").is_hidden()
                 assert admin.locator("#fmSqlInfo").is_visible()
@@ -57,7 +56,7 @@ with tempfile.TemporaryDirectory() as d:
                     admin.screenshot(path=str(Path(os.environ["PMW_BROWSER_SCREENSHOTS"])/f"fm-admin-{width}.png"))
                 assert not errors,errors
                 page.close();admin.close()
-                print(width,"PASS FM SQL sliders, one detected carrier, no calibration controls, independent AIS")
+                print(width,"PASS automatic FM gate without sliders, one detected signal, no calibration controls, independent AIS")
             b.close()
     finally:
         for x in (s,adm):x.shutdown();x.server_close()

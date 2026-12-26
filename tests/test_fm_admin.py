@@ -24,7 +24,7 @@ class FMAdmin(unittest.TestCase):
             if a in ("stop","recovery_stop"):h[0]=None;return 0,"stopped"
             if a.startswith(("start_fm","recovery_start_fm")):
                 h[0]=dict(radio="adapter_connected",boot_id="new",plan_id="p",dma_backend="native",
-                          dma_reader_pages_read=20,squelch={"enabled":True,"mode":"fm_noise_v1"},
+                          dma_reader_pages_read=20,squelch={"enabled":True,"mode":"fm_auto_v2"},
                           ais_requested=a.endswith("_ais"),ais="waiting_signal")
                 return 0,"started"
             raise AssertionError(a)
@@ -37,7 +37,7 @@ class FMAdmin(unittest.TestCase):
         self.assertTrue(a.submit({"action":"restart_fm_ais"}));a.worker.join(3)
         self.assertEqual(commands[-3:],["stop","status","start_fm_ais"])
         self.assertTrue(h[0]["ais_requested"])
-        h[0]=fault("lost");h[0]["squelch"]["mode"]="fm_noise_v1"
+        h[0]=fault("lost");h[0]["squelch"]["mode"]="fm_auto_v2"
         a._consider_recovery(h[0],None);a.worker.join(3)
         self.assertEqual(commands[-3:],["recovery_stop","status","recovery_start_fm_ais"])
         self.assertEqual(a.snapshot()["recovery"]["state"],"recovered")

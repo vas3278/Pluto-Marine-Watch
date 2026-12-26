@@ -12,7 +12,7 @@
 <div class="row"><label class="navCoord">Широта, ° (−90…90)<input id="navLat" type="number" min="-90" max="90" step="any" inputmode="decimal" placeholder="Например 60.12345"></label><label class="navCoord">Долгота, ° (−180…180)<input id="navLon" type="number" min="-180" max="180" step="any" inputmode="decimal" placeholder="Например 29.12345"></label></div>
 <div class="row"><button id="navSave" disabled>Сохранить координаты</button><button id="navClear" disabled>Очистить координаты</button></div><p id="navMessage" class="muted" aria-live="polite"></p><p class="muted">Десятичные градусы WGS84. Южная широта и западная долгота — отрицательные. Ручная точка не является GPS-фиксацией, не задаёт курс или скорость. Сохраняется в RAM при остановке и запуске приёмника; питание выключено — данные теряются.</p></div>
 <div class="card wide"><h2>Время архива</h2><p id="timeState" class="big">—</p><p id="timeSource" class="muted"></p><p id="timeWarning" class="warn"></p><div class="row"><button id="time_sync_ais" disabled>Синхронизировать время по AIS</button><button id="time_sync_cancel" disabled>Остановить уточнение AIS</button><button id="time_sync_reset" disabled>Сбросить привязку</button></div><p class="muted">Первое корректное сообщение 4/11 после нажатия задаёт время архива. Следующие согласованные уточняют его; GPS/NMEA имеет приоритет. CRC не подтверждает истинность даты. Системные часы Linux не переводятся. После выключения питания привязка теряется.</p></div>
-<div class="card wide"><h2>Шумоподавитель</h2><p id="sql" class="big">—</p><p id="floors" class="muted">—</p><p id="fmSqlInfo" class="muted" hidden>Непрерывный детектор ЧМ-несущей; калибровка не нужна. Первые 2 с звук закрыт. Отдельная оценка голосовой огибающей пока только диагностическая.</p><div id="legacySqlInfo"><p class="warn">Калибровать только при независимо подтверждённом отсутствии сигналов, на неизменной антенне и усилении. Калибровка перезапускает приём, не выполняется автоматически. При обычном запуске восстанавливаются сохранённые в RAM уровни, если калибровка действительна.</p><div class="row"><label><input id="quiet" type="checkbox">Подтверждаю заведомо тихий эфир</label><button id="calibrate" disabled>Калибровать и запустить</button></div></div><p class="muted">IQ цифровых маршрутов не зависит от голосового SQL. Счётчики IQ не подтверждают декодирование AIS/DSC.</p></div>
+<div class="card wide"><h2>Шумоподавитель</h2><p id="sql" class="big">—</p><p id="floors" class="muted">—</p><p id="fmSqlInfo" class="muted" hidden>Автоматический ШП по спектру ЧМ после детектора: без уровней и калибровки. Первые 2 с звук закрыт. Отдельная оценка голосовой огибающей пока диагностическая.</p><div id="legacySqlInfo"><p class="warn">Калибровать только при независимо подтверждённом отсутствии сигналов, на неизменной антенне и усилении. Калибровка перезапускает приём, не выполняется автоматически. При обычном запуске восстанавливаются сохранённые в RAM уровни, если калибровка действительна.</p><div class="row"><label><input id="quiet" type="checkbox">Подтверждаю заведомо тихий эфир</label><button id="calibrate" disabled>Калибровать и запустить</button></div></div><p class="muted">IQ цифровых маршрутов не зависит от голосового SQL. Счётчики IQ не подтверждают декодирование AIS/DSC.</p></div>
 <div class="card wide"><h2>Запись IQ · цифровые каналы</h2><p id="iqCaptureState" class="big">—</p>
 <p class="muted">Выберите 1–2 доступных цифровых канала · 50 квыб/с на канал · signed IQ24 LE. При старте один короткий перезапуск, затем все 30 маршрутов продолжают приём. Архив и SQL не меняются. Запись только в RAM.</p>
 <div id="iqRouteChoices" class="row" aria-label="Цифровые каналы для записи IQ"></div><p id="iqChoiceStatus" class="muted">—</p>
@@ -58,12 +58,12 @@ function updateRoutes(routes){
 
 function controls(){
  const s=current?.process_state, cap=current?.capture, active=['preparing','recording','unknown'].includes(cap?.state), baseBusy=sending||current?.action?.state==='running'||!current||current.stale||current.cleanup_pending, busy=baseBusy||active;
- const fm=current?.sql_control_mode==='fm_noise_v1';
+ const fm=current?.sql_control_mode==='fm_auto_v2';
  for(const name of ['start_fm_ais','restart_fm_ais','restart_fm'])$(name).hidden=!fm;
  for(const name of ['start_calibrated','start_calibrated_ais','restart_calibrated_ais','restart_calibrated','legacySqlInfo'])$(name).hidden=fm;
  $('fmSqlInfo').hidden=!fm;
  $('start_fm_ais').disabled=!fm||busy||s!=='stopped';
- const fmRunning=fm&&!busy&&current?.receiver?.radio==='adapter_connected'&&current?.receiver?.squelch?.mode==='fm_noise_v1';
+ const fmRunning=fm&&!busy&&current?.receiver?.radio==='adapter_connected'&&current?.receiver?.squelch?.mode==='fm_auto_v2';
  $('restart_fm_ais').disabled=!fmRunning||current?.receiver?.ais_requested;
  $('restart_fm').disabled=!fmRunning||!current?.receiver?.ais_requested;
  $('start').disabled=busy||s!=='stopped';
@@ -114,8 +114,8 @@ function render(x){
  const used=typeof s.memory_total==='number'&&typeof s.memory_available==='number'?s.memory_total-s.memory_available:null;
  set('ram','RAM: '+mb(used)+' / '+mb(s.memory_total));bar('ramBar',used,s.memory_total);set('uptime','Время работы: '+fmt(s.uptime_seconds)+' с');
  const startup=h.startup_voice||{};
- set('sql',x.receiver?(startup.pending_channels>0?'SQL закрыт · стабилизация при старте':q.enabled?'SQL '+fmt(q.global_level)+' · исключений '+fmt(q.overrides):'Аппаратный SQL (без ARM-калибровки)'):'—');
- set('floors',x.sql_control_mode==='fm_noise_v1'?(q.enabled?'ЧМ-несущая · открыто '+fmt(q.open_routes)+' / '+fmt(q.routes)+' · валидные метрики '+fmt(q.valid_routes):'Непрерывный FM SQL при запуске'):(q.enabled?'Калибровано '+fmt(q.calibrated)+' · квалифицировано '+fmt(q.qualified)+' · fail-open '+fmt(q.fail_open)+' · ':'')+(x.saved_floors_present?'Файл калибровки сохранён; проверяется при запуске.':'Сохранённой калибровки нет.'));
+ set('sql',x.receiver?(startup.pending_channels>0?'SQL закрыт · стабилизация при старте':q.enabled?(q.automatic?'ШП · Авто':'SQL '+fmt(q.global_level)+' · исключений '+fmt(q.overrides)):'Аппаратный SQL (без ARM-калибровки)'):'—');
+ set('floors',x.sql_control_mode==='fm_auto_v2'?(q.enabled?'Автоматический ШП · открыто '+fmt(q.open_routes)+' / '+fmt(q.routes)+' · валидные метрики '+fmt(q.valid_routes):'Непрерывный FM SQL при запуске'):(q.enabled?'Калибровано '+fmt(q.calibrated)+' · квалифицировано '+fmt(q.qualified)+' · fail-open '+fmt(q.fail_open)+' · ':'')+(x.saved_floors_present?'Файл калибровки сохранён; проверяется при запуске.':'Сохранённой калибровки нет.'));
  set('lastError',h.last_error||'');set('boot',x.boot_log||'Нет данных');set('preflight',x.preflight_log||'Нет данных');
  if(Array.isArray(h.digital_routes))updateRoutes(h.digital_routes);
  const cap=x.capture;
