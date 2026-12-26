@@ -1,0 +1,21 @@
+{
+  "ram": {
+    "name": "pluto_pmw_area06_30_live_monitor_ram.zip",
+    "bytes": 23283755,
+    "sha256": "2bfc7bc239b21028866bf0c8e4c789777c95cd1fc5aa8415f38d9013920d6695"
+  },
+  "dfu_sha256": "87dda5ec25791bf7ae4237fc410dcdbc8d4717e6028f761b0c128c03c9cb4396",
+  "dfu_bytes": 23795575,
+  "fit_sha256": "2877bbd9bc76250657a4ca0534929954bb4cef079197a2508ee45672f901a6b1",
+  "fit_bytes": 23795559,
+  "rootfs": {
+    "original_entries": 1476,
+    "new_entries": 1476,
+    "unchanged_raw_entries": 1473,
+    "exact_changed_paths": [
+      "opt/pmw/pmw/live_listen.js",
+      "opt/pmw/pmw/receiver_http.py",
+      "opt/pmw/pmw/receiver_service.py"
+    ]
+  }
+}

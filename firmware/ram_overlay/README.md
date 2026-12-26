@@ -38,5 +38,9 @@ python firmware/ram_overlay/pack_auto_speech.py --base /path/pluto_pmw_area06_30
 ```
 
 
-### Следующий Auto Speech live monitor (source-only)
-После физической диагностики CH73 новый monitor SQL/raw устраняет лишние HTTP reconnects; для новой RAM упаковки только `pmw/receiver_http.py`, `pmw/live_listen.js`, `pmw/receiver_service.py` поверх точного Auto Speech ZIP `994e491c2d8df8b09511372b5de7c0db66a12919c6e89d7a75e8a42d1d99f4ba` (DFU `464a765909e115f7de8afcf2fc587b620ed8629df38601f3986b37be10ce18ed`). Все остальные CPIO, включая native ELF, FIT FPGA/kernel/DTB, неизменны. Только после команды оператора, RAM-first. См. [результаты диагностики и тестов](../../docs/AREA06_FULL_BENCH.md).
+### Auto Speech live monitor RAM (собрана 26.12.2026)
+После физической диагностики CH73 новый monitor SQL/raw устраняет лишние HTTP reconnects; для новой RAM упаковки только `pmw/receiver_http.py`, `pmw/live_listen.js`, `pmw/receiver_service.py` поверх точного Auto Speech ZIP `994e491c2d8df8b09511372b5de7c0db66a12919c6e89d7a75e8a42d1d99f4ba` (DFU `464a765909e115f7de8afcf2fc587b620ed8629df38601f3986b37be10ce18ed`). Все остальные CPIO, включая native ELF, FIT FPGA/kernel/DTB, неизменны. Сборка по команде оператора, RAM-first. Результат: [хеши ZIP/DFU](live_monitor_release_evidence.json), [инструкция](../../installation/13_AREA06_LIVE_MONITOR_RAM.md), [результаты диагностики и тестов](../../docs/AREA06_FULL_BENCH.md). 1473/1476 raw CPIO неизменны.
+
+```sh
+python firmware/ram_overlay/pack_live_monitor.py --base /path/pluto_pmw_area06_30_auto_speech_ram.zip --out out --revision 4f642ca4e0e98e192fd2584793ded1025268eda7
+```
