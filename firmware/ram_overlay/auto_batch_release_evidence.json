@@ -1,0 +1,27 @@
+{
+  "ram": {
+    "name": "pluto_pmw_area06_30_auto_batch_ram.zip",
+    "bytes": 23278252,
+    "sha256": "31e38c01a99c1b80120d5483236d3e8d4c1698b2dec416a271444fd347e83d98"
+  },
+  "dfu_sha256": "eb8688ed03f84079a8b6ed596066515a06696a7bee7393d98f4550ad2951c943",
+  "dfu_bytes": 23792163,
+  "fit_sha256": "a0aba17ba2f293c971244105d89375c5fd2fb079a2e8651bff205d9637c6e579",
+  "fit_bytes": 23792147,
+  "rootfs": {
+    "original_entries": 1476,
+    "new_entries": 1476,
+    "unchanged_raw_entries": 1474,
+    "exact_changed_paths": [
+      "opt/pmw/pmw/fm_squelch.py",
+      "opt/pmw/pmw/receiver_service.py"
+    ]
+  },
+  "release_source_tree": "2b46d1c13df303a71acfde60e7d3b1e6c0b6d37b",
+  "remote_source_commit": "8295300bc159bd1a496b6d54bee3c9fdddfd8d72",
+  "runtime_revision_manifest": "e7081f4e2cf910a972e5992aa858c3c458f3a6d7",
+  "reproduction": "Checkout remote_source_commit (same tree), pass runtime_revision_manifest to pack_auto_batch.py --revision for exact package",
+  "packaged_arm_pass": 8,
+  "physical_qualified": false,
+  "flash_allowed": false
+}
