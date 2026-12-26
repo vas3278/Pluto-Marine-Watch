@@ -6,6 +6,7 @@ The envelope stage is telemetry only; a future classifier may drive the
 archive policy separately without muting live reception of weak speech.
 """
 import ctypes as C
+from collections import deque
 from pathlib import Path
 
 MODE="fm_auto_v2"
@@ -35,7 +36,29 @@ class Stream:
         self.lib=lib;self.state=C.create_string_buffer(lib.pmw_sql_state_size())
         self.edges=(Edge*103)();self.result=Result()
         self.next_index=None;self.active=False;self.rf_frame=None;self.rf_valid=False
+        self.rf_runs=deque(maxlen=32)
         self.snapshot=(False,False,0.,0.,0.,False,0,1.)
+    def remember_rf(self,end,valid):
+        # Validated native metric covers exactly the preceding 160 PCM samples.
+        # Merge unchanged runs; retain the exact invalid windows, even when
+        # four consecutive observation windows arrive in one PCM callback.
+        runs=self.rf_runs;start=end-160
+        if runs and runs[-1][1]==start and runs[-1][2]==valid:
+            runs[-1]=(runs[-1][0],end,valid)
+        else:runs.append((start,end,valid))
+
+    def feed_confirmed(self,index,payload,emit):
+        stop=index+len(payload)//2;at=index;runs=self.rf_runs
+        while at<stop:
+            while runs and runs[0][1]<=at:runs.popleft()
+            if runs and runs[0][0]<=at:
+                _,end,valid=runs[0];end=min(stop,end)
+            else:
+                # No metric for this portion: never assume valid RF.
+                end=min(stop,runs[0][0]) if runs else stop;valid=False
+            self.feed(at,payload if at==index and end==stop else payload[2*(at-index):2*(end-index)],valid,emit)
+            at=end
+
     def feed(self,index,payload,rf,emit):
         n=len(payload)//2
         if not n:return
@@ -74,6 +97,7 @@ class FMSquelch:
         lib=open_library(library)
         self.streams={ch:Stream(lib) for ch in self.voice.values()}
         self.archive_policy=archive_policy
+        self.native_batch_samples=160
 
     def settings(self,change=None):
         if change is not None:
@@ -84,13 +108,14 @@ class FMSquelch:
         return dict(enabled=True,mode=MODE,automatic=True,
                     routes=len(self.streams),open_routes=sum(s.snapshot[0] for s in self.streams.values()),
                     valid_routes=sum(s.snapshot[1] for s in self.streams.values()),
-                    calibration_required=False,envelope_policy="telemetry_only")
+                    calibration_required=False,envelope_policy="telemetry_only",pcm_batch_samples=self.native_batch_samples)
 
     def metric(self,ch,frame,power,flags):
         st=self.streams.get(ch)
         if st is None:return None
         st.rf_frame=(8*(frame//self.hop)+24)//25
         st.rf_valid=bool(flags&16 and not flags&8 and power>0)
+        if self.native_batch_samples>160:st.remember_rf(st.rf_frame,st.rf_valid)
         return st.snapshot[0]
 
     def pcm(self,ch,index,payload,raw_active,emit):
@@ -103,14 +128,17 @@ class FMSquelch:
         # or its frozen estimate. A missing/stale/invalid metric cannot open SQL.
         rf=bool(s.rf_valid and s.rf_frame is not None and -3200<=s.rf_frame-index<=3200)
         if self.archive_policy is None:
-            s.feed(index,payload,rf,lambda at,data,active:emit(ch,at,data,active))
+            output=lambda at,data,active:emit(ch,at,data,active)
+            if self.native_batch_samples>160:s.feed_confirmed(index,payload,output)
+            else:s.feed(index,payload,rf,output)
         else:
             features=s.snapshot  # previous completed observation, no look-ahead
             def output(at,data,active):
                 # Policy may only suppress archive, never open it without carrier.
                 record=active and bool(self.archive_policy(ch,features))
                 emit(ch,at,data,active,archive_active=record)
-            s.feed(index,payload,rf,output)
+            if self.native_batch_samples>160:s.feed_confirmed(index,payload,output)
+            else:s.feed(index,payload,rf,output)
 
     def enrich_metric(self,ch):
         import math

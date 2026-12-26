@@ -23,7 +23,7 @@ def make(path,seconds,iq_zip,open_routes):
     rnd=random.Random(274)
     def pcm(opened):
         values=[]
-        for n in range(seconds*16000):
+        for n in range(round(seconds*16000)):
             v=6000*(.65+.35*math.sin(2*math.pi*5*n/16000))*math.sin(2*math.pi*1000*n/16000)+rnd.gauss(0,200) if opened else 11000*math.sin(2*math.pi*4500*n/16000)+rnd.gauss(0,3000)
             values.append(max(-32768,min(32767,round(v))))
         return struct.pack("<%dh"%len(values),*values)
@@ -32,7 +32,7 @@ def make(path,seconds,iq_zip,open_routes):
     def add(kind,ch,count,start,data,flags=0):
         raw.extend(HEADER.pack(MAGIC,kind,ch,count,flags,start));raw.extend(data)
     with path.open("wb") as f:
-        for tick in range(seconds*100):
+        for tick in range(round(seconds*100)):
             for i,ch in enumerate(voice):
                 data=good if i<open_routes else bad
                 for off in range(tick*160,(tick+1)*160,32):
@@ -80,8 +80,8 @@ def run(path,library,parser,mode,seconds):
 
 def main():
     a=argparse.ArgumentParser(description=__doc__);sub=a.add_subparsers(dest="action",required=True)
-    b=sub.add_parser("make");b.add_argument("path",type=Path);b.add_argument("iq_zip",type=Path);b.add_argument("--seconds",type=int,default=8);b.add_argument("--open-routes",type=int,default=24)
-    b=sub.add_parser("run");b.add_argument("path",type=Path);b.add_argument("library",type=Path);b.add_argument("parser",type=Path);b.add_argument("mode",choices=("raw","legacy","auto"));b.add_argument("--seconds",type=int,default=8)
+    b=sub.add_parser("make");b.add_argument("path",type=Path);b.add_argument("iq_zip",type=Path);b.add_argument("--seconds",type=float,default=8);b.add_argument("--open-routes",type=int,default=24)
+    b=sub.add_parser("run");b.add_argument("path",type=Path);b.add_argument("library",type=Path);b.add_argument("parser",type=Path);b.add_argument("mode",choices=("raw","legacy","auto"));b.add_argument("--seconds",type=float,default=8)
     x=a.parse_args()
     if x.action=="make":make(x.path,x.seconds,x.iq_zip,x.open_routes)
     else:run(x.path,x.library,x.parser,x.mode,x.seconds)

@@ -330,6 +330,11 @@ class ReceiverService:
             self.audio.ingest(ch,index,payload,active,publish_live=publish,archive_active=archive_active)
 
         gate=self.bench_gate
+        # Callback transport only: FM classifier still evaluates every 160
+        # samples. Reduces Python/C transitions 4x on stable RF, while
+        # preserving validity across each 10-ms metric and gate edges.
+        pcm_batch_samples=640 if getattr(gate,"mode",None)=="fm_auto_v2" and gate.archive_policy is None else 160
+        if getattr(gate,"mode",None)=="fm_auto_v2":gate.native_batch_samples=pcm_batch_samples
         def pcm(ch,index,payload,active):
             nonlocal pcm_count
             if gate is None:
@@ -383,7 +388,7 @@ class ReceiverService:
         callback=page_done if timings is not None else page_done_fast
         try:
             return consume_native(library,pages,self.config,pcm,iq,metric,
-                                  stop_requested=self.stop_requested.is_set,on_page_end=callback,capture=self.capture,ais=self.ais,timing=timings)
+                                  chunk_samples=pcm_batch_samples,stop_requested=self.stop_requested.is_set,on_page_end=callback,capture=self.capture,ais=self.ais,timing=timings)
         finally:
             # Close/error may still expose the valid prefix of the last page.
             if batched:stream.before_wait=None

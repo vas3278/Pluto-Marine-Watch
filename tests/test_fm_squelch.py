@@ -84,6 +84,25 @@ class FMTest(unittest.TestCase):
             states=b"".join(bytes([int(a)])*(len(p)//2) for _,p,a in rows)
             outputs.append((states,s.snapshot))
         self.assertTrue(all(x==outputs[0] for x in outputs))
+    def test_batched_rf_metric_windows_exact(self):
+        data=tone(.6,noise=100)+tone(.2,freq=4500,noise=300)+tone(.4,noise=100)
+        n=len(data)//2;baseline=Stream(self.lib);batched=Stream(self.lib)
+        a=[];b=[]
+        def output(rows):return lambda at,p,active:rows.append((at,p,active))
+        # Invalid intermediate metric must never vanish behind a subsequent
+        # valid one in the same 40ms callback. Also omit a metric outright.
+        for start in range(0,n,640):
+            for i in range(start,min(start+640,n),160):
+                valid=i//160 not in (7,14,15,37,43,78)
+                baseline.feed(i,data[2*i:2*(i+160)],valid,output(a))
+                if i//160!=37:batched.remember_rf(i+160,valid)
+            batched.feed_confirmed(start,data[2*start:2*(start+640)],output(b))
+        def normalized(rows):
+            return (b"".join(p for _,p,_ in rows),b"".join(bytes([int(active)])*(len(p)//2) for _,p,active in rows))
+        self.assertEqual(normalized(a),normalized(b))
+        self.assertEqual(baseline.snapshot,batched.snapshot)
+        self.assertLess(len(b),len(a)//2)
+
     def test_receiver_settings_route_independence_and_startup(self):
         req=factory_request(standard_capacity=30);cfg=build(req,allow_extended_tuning=True,standard_capacity=30)
         with tempfile.TemporaryDirectory() as d:

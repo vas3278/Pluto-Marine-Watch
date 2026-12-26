@@ -23,3 +23,8 @@ python firmware/ram_overlay/pack_auto_v2.py --base /path/pluto_pmw_area06_30_ful
 ```
 
 Ни один packer не открывает USB и не пишет устройство. U-Boot 4bdff59 и pinned 90401ce: SF firmware 0x200000/0x1e00000, RAM два target; SF пять target; `dfu_sf` обновляет fit_size по завершении. Flash Tool проверяет реальные targets, backup/его хеши, два чтения firmware, неподменяемость boot/factory, валидную CRC окружения, повторное чтение FIT после записи; только ALT1 разрешён для -D; boot/env/spare/factory не записываются приложением. U-Boot сам сохраняет fit_size. 14 synthetic/mock regression tests в `tests/test_pluto_flash_tool.py`. Физическая USB/flash приёмка пока не проводилась.
+
+## Auto v2 Batch RAM hotfix
+Из точного ранее выданного `pluto_pmw_area06_30_auto_ram.zip` (SHA c111793edc036052925be4c0a9c8b1a173ba8ab92921bc2e4bf28b9ac3fcdaef):
+`python firmware/ram_overlay/pack_auto_batch.py --base /path/pluto_pmw_area06_30_auto_ram.zip --out /path/out --revision $(git rev-parse HEAD)`
+Строго два Python файла, остальные CPIO entries и FIT FPGA/Linux/DTB byte identical. Никакого FLASH_MANIFEST, старый flash-кандидат отложен. [Evidence](auto_batch_validation.json).
