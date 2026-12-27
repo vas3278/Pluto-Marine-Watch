@@ -47,21 +47,43 @@ set -- $usb_addresses
 addr=$1
 case "$addr" in 127.*|0.*|255.*) die 'unsafe USB address' ;; esac
 pmw-runtime check --storage "$storage" --quota-bytes 16000000 --physical-limit 64000000 --reserve-bytes 16000000
+# Fixed validated RAM plan files. Normal/recovery/capture start uses only
+# active; candidate is explicitly selected by the independent admin action.
+case "${PMW_PLAN_CANDIDATE:-0}" in
+    0) plan_kind=active; plan_path=/run/pmw-bench/plan-active.json ;;
+    1) plan_kind=candidate; plan_path=/run/pmw-bench/plan-pending.json ;;
+    *) die 'invalid plan selector' ;;
+esac
+plan_values=$(PYTHONPATH=/opt/pmw /usr/bin/python3 -m pmw.plan_store launch "$plan_kind") || die 'RAM plan validation failed'
+set -- $plan_values
+[ "$#" -eq 4 ] || die 'invalid plan descriptor'
+want_lo=$1; allow_extended=$2; have_ais=$3; use_plan=$4
+case "$want_lo" in ''|*[!0-9]*) die 'invalid plan LO' ;; esac
+case "$allow_extended:$have_ais:$use_plan" in
+    [01]:[01]:[01]) : ;; *) die 'invalid plan flags' ;;
+esac
+[ "${PMW_AIS_DECODE:-0}" != 1 ] || [ "$have_ais" = 1 ] || die 'AIS requested without an AIS IQ route'
 [ "$(cat "$tx")" = 1 ] || die 'TX LO state changed before setup'
 [ "$(cat "$fs")" = 12800000 ] || printf '%s\n' 12800000 > "$fs"
 [ "$(cat "$fs")" = 12800000 ] || die 'sampling frequency readback differs from 12800000'
 actual=$(cat "$lo")
 case "$actual" in ''|*[!0-9]*) die 'invalid RX LO readback' ;; esac
-if [ "$actual" -lt 159024995 ] || [ "$actual" -gt 159025005 ]; then
-    printf '%s\n' 159025000 > "$lo"
+lo_min=$((want_lo - 5))
+lo_max=$((want_lo + 5))
+if [ "$actual" -lt "$lo_min" ] || [ "$actual" -gt "$lo_max" ]; then
+    printf '%s\n' "$want_lo" > "$lo"
     actual=$(cat "$lo")
 fi
 case "$actual" in ''|*[!0-9]*) die 'invalid RX LO readback' ;; esac
-[ "$actual" -ge 159024995 ] && [ "$actual" -le 159025005 ] || die 'RX LO readback differs by more than 5 Hz'
+[ "$actual" -ge "$lo_min" ] && [ "$actual" -le "$lo_max" ] || die 'RX LO readback differs by more than 5 Hz'
 [ "$(cat "$fs")" = 12800000 ] || die 'sampling frequency changed after RX retune'
 [ "$(cat "$tx")" = 1 ] || die 'TX LO changed after RX retune; capture not started'
 printf 'PMW bench: RX LO %s Hz, 12.8 MS/s, TX LO powered down, web http://%s:8090/\n' "$actual" "$addr"
 set -- --fm-squelch
+if [ "$use_plan" = 1 ]; then
+    set -- "$@" --plan "$plan_path"
+    if [ "$allow_extended" = 1 ]; then set -- "$@" --allow-extended-tuning; fi
+fi
 if [ "${PMW_AIS_DECODE:-0}" = 1 ]; then
     set -- "$@" --ais-decode
 fi

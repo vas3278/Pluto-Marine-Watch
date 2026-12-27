@@ -114,6 +114,12 @@ class FMSquelch:
         self.archive_policy=archive_policy
         self.native_batch_samples=160
 
+    def reset_route(self,ch):
+        s=self.streams[ch]
+        fresh=Stream(s.lib)
+        fresh.opens,fresh.close_noise,fresh.close_invalid,fresh.close_gap=s.opens,s.close_noise,s.close_invalid,s.close_gap
+        self.streams[ch]=fresh
+
     def settings(self,change=None):
         if change is not None:
             raise ValueError("automatic FM gate has no adjustable levels; use manual live monitor")

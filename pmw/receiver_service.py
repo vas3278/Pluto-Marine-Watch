@@ -83,6 +83,11 @@ class ReceiverService:
         self.stop_requested=threading.Event()
         self._clear_request=None
         self._clear_authorized=False
+        self._route_mask=frozenset()
+        self._route_request=None
+        self._route_skip=set()
+        self._route_revision=0
+        self._frequency_ids={r["frequency_hz"]:i for i,r in enumerate(self.routes)}
 
     def snapshot(self):
         with self.lock:
@@ -99,7 +104,7 @@ class ReceiverService:
                         **self.ais_store.health(),ais_error=self.ais.error if self.ais is not None else None,
                         ais_requested=self.ais_decode,recovery_ready=self.recovery_ready,
                         recovery_reason="native_enobufs" if self.recovery_ready else None,
-                        startup_voice=self.audio.startup_status(),
+                        startup_voice=self.audio.startup_status(),processing=self._processing_snapshot(),
                         archive_clear_capable=self._clear_authorized and isinstance(self._archive_writer,IngestWriter) and self.state=="adapter_connected" and self.dma_backend=="native" and reader_status.get("dma_reader_backend")=="native")
 
     def pressure_snapshot(self):
@@ -255,6 +260,70 @@ class ReceiverService:
             writer,self._prepared_writer=self._prepared_writer,None
             writer.close()
 
+    def _processing_snapshot(self):
+        return dict(available=self.state=="adapter_connected" and self.dma_backend=="native"
+                    and (self.bench_gate is None or hasattr(self.bench_gate,"reset_route")),
+                    disabled_hz=sorted(self.routes[i]["frequency_hz"] for i in self._route_mask),
+                    revision=self._route_revision,plan_id=self.config["plan_id"],boot_id=self.boot_id)
+
+    def processing(self,change=None):
+        """One bounded page-boundary command; no hardware or disk settings."""
+        with self.lock:
+            if change is None:return self._processing_snapshot()
+            if (not isinstance(change,dict) or set(change)!={"frequency_hz","enabled","plan_id","boot_id"}
+                    or type(change["frequency_hz"]) is not int or type(change["enabled"]) is not bool
+                    or change["frequency_hz"] not in self._frequency_ids
+                    or change["plan_id"]!=self.config["plan_id"] or change["boot_id"]!=self.boot_id):
+                raise ValueError("invalid or stale processing request")
+            ch=self._frequency_ids[change["frequency_hz"]];enabled=change["enabled"]
+            if not self._processing_snapshot()["available"] or self.stop_requested.is_set():
+                raise ValueError("route mask requires running native receiver")
+            if self._route_request is not None:raise ValueError("route mask command pending")
+            if self.ais is not None and not self.ais.can_switch(ch):
+                raise ValueError("AIS companion does not support route mask")
+            if enabled==(ch not in self._route_mask):return self._processing_snapshot()
+            ticket=dict(ch=ch,enabled=enabled,done=threading.Event(),running=False,result=None)
+            self._route_request=ticket
+        if not ticket["done"].wait(1.5):
+            with self.lock:
+                if not ticket["running"] and self._route_request is ticket:self._route_request=None
+                if isinstance(ticket["result"],Exception):raise ValueError(str(ticket["result"]))
+                if ticket["result"] is not None:return ticket["result"]
+            raise ValueError("route mask not confirmed; refresh state")
+        if isinstance(ticket["result"],Exception):raise ValueError(str(ticket["result"]))
+        return ticket["result"]
+
+    def _service_route_mask(self):
+        if self._route_request is None:return
+        with self.lock:
+            t=self._route_request
+            if t is None:return
+            t["running"]=True
+        ch=t["ch"];enabled=t["enabled"];f=self.routes[ch]["frequency_hz"]
+        try:
+            if self.stop_requested.is_set():raise ValueError("receiver stopping")
+            if self.ais is not None:self.ais.set_enabled(ch,enabled)
+            if ch in self.audio.states:
+                self.audio.reset_route(ch)
+                if self.bench_gate is not None:self.bench_gate.reset_route(ch)
+                # The C parser can retain <640 PCM samples, some acquired
+                # while disabled. Drop the first callback after re-enable.
+                if enabled:self._route_skip.add(ch)
+                else:self._route_skip.discard(ch)
+                self.live.discard_selected(f)
+            elif not enabled and self.capture is not None:
+                self.capture.stop_route(ch)
+            with self.lock:
+                self._route_mask=(self._route_mask-{ch}) if enabled else (self._route_mask|{ch})
+                self.metrics.pop(f,None);self._route_revision+=1
+                t["result"]=self._processing_snapshot()
+        except BaseException as exc:
+            with self.lock:t["result"]=exc
+            # A partial control action is not silently continued.
+            raise
+        finally:
+            with self.lock:self._route_request=None;t["done"].set()
+
     def request_archive_clear(self):
         """HTTP worker queues exactly one request; ingest owns the DB/PCM cut."""
         ticket={"state":"pending","done":threading.Event(),"result":None}
@@ -339,6 +408,9 @@ class ReceiverService:
         if getattr(gate,"mode",None)=="fm_auto_v2":gate.native_batch_samples=pcm_batch_samples
         def pcm(ch,index,payload,active):
             nonlocal pcm_count
+            if ch in self._route_mask:return
+            if ch in self._route_skip:
+                self._route_skip.discard(ch);return
             if gate is None:
                 emit_audio(ch,index,payload,active)
             else:
@@ -350,6 +422,7 @@ class ReceiverService:
             iq_count+=count
 
         def metric(ch,frame,power,noise,flags):
+            if ch in self._route_mask:return
             effective=self.bench_gate.metric(ch,frame,power,flags) if self.bench_gate else None
             metrics[frequencies[ch]]=dict(frame=frame,power_sum=power,noise_sum=noise,rx_active=bool(flags&1),
                                         **({"effective_rx_active":effective} if self.bench_gate else {}))
@@ -380,11 +453,13 @@ class ReceiverService:
                 timings.finish_stage("archive_flush_overhead",started)
             timings.pages+=1
             self._service_archive_clear(writer)
+            self._service_route_mask()
 
         def page_done_fast():
             publish_page()
             commit()
             self._service_archive_clear(writer)
+            self._service_route_mask()
 
         pages=timed_pages() if timings is not None else DMAPageReader(stream).payloads()
         callback=page_done if timings is not None else page_done_fast
@@ -678,7 +753,7 @@ def main():
     def machine_status():
         status=service.snapshot()
         status["digital_routes"]=[dict(route_id=i,frequency_hz=r["frequency_hz"],
-                                       label=r.get("channel",""),mode=r["mode"])
+                                       label=r.get("channel",""),mode=r["mode"],processing_enabled=i not in service._route_mask)
                                   for i,r in enumerate(service.routes) if r["kind"]=="digital"]
         status["digital_sample_rate_hz"]=service.config["sample_rate_hz"]//service.config["hop"]
         status["squelch"]=(service.bench_gate.health_summary() if service.bench_gate else
@@ -698,7 +773,7 @@ def main():
         except OSError:pass # fail closed: stopped-only clear still available
         service._clear_authorized=archive_clear_token is not None
 
-    with BoundedHTTPServer((args.ui_bind,args.port),handler(log,args.device_id,receiver_config=service.config,live=service.live,continuous_live=True,status_provider=service.snapshot,metric_provider=service.metric_snapshot,squelch_provider=service.squelch_settings,ais_provider=service.ais_store,receiver_priority=bool(args.bench_route_control),pressure_provider=service.pressure_snapshot,navigation_provider=nav_provider),quiet_requests=bool(args.bench_route_control)) as ui, BoundedHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=machine_status,receiver_priority=bool(args.bench_route_control),pressure_provider=service.pressure_snapshot,navigation_provider=nav_provider,internal_clear=(archive_clear_token,service.boot_id,service.request_archive_clear) if archive_clear_token else None),max_workers=4,quiet_requests=bool(args.bench_route_control)) as machine:
+    with BoundedHTTPServer((args.ui_bind,args.port),handler(log,args.device_id,receiver_config=service.config,live=service.live,continuous_live=True,status_provider=service.snapshot,metric_provider=service.metric_snapshot,squelch_provider=service.squelch_settings,ais_provider=service.ais_store,receiver_priority=bool(args.bench_route_control),pressure_provider=service.pressure_snapshot,navigation_provider=nav_provider,processing_provider=service.processing),quiet_requests=bool(args.bench_route_control)) as ui, BoundedHTTPServer(("127.0.0.1",args.machine_port),handler(log,args.device_id,machine_only=True,status_provider=machine_status,receiver_priority=bool(args.bench_route_control),pressure_provider=service.pressure_snapshot,navigation_provider=nav_provider,internal_clear=(archive_clear_token,service.boot_id,service.request_archive_clear) if archive_clear_token else None),max_workers=4,quiet_requests=bool(args.bench_route_control)) as machine:
         nav_worker=None
         if nav_receiver is not None:
             nav_worker=threading.Thread(target=nav_receiver.run,daemon=True,name="pmw-nmea-readonly")

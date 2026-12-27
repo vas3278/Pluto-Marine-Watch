@@ -199,6 +199,16 @@ class AudioEvents:
         self._remember(st,index,pcm)
         st.next_sample=index+len(pcm)//2
 
+    def reset_route(self,ch):
+        """Operator route mask: close confirmed prefix, not an acquisition gap."""
+        st=self.states[ch]
+        self._finish(ch,"operator_disabled")
+        # Discard pre-roll/continuity, but preserve an unfinished physical
+        # startup mute interval. A toggle must not defeat the RF settling gate.
+        self.states[ch]=ChannelState(startup_complete=st.startup_complete,
+                                    startup_until=st.startup_until,
+                                    startup_muted_samples=st.startup_muted_samples)
+
     def clear_archive_state(self):
         """After a successful clear, drop old pending audio and pre-roll.
         The next active PCM starts a fresh event; live fanout stays intact."""

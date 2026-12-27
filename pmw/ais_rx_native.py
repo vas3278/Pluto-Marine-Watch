@@ -40,6 +40,16 @@ class NativeAIS:
                 self.error=str(e)
                 return 1
         self.callback=emit
+        self.set_enabled_native=getattr(self.lib,"pmw_ais_set_enabled",None)
+        if self.set_enabled_native is not None:
+            self.set_enabled_native.argtypes=(C.c_void_p,C.c_uint,C.c_uint)
+            self.set_enabled_native.restype=C.c_int
+    def can_switch(self,ch):
+        return ch not in self.routes or self.set_enabled_native is not None
+    def set_enabled(self,ch,enabled):
+        if ch not in self.routes or not self.handle:return
+        if self.set_enabled_native is None or self.set_enabled_native(self.handle,ch,int(enabled)):
+            raise ValueError("native AIS route switch refused")
     def feed(self,page):
         if not self.handle:return
         try:

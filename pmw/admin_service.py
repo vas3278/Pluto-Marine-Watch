@@ -22,6 +22,7 @@ from .archive_control import request_live_clear
 from .time_sync import TimeSync
 from .manual_navigation import ManualNavigation, position as manual_position
 from .recovery import Journal,PATH as RECOVERY_PATH,eligible as recovery_eligible,failure_key as recovery_failure_key
+from . import plan_store, plan_catalogs
 
 COMMANDS = {
     "start": ("/usr/bin/pmw-bench-start",),
@@ -103,6 +104,10 @@ def run_command(action):
     env={"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","PYTHONPATH":"/opt/pmw",
          "LANG":"C","PYTHONDONTWRITEBYTECODE":"1"}
     if internal:env["PMW_RECOVERY_INTERNAL"]="1"
+    if action in ("start_plan","start_plan_ais","start_plan_internal","start_plan_internal_ais"):
+        env["PMW_PLAN_CANDIDATE"]="1"
+        if "_internal" in action:env["PMW_RECOVERY_INTERNAL"]="1"
+        action="start_fm_ais" if action.endswith("_ais") else "start_fm"
     if action in ("start_calibrated","start_calibrated_ais"):env["PMW_BENCH_CALIBRATED"]="1"
     if action in ("start_calibrated_ais","start_fm_ais"):env["PMW_AIS_DECODE"]="1"
     capture=re.fullmatch(r"capture_([1-9][0-9]{1,2})(_calibrated|_fm)?(_ais)?",action)
@@ -160,9 +165,11 @@ def system_stats():
     return out
 
 class Admin:
-    def __init__(self,run=run_command,health=read_health,interval=4,recovery_path=RECOVERY_PATH,stop_intent=manual_stop_intent,manual_navigation=None,time_sync=None,fm_sql=False):
+    def __init__(self,run=run_command,health=read_health,interval=4,recovery_path=RECOVERY_PATH,stop_intent=manual_stop_intent,manual_navigation=None,time_sync=None,fm_sql=False,plans=None,activation_timeout=30):
         self.run,self.health,self.interval=run,health,interval
         self.fm_sql=bool(fm_sql)
+        self.plans=plans if plans is not None else plan_store.PlanStore()
+        self.activation_timeout=activation_timeout
         self.lock=threading.Lock()
         self.controller_gate=threading.RLock()
         self.closed=threading.Event()
@@ -258,7 +265,13 @@ class Admin:
                 self._recover_stopped_capture()
                 cap=self.capture_status()
             self._consider_recovery(h,cap)
-            info=dict(receiver=h,process_state=state,system=stats,pages_per_second=rate,capture=cap,
+            plan_ais_available=None
+            if self.fm_sql and state=="stopped":
+                try:
+                    active=self.plans.active()
+                    plan_ais_available=plan_store.has_ais(active["preview"] if active else plan_store.FACTORY)
+                except (OSError,ValueError,TypeError,KeyError):plan_ais_available=False
+            info=dict(receiver=h,process_state=state,system=stats,pages_per_second=rate,capture=cap,plan_ais_available=plan_ais_available,
                       saved_floors_present=not self.fm_sql and FLOORS.is_file(),
                       boot_log=bounded_tail("/run/pmw-bench/boot.log"),
                       preflight_log=bounded_tail("/run/pmw-bench/last-preflight"))
@@ -289,11 +302,16 @@ class Admin:
             # cancel recovery, or acquire the controller/ingest lock.
             self.manual_navigation.write(point)
             return True
-        modern=("start","start_fm_ais","restart_fm_ais","restart_fm","stop","capture","capture_clear","archive_clear")
+        modern=("plan_apply","start","start_fm_ais","restart_fm_ais","restart_fm","stop","capture","capture_clear","archive_clear")
         legacy=("start","start_calibrated","start_calibrated_ais","restart_calibrated_ais","restart_calibrated","stop","calibrate","capture","capture_clear","archive_clear")
         if a not in (modern if self.fm_sql else legacy):
             raise ValueError("unknown action")
-        if a=="calibrate":
+        if a=="plan_apply":
+            if set(request)!={"action","request","confirm_plan","ais"} or request["confirm_plan"] is not True or type(request["ais"]) is not bool:
+                raise ValueError("explicit plan restart confirmation required")
+            plan=plan_store.require_activatable(request["request"])
+            if request["ais"] and not plan_store.has_ais(plan["preview"]):raise ValueError("AIS requires an AIS IQ route")
+        elif a=="calibrate":
             if set(request)!={"action","confirm_known_quiet"} or request["confirm_known_quiet"] is not True:
                 raise ValueError("explicit known quiet confirmation required")
         elif a=="archive_clear":
@@ -325,7 +343,8 @@ class Admin:
             if a not in ("capture","capture_clear","archive_clear"):
                 self.recovery.cancel_waiting("operator action: "+a)
             self.action={"name":a,"state":"running","message":""}
-            self.worker=threading.Thread(target=self._execute,args=(a,request.get("routes"),request.get("seconds")),daemon=True,name="admin-action")
+            selected,seconds=(plan["request"],request["ais"]) if a=="plan_apply" else (request.get("routes"),request.get("seconds"))
+            self.worker=threading.Thread(target=self._execute,args=(a,selected,seconds),daemon=True,name="admin-action")
             self.worker.start()
             return True
     def _execute(self,a,selected=None,seconds=None):
@@ -341,6 +360,8 @@ class Admin:
         message=""
         ok=False
         try:
+            if a=="plan_apply":
+                message=self._apply_plan(selected,seconds);ok=True;return
             if a=="archive_clear":
                 # No stop/restart. Running receiver owns the clear transaction.
                 h=self.probe()
@@ -378,10 +399,17 @@ class Admin:
             if a=="capture":
                 message=self._capture_start(seconds,selected);ok=True;return
             if self.fm_sql:
+                if a=="start_fm_ais":
+                    active=self.plans.active()
+                    if not plan_store.has_ais(active["preview"] if active else plan_store.FACTORY):
+                        raise RuntimeError("active plan has no AIS IQ route")
                 if a in ("restart_fm_ais","restart_fm"):
                     current=self.probe()
                     if not current or current.get("radio")!="adapter_connected" or current.get("squelch",{}).get("mode")!="fm_auto_v2":
                         raise RuntimeError("AIS restart requires running FM SQL receiver")
+                    if a=="restart_fm_ais" and "digital_routes" in current and not any(
+                        r.get("frequency_hz") in (161975000,162025000) for r in current["digital_routes"]):
+                        raise RuntimeError("active plan has no AIS IQ route; receiver unchanged")
                     rc,output=self.run("stop")
                     if rc or self._controller()!="stopped":raise RuntimeError("receiver stop not confirmed")
                     a="start_fm_ais" if a=="restart_fm_ais" else "start_fm"
@@ -435,6 +463,83 @@ class Admin:
         finally:
             with self.lock:
                 self.action.update(state="success" if ok else "error",message=message[-LIMIT:])
+    def _verify_plan_start(self,config,old_boot,ais):
+        till=time.monotonic()+self.activation_timeout
+        while time.monotonic()<till and not self.closed.is_set():
+            h=self.probe()
+            if h and h.get("radio")=="adapter_error":
+                raise RuntimeError(str(h.get("last_error") or "plan receiver error"))
+            if h and h.get("radio")=="adapter_connected":
+                if (not h.get("boot_id") or h["boot_id"]==old_boot or h.get("plan_id")!=config["plan_id"]
+                    or h.get("hardware_channels")!=30 or h.get("dma_backend")!="native"
+                    or h.get("squelch",{}).get("mode")!="fm_auto_v2" or h.get("ais_requested",False)!=ais
+                    or h.get("dma_reader_sticky_errno") or h.get("ais_error")):
+                    raise RuntimeError("new receiver plan/epoch/backend not confirmed")
+                if h.get("dma_reader_pages_read",0)>0 and (not ais or h.get("ais") in ("waiting_signal","receiving")):
+                    if self.stop_intent():raise RuntimeError("external stop requested")
+                    return h
+            self.closed.wait(.25)
+        raise RuntimeError("new receiver plan readiness timeout")
+    def _apply_plan(self,request,ais):
+        # Runs under controller_gate. A staged candidate is not the normal
+        # launch plan until verified; recovery and ordinary starts use active.
+        old=self.probe()
+        previous=self.plans.active()
+        old_config=previous["preview"] if previous else plan_store.FACTORY
+        if old is not None:
+            if (old.get("radio")!="adapter_connected" or old.get("dma_backend")!="native" or
+                old.get("plan_id")!=old_config["plan_id"] or old.get("squelch",{}).get("mode")!="fm_auto_v2"):
+                raise RuntimeError("current plan/state not confirmed; refusing switch")
+        elif self._controller()!="stopped" or self.probe() is not None:
+            raise RuntimeError("receiver stop not confirmed")
+        wanted=self.plans.stage(request)["preview"]
+        stopped=False
+        attempted=False
+        try:
+            if old is not None:
+                rc,msg=self.run("recovery_stop")
+                if rc or self._controller()!="stopped" or self.probe() is not None:
+                    raise RuntimeError("old receiver stop not confirmed")
+                if self.stop_intent():raise RuntimeError("external stop requested")
+            stopped=True
+            attempted=True
+            cmd="start_plan_internal" if old is not None else "start_plan"
+            rc,msg=self.run(cmd+("_ais" if ais else ""))
+            if rc:raise RuntimeError("candidate start refused: "+msg)
+            self._verify_plan_start(wanted,(old or {}).get("boot_id"),ais)
+            self.plans.commit(wanted["plan_id"])
+            return "План применён: "+str(wanted["channels"])+" маршрутов; новая эпоха, архив сохранён. RF чувствительность не проверена."
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as e:
+            if not stopped or isinstance(e,ControllerCleanupPending):
+                raise
+            # The normal active plan is unchanged unless commit itself was
+            # ambiguous. In that case do not attempt automatic rollback.
+            active=self.plans.active()
+            actual_active=(active["preview"] if active else plan_store.FACTORY)["plan_id"]
+            if actual_active!=old_config["plan_id"]:
+                raise RuntimeError(str(e)+"; active plan state changed; do not retry automatically")
+            external_stop=self.stop_intent()
+            h=self.probe()
+            if h is not None and h.get("plan_id") not in (wanted["plan_id"],old_config["plan_id"]):
+                raise RuntimeError(str(e)+"; unexpected receiver, not stopped")
+            if attempted and self._controller()!="stopped":
+                rc,msg=self.run("recovery_stop")
+                if rc or self._controller()!="stopped" or self.probe() is not None:
+                    raise RuntimeError(str(e)+"; candidate stop not confirmed")
+            if old is not None and not external_stop and not self.closed.is_set():
+                rc,msg=self.run("recovery_start_fm_ais" if old.get("ais_requested") else "recovery_start_fm")
+                if rc:raise RuntimeError(str(e)+"; rollback start failed: "+msg)
+                try:self._verify_plan_start(old_config,old.get("boot_id"),old.get("ais_requested",False))
+                except (OSError,RuntimeError,ValueError) as rollback:
+                    # Fail stopped if rollback failed (unless controller status
+                    # itself is unknown; never claim stopped without proof).
+                    rc,msg=self.run("stop")
+                    if rc or self._controller()!="stopped":raise RuntimeError(str(e)+"; rollback failed, stop not confirmed: "+str(rollback))
+                    raise RuntimeError(str(e)+"; rollback failed, receiver stopped: "+str(rollback))
+                raise RuntimeError(str(e)+"; предыдущий план восстановлен")
+            raise RuntimeError(str(e)+"; прежний план сохранён, приём остановлен")
+        finally:
+            self.plans.discard()
     def _consider_recovery(self,h,cap):
         with self.lock:
             if self.stop_intent():
@@ -536,6 +641,8 @@ class Admin:
         for f in selected:
             matches=[r for r in routes if r.get("frequency_hz")==f]
             if len(matches)!=1:raise RuntimeError("selected frequency is not a configured digital IQ route")
+            if matches[0].get("processing_enabled") is False:
+                raise RuntimeError("selected digital IQ route is temporarily disabled")
             found.append(matches[0])
         iq_capture.prepare(seconds,found,h.get("plan_id"))
         start_attempted=False
@@ -653,6 +760,17 @@ def handler(admin):
             self.server.request_ready(self.connection)
             if not self.allowed_host():return self.reply(403,{"error":"untrusted host"})
             if self.path=="/":return self.reply(200,page,"text/html; charset=utf-8")
+            if self.path in ("/plans","/admin_plans.js") and admin.fm_sql:
+                name="admin_plans.html" if self.path=="/plans" else "admin_plans.js"
+                return self.reply(200,Path(__file__).with_name(name).read_bytes(),"text/html; charset=utf-8" if self.path=="/plans" else "application/javascript")
+            if self.path=="/api/plans/catalogues" and admin.fm_sql:
+                return self.reply(200,{"limit":30,"catalogues":plan_catalogs.plan_rows()})
+            if self.path=="/api/plans/library" and admin.fm_sql:
+                try:
+                    active=admin.plans.active()
+                    return self.reply(200,{"saved":admin.plans.library(),"active":active["request"] if active else None,
+                                            "plan_id":(active["preview"] if active else plan_store.FACTORY)["plan_id"]})
+                except (OSError,ValueError,TypeError,KeyError):return self.reply(503,{"error":"RAM plans unavailable"})
             if self.path in ("/api/iq/capture.zip","/api/iq/capture-stored.zip"):
                 return self.download_capture_zip(self.path=="/api/iq/capture.zip")
             if self.path in ("/api/iq/IQ1.iq24","/api/iq/IQ2.iq24","/api/iq/capture.json"):
@@ -783,19 +901,33 @@ def handler(admin):
                 admin.capture_download.release()
         def do_POST(self):
             self.close_connection=True
-            if self.path!="/api/action":return self.reply(404,{"error":"not found"})
+            plan=self.path in ("/api/plans/validate","/api/plans/save","/api/plans/delete","/api/plans/apply") and admin.fm_sql
+            if self.path!="/api/action" and not plan:return self.reply(404,{"error":"not found"})
             if (not self.allowed_host() or self.headers.get_all("Origin")!=["http://"+self.headers["Host"]] or
                     self.headers.get_all("X-PMW-Admin")!=["1"]):
                 return self.reply(403,{"error":"local admin request required"})
             ls=self.headers.get_all("Content-Length") or []
-            if self.headers.get("Transfer-Encoding") or len(ls)!=1 or not ls[0].isascii() or not ls[0].isdecimal() or len(ls[0])>3 or int(ls[0])>256:
+            if self.headers.get("Transfer-Encoding") or len(ls)!=1 or not ls[0].isascii() or not ls[0].isdecimal() or len(ls[0])>5 or int(ls[0])>(plan_store.MAX_PREVIEW_BYTES if plan else 256):
                 return self.reply(400,{"error":"invalid length"})
             if self.headers.get_content_type()!="application/json":return self.reply(415,{"error":"JSON required"})
             try:
                 raw=self.rfile.read(int(ls[0]));self.server.request_ready(self.connection)
                 if len(raw)!=int(ls[0]):raise ValueError("incomplete body")
-                good=admin.submit(json.loads(raw))
-            except (ValueError,TypeError,RecursionError):return self.reply(400,{"error":"invalid action or confirmation"})
+                value=json.loads(raw)
+                if plan:
+                    if not isinstance(value,dict):raise ValueError("invalid plan request")
+                    if self.path=="/api/plans/validate":
+                        return self.reply(200,plan_store.validate(value))
+                    if self.path=="/api/plans/save":
+                        if set(value)!={"name","request"}:raise ValueError("invalid saved plan")
+                        admin.plans.save(value["name"],value["request"]);return self.reply(200,{"saved":True})
+                    if self.path=="/api/plans/delete":
+                        if set(value)!={"name"}:raise ValueError("invalid delete plan request")
+                        admin.plans.delete(value["name"]);return self.reply(200,{"deleted":True})
+                    if set(value)!={"request","confirm_plan","ais"}:raise ValueError("invalid apply plan request")
+                    value=dict(value,action="plan_apply")
+                good=admin.submit(value)
+            except (ValueError,TypeError,RecursionError,KeyError) as e:return self.reply(400,{"error":str(e) if plan else "invalid action or confirmation"})
             except OSError:return self.reply(503,{"error":"RAM setting unavailable"})
             return self.reply(202 if good else 409,{"accepted":good})
     return Handler

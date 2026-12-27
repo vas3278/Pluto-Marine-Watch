@@ -33,7 +33,7 @@ const f=fixture();f.feed(0,1000,1000);for(let i=1;i<=20;i++)f.feed(i,1040,1040);
 let d=f.diag();assert.ok(d.localResyncs>0);assert.equal(f.aborts(),0);assert.ok(d.maxQueuedMs<=300&&d.maxEstimatedLagMs<=350);
 // Over-age input is dropped rather than reconnecting or playing old PCM.
 const before=d.frames;f.feed(21,1080,1450,300);d=f.diag();assert.equal(d.frames,before);assert.ok(d.droppedBlocks>0);assert.equal(f.aborts(),0);
-f.feed(22,1490,1490);d=f.diag();assert.equal(d.frames,before+1);assert.equal(f.aborts(),0);console.log('overload/stale recovery',JSON.stringify(d));
+f.feed(22,1490,1490);d=f.diag();assert.equal(d.frames,before+1);assert.equal(f.aborts(),0);assert.ok(d.recentFaults.some(x=>x.cause==='queue_limit'));assert.ok(d.recentFaults.some(x=>x.cause==='packet_age_limit'));assert.ok(d.recentFaults.length<=32);console.log('overload/stale recovery',JSON.stringify(d));
 
 // Permanently stale input cannot strand a healthy-looking HTTP connection.
 const stuck=fixture();stuck.feed(0,1000,1000);for(let i=1;i<=53;i++)stuck.feed(i,1000+i*40,1300+i*40,0);

@@ -215,7 +215,7 @@ class CaptureTap:
             try:os.close(fd)
             except OSError:pass
         self.fds=[];self.enabled=False;self.terminal=True
-    def _update(self,finish):
+    def _update(self,finish,operator_reason=None):
         out=(C.c_uint64*6)()
         rc=self.lib.pmw_native_capture_status(self.handle,out,6,int(finish))
         if rc:raise OSError(rc,os.strerror(rc))
@@ -231,11 +231,16 @@ class CaptureTap:
         if state==2 and all(r["samples"]==self.info["expected_samples"] for r in self.info["channels"]):
             self.info.update(state="complete",error=None,gap=False)
         elif state in (2,3) or finish:
-            self.info.update(state="error",error=f"native capture errno {err or errno.EIO}",gap="incomplete/discontinuous capture")
+            self.info.update(state="error",error=operator_reason or f"native capture errno {err or errno.EIO}",gap="operator-disabled capture; retained prefix" if operator_reason else "incomplete/discontinuous capture")
         if self.info["state"] in TERMINAL:
             self.info["finished_utc"]=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
             terminalize(self.info,self.root);self._close()
         else:write_status(self.info,self.root)
+    def stop_route(self,ch):
+        if self.enabled and any(r["route_id"]==ch for r in self.info["channels"]):
+            self._update(True,"operator_disabled_route")
+            if self.enabled:raise ValueError("native capture did not terminate")
+
     def tick(self,finish=False):
         if not self.enabled:return
         now=time.monotonic()

@@ -14,6 +14,8 @@ class LiveAudio:
         self._retain_idle=True
         self._listeners=0
         self._capacity=capacity
+        self._cutoffs={}
+        self._route_generations={}
         self._selected={}  # frequency -> [listeners, dropped cursor, bounded rows]
 
     def set_idle_retention(self,enabled):
@@ -105,6 +107,22 @@ class LiveAudio:
                     rows.append(row)
                 wake=True
             if wake:self.cv.notify_all()
+
+    def discard_selected(self,frequency):
+        with self.cv:
+            self._cutoffs[frequency]=self.cursor
+            self._route_generations[frequency]=self._route_generations.get(frequency,0)+1
+            st=self._selected.get(frequency)
+            if st is not None:
+                st[1]=self.cursor
+                st[2].clear()
+            self.cv.notify_all()
+
+    def route_generation(self,frequency):
+        return self._route_generations.get(frequency,0)
+
+    def is_current(self,frequency,cursor):
+        return cursor>self._cutoffs.get(frequency,-1)
 
     def latest(self):
         with self.cv:

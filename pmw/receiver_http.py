@@ -25,7 +25,7 @@ from .plan_preview import MAX_PREVIEW_BYTES, catalog, prepare
 
 def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan=None, live=None,
             machine_only=False, status_provider=None, metric_provider=None, receiver_config=None,
-            receiver_priority=False,squelch_provider=None,ais_provider=None,pressure_provider=None,manual_navigation=None,navigation_provider=None,internal_clear=None,continuous_live=False):
+            receiver_priority=False,squelch_provider=None,ais_provider=None,pressure_provider=None,manual_navigation=None,navigation_provider=None,internal_clear=None,continuous_live=False,processing_provider=None):
     config=receiver_config
     if config is None and channel_plan is None:
         config=build(factory_request(),allow_extended_tuning=True)
@@ -37,6 +37,8 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
     slots=threading.BoundedSemaphore(max_streams)
     monitor_lock=threading.Lock()
     monitor_stats=dict(connections=0,active=0,wire_bytes=0,writes=0,pauses=0,pause_reasons={})
+    def route_enabled(f):
+        return processing_provider is None or f not in processing_provider()["disabled_hz"]
     def archive_pressure():
         provider=pressure_provider or status_provider
         if not receiver_priority or not provider:
@@ -81,6 +83,9 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
             paused=None
             last_send=0.0
             last_pcm_cursor=after
+            generation=live.route_generation(frequency)
+            def switched():
+                return live.route_generation(frequency)!=generation or not route_enabled(frequency)
             def emit(records):
                 nonlocal last_send
                 data=b"".join(records)
@@ -107,6 +112,8 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
             # Ensure headers and one initial liveness marker arrive promptly.
             emit([state()])
             while True:
+                if switched():
+                    emit([encode(dict(type="LIVE_STATE",cursor=after,active=False,disabled=True))]);return
                 reason=live_pressure_reason()
                 if reason:
                     after=live.latest()
@@ -115,6 +122,8 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                     time.sleep(.2)
                     continue
                 floor,rows=live.read_selected(frequency,after,timeout=.1)
+                if switched():
+                    emit([encode(dict(type="LIVE_STATE",cursor=after,active=False,disabled=True))]);return
                 # Recheck after a potentially slow wait, before any audio write.
                 reason=live_pressure_reason()
                 if reason:
@@ -157,7 +166,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                     if len(pending)>32:
                         after=live.latest();mark("live_ring_overrun",after);failed=True;break
                 if failed:continue
-                if pending:emit(pending);last_pcm_cursor=sent_cursor
+                if pending and not switched():emit(pending);last_pcm_cursor=sent_cursor
                 elif time.monotonic()-last_send>=.25:emit([state()])
 
         def setup(self):
@@ -217,9 +226,10 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                 r=action()
                 return self.reply(r,200 if r.get("state")=="cleared" else 409)
             sql=self.path=="/api/v1/squelch" and squelch_provider is not None
-            if machine_only or (not sql and self.path!="/api/v1/plans/validate"):
+            processing=self.path=="/api/v1/processing" and processing_provider is not None
+            if machine_only or (not sql and not processing and self.path!="/api/v1/plans/validate"):
                 return self.reply({"error":"not found"},404)
-            if sql:
+            if sql or processing:
                 # Use the actual listener address, never client-controlled Host,
                 # as the authority for this local state-changing endpoint. A
                 # wildcard bind has no unambiguous authority and is read-only.
@@ -245,7 +255,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                     not lengths[0].isascii() or not lengths[0].isdecimal() or len(lengths[0])>8):
                 return self.reply({"error":"invalid request length"},400)
             length=int(lengths[0])
-            if length>(256 if sql else MAX_PREVIEW_BYTES):
+            if length>(256 if sql or processing else MAX_PREVIEW_BYTES):
                 return self.reply({"error":"plan preview body too large"},413)
             if self.headers.get_content_type()!="application/json":
                 return self.reply({"error":"use application/json"},415)
@@ -257,6 +267,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                     self._admission_ready()
                     if len(raw)!=length:raise ValueError("incomplete request")
                     value=json.loads(raw.decode("utf-8"))
+                    if processing:return self.reply(processing_provider(value))
                     if sql:
                         if not isinstance(value,dict):
                             raise ValueError("invalid squelch settings")
@@ -285,6 +296,8 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                         a=anchor_read(ref=sample)
                         if a is not None:sample["utc_anchor"]=a
                     return self.reply(sample or {})
+                if url.path=="/api/v1/processing" and processing_provider is not None:
+                    return self.reply(processing_provider())
                 if url.path=="/api/v1/squelch" and squelch_provider is not None:
                     return self.reply(squelch_provider())
                 if url.path=="/api/v1/plans/current":
@@ -349,6 +362,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                     frequency=int(query.get("frequency_hz",["0"])[0])
                     if frequency and frequency not in voice_frequencies:
                         return self.reply({"error":"not a voice channel"},400)
+                    if frequency and not route_enabled(frequency):return self.reply({"error":"route_disabled"},409)
                     realtime=query.get("realtime",["0"])==["1"]
                     if realtime and (not frequency or "after" in query):
                         return self.reply({"error":"realtime requires a selected voice and current head"},400)
@@ -382,6 +396,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                             return
                         deadline=None if realtime and continuous_live else time.monotonic()+tail_seconds
                         while deadline is None or time.monotonic()<deadline:
+                            if frequency and not route_enabled(frequency):break
                             if archive_pressure():
                                 self.wfile.write(encode(dict(type="GAP",cursor=after,reason="receiver_busy")));self.wfile.flush();break
                             floor,rows=live.read_selected(frequency,after,timeout=.1) if realtime else live.read(after)
@@ -393,7 +408,7 @@ def handler(log, device_id="pluto", max_streams=4, tail_seconds=30, channel_plan
                             for row in rows:
                                 cursor,freq,pcm,active=row[:4]
                                 after=cursor
-                                if (not frequency or frequency==freq) and freq in voice_frequencies:
+                                if (not frequency or frequency==freq) and freq in voice_frequencies and route_enabled(freq) and live.is_current(freq,cursor):
                                     h=dict(type="LIVE_PCM",cursor=cursor,frequency_hz=freq,active=active,sample_rate_hz=16000)
                                     if realtime:
                                         published=row[4];age=max(0,time.monotonic_ns()//1000000-published)

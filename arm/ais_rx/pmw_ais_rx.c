@@ -34,6 +34,7 @@ struct rx {
 struct parser {
     unsigned route_count,count,route[2],used;
     unsigned char digital[MAX_ROUTES],rest[MAX_RECORD];
+    unsigned char disabled[2],fresh[2];
     struct rx channels[2];
     ais_fn callback;
     int failed,finished;
@@ -115,6 +116,22 @@ void *pmw_ais_new(const unsigned char *digital,unsigned n,unsigned ch1,unsigned 
     return s;
 }
 void pmw_ais_free(void *p){free(p);}
+/* Ingest-owner only, after validating and feeding a complete PMD1 page.
+ * Keep the transport parser and IQ ordinal even when DSP is disabled. */
+int pmw_ais_set_enabled(void *h,unsigned ch,unsigned enabled){
+    struct parser *s=h;
+    if(!s||s->failed||s->finished||enabled>1)return 1;
+    for(unsigned k=0;k<s->count;++k)if(s->route[k]==ch){
+        if(s->disabled[k]==!enabled)return 0;
+        uint64_t next=s->channels[k].next;
+        memset(&s->channels[k],0,sizeof s->channels[k]);
+        s->channels[k].next=next;s->disabled[k]=!enabled;
+        /* A partial record may straddle the command page boundary. */
+        s->fresh[k]=enabled;
+        return 0;
+    }
+    return 1;
+}
 static uint64_t le(const unsigned char *p,unsigned n) {
     uint64_t v=0;
     for(unsigned i=0;i<n;++i)v|=(uint64_t)p[i]<<(8*i);
@@ -133,6 +150,8 @@ static const char *accept(struct parser *s,const unsigned char *p,ais_fn cb) {
         struct rx *r=&s->channels[k];
         if(le(p+8,8)!=r->next||r->next>UINT64_MAX-32)return "AIS IQ discontinuity";
         r->next+=32;
+        if(s->disabled[k])return NULL;
+        if(s->fresh[k]){s->fresh[k]=0;return NULL;}
         return samples(r,p+16,p[5],cb)?"AIS callback failed":NULL;
     }
     return NULL;
@@ -172,6 +191,7 @@ const char *pmw_ais_finish(void *h) {
     if(s->finished)return NULL;
     s->finished=1;
     if(s->callback)for(unsigned j=0;j<s->count;++j){
+        if(s->disabled[j])continue;
         struct robust *r=&s->channels[j].robust;
         if(r->used&&decode_window(r,r->used,s->route[j],s->callback)){s->failed=1;return "AIS final decode failed";}
     }

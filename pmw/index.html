@@ -7,7 +7,7 @@
 
 #archiveStatus,#radioLogStatus{font-size:11px;margin:6px 0;color:#ffcf82;overflow-wrap:anywhere}.liveDock{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 12px;background:#1a303d;border-top:1px solid #405665;font-size:12px}.liveDock strong{color:#8edbc7}.liveDock label{display:flex;align-items:center;gap:4px}.liveDock input{margin:0}.liveDock span{overflow-wrap:anywhere}
 </style></head><body>
-<header><h1>Pluto Marine Watch</h1><button id="marine" aria-pressed="true">Морской</button><button id="resetMarine" title="Восстановить ширину панелей 20/50/30">20/50/30</button><button id="geek" aria-pressed="false">Гиковский</button><span id="playbackDock"><span id="playing">Аудио не выбрано</span> <audio id="player" controls preload="none"></audio></span><a id="planOpen" href="/classic#plan-editor" hidden>Частотный план</a><a href="/classic">Ручной монитор эфира</a><a id="adminLink" href="http://192.168.2.1:8092/">Администрирование</a><script>document.getElementById("adminLink").href="http://"+location.hostname+":8092/";</script><span id="health">Подключение…</span></header>
+<header><h1>Pluto Marine Watch</h1><button id="marine" aria-pressed="true">Морской</button><button id="resetMarine" title="Восстановить ширину панелей 20/50/30">20/50/30</button><button id="geek" aria-pressed="false">Гиковский</button><span id="playbackDock"><span id="playing">Аудио не выбрано</span> <audio id="player" controls preload="none"></audio></span><a id="planOpen" href="/classic#plan-editor" hidden>Частотный план</a><a href="/classic">Ручной монитор эфира</a><a id="adminLink" href="http://192.168.2.1:8092/">Администрирование</a><script>document.getElementById("adminLink").href="http://"+location.hostname+":8092/";document.getElementById("planOpen").href="http://"+location.hostname+":8092/plans";</script><span id="health">Подключение…</span></header>
 <div id="autoDock"><button id="autoStart" aria-pressed="false">▶ Авто (архив)</button> <button id="autoStop">■ Стоп</button> <button id="autoSkip">Следующее</button> <button id="autoReplay" disabled>↶ Повтор</button> <span class="topSliders"><label class="volumeControl">Громкость <input id="autoVolume" type="range" min="0" max="1" step="0.05" value="0.7"></label> <label id="globalSQL" style="display:none">SQL общий <input id="sqlGlobal" type="range" min="0" max="9" step="1" value="3" disabled><output id="sqlGlobalValue" for="sqlGlobal">3</output></label></span><span id="sqlStatus" role="status">Проверка шумоподавителя…</span> <strong id="autoStatus" role="status"></strong> <span id="autoCount"></span></div><div id="liveDock" class="liveDock"><strong id="liveStatus" role="status">Прямой эфир выключен</strong><label><input id="liveBypass" type="checkbox" disabled>Без SQL (ручной эфир)</label><span id="liveGaps" class="muted"></span></div><div id="historyDock"><strong id="historyTitle"></strong> <button id="historyOlder" disabled title="Более ранняя запись">|◀ Предыдущая</button> <button id="historyRestart" disabled>↶ С начала</button><button id="historyToggle" disabled>▶ Слушать</button> <button id="historyNewer" disabled title="Более поздняя запись">Следующая ▶|</button> <button id="historyLatest" disabled>Последняя</button> <button id="historyLive" disabled>Эфир канала</button> <span id="historyPlayback"></span><span id="historyMessage" role="status"></span></div><div id="tools" hidden><select id="widgetSelect" aria-label="Добавить панель"></select><button id="addWidget">Добавить</button><button id="resetLayout">Сброс раскладки</button><input id="presetName" maxlength="60" placeholder="Имя раскладки" aria-label="Имя раскладки"><button id="savePreset">Сохранить</button><select id="presetSelect" aria-label="Сохранённые раскладки"></select><button id="loadPreset">Загрузить</button><button id="deletePreset">Удалить</button><button id="exportLayout">Экспорт</button><label>Импорт <input id="importLayout" type="file" accept=".json,application/json"></label><span id="layoutMessage" role="status"></span></div>
 <main id="workspace">
 <section class="panel" data-widget="channels"><div class="bar"><strong>Каналы</strong></div><div class="content"><p class="muted">Справочник для прослушивания и архива, не план приёма</p><div id="channelSummary" class="muted"></div><input id="channelSearch" placeholder="Канал / частота" aria-label="Поиск каналов"><select id="channelFilter" aria-label="Фильтр каналов"><option value="all">Все частоты</option><option value="pinned">Закреплённые</option><option value="active">SQL открыт / открытые записи</option><option value="voice">Голосовые</option></select><p id="activityStatus" class="muted"></p><div id="channelList"></div><p id="channelInfo">Приёмник не подключён</p></div></section>
@@ -129,7 +129,7 @@ el('addWidget').onclick=()=>{const s=layout[el('widgetSelect').value];s.visible=
 el('resetLayout').onclick=()=>{layout=clean({});draw()};
 el('exportLayout').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,layout,marineWidths},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='pmw-layout.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 el('importLayout').onchange=async e=>{try{const file=e.target.files[0];if(!file||file.size>65536)throw Error();const v=JSON.parse(await file.text());if(v.version!==1||!v.layout||typeof v.layout!=='object'||Array.isArray(v.layout))throw Error();layout=clean(v.layout);if(v.marineWidths)marineWidths=normalizeWidths(v.marineWidths);draw();el('layoutMessage').textContent='Раскладка загружена'}catch{el('layoutMessage').textContent='Некорректный файл'}e.target.value=''};
-const channelLabels=new Map();let pinned=[],channels=[],activity=new Map(),channelLimit=null;
+const channelLabels=new Map();let pinned=[],channels=[],activity=new Map(),channelLimit=null,processing=null,processingBusy=false;
 fetch('/api/v1/plans/current',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(p=>{if(p?.profile){channelLimit=p.channel_limit;el('planOpen').hidden=false;renderChannels()}}).catch(()=>{});
 window.localReceiverLive=()=>channelLimit!==null;
 const channelTitle=c=>c.archive_only?'Из архива':'CH '+c.channel;
@@ -207,17 +207,35 @@ async function drainSQL(){
   }finally{sqlInflight=null;drawSQL()}
  }
 }
+const processingDisabled=f=>processing?.disabled_hz?.includes(f)===true;
+function applyProcessing(p){
+ if(!p||!Array.isArray(p.disabled_hz))return;
+ if(processing?.boot_id===p.boot_id&&processing.revision>p.revision)return;
+ const changed=JSON.stringify(processing)!==JSON.stringify(p);
+ processing=p;if(changed)renderChannels();
+}
+async function toggleProcessing(f){
+ if(processingBusy||!processing?.available)return;
+ processingBusy=true;renderChannels();
+ try{
+  const change={frequency_hz:f,enabled:processingDisabled(f),boot_id:processing.boot_id,plan_id:processing.plan_id};
+  const r=await fetch('/api/v1/processing',{method:'POST',headers:{'Content-Type':'application/json','X-PMW-Settings':'1'},body:JSON.stringify(change),signal:AbortSignal.timeout(3500)});
+  if(!r.ok)throw Error((await r.json()).error||'HTTP '+r.status);
+  applyProcessing(await r.json());
+ }catch(e){try{const r=await fetch('/api/v1/processing',{cache:'no-store',signal:AbortSignal.timeout(3500)});if(r.ok)applyProcessing(await r.json())}catch{}alert('ARM: '+e.message)}
+ finally{processingBusy=false;renderChannels()}
+}
 function renderChannels(){
  const host=el('channelList'),query=el('channelSearch').value.toLowerCase(),filter=el('channelFilter').value;
  const sorted=[...channels].sort((a,b)=>{const ai=pinned.indexOf(a.frequency_hz),bi=pinned.indexOf(b.frequency_hz);return (ai<0?999:ai)-(bi<0?999:bi)||a.frequency_hz-b.frequency_hz});
- const isOpen=(c,a)=>hasVoice(c)&&(Object.hasOwn(a,'sql_open')?a.sql_open===true:a.state==='receiving');
+ const isOpen=(c,a)=>!processingDisabled(c.frequency_hz)&&hasVoice(c)&&(Object.hasOwn(a,'sql_open')?a.sql_open===true:a.state==='receiving');
  const active=channels.filter(c=>activity.get(c.frequency_hz)?.some(a=>isOpen(c,a))).length;
  const local=[...activity.values()].flat().some(a=>Object.hasOwn(a,'sql_open'));
  el('channelSummary').textContent=channels.length+(channelLimit?' / '+channelLimit+' настроено':' в списке')+' · '+active+(local?' с открытым SQL':' с открытой записью')+' · '+pinned.length+' закреплено';
  const visible=sorted.filter(c=>{const f=c.frequency_hz,rows=activity.get(f)||[];return (!query||(channelTitle(c)+' '+(f/1e6).toFixed(3)+' '+c.mode).toLowerCase().includes(query))&&(filter==='all'||filter==='pinned'&&pinned.includes(f)||filter==='voice'&&hasVoice(c)||filter==='active'&&rows.some(x=>isOpen(c,x)))});
  const previous=new Map(Array.from(host.querySelectorAll('.channelRow'),r=>[r.dataset.frequency,r]));const wanted=[];
  for(const c of visible){const f=c.frequency_hz,rows=activity.get(f)||[],receiving=rows.some(x=>isOpen(c,x)),idx=pinned.indexOf(f),row=previous.get(String(f))||document.createElement('div');row.className='channelRow'+(receiving?' rxActive':'');row.dataset.frequency=f;
- const main=document.createElement('div');main.className='channelMain';const name=document.createElement('strong');name.textContent=channelTitle(c);const freq=document.createElement('span');freq.textContent=(f/1e6).toFixed(3)+' MHz'+(c.archive_only?'':' · '+c.mode);const status=document.createElement('small');const current=rows.find(x=>Object.hasOwn(x,'sql_open'));
+ const main=document.createElement('div');main.className='channelMain';const name=document.createElement('strong');name.textContent=channelTitle(c);const freq=document.createElement('span');freq.textContent=(f/1e6).toFixed(3)+' MHz'+(c.archive_only?'':' · '+c.mode);const status=document.createElement('small');const current=rows.find(x=>Object.hasOwn(x,'sql_open')),off=processingDisabled(f);
  if(current){
    if(current.route_kind==='digital')status.textContent='IQ · без голосового SQL';
    else if(current.sql_open===true)status.textContent='● SQL открыт'+({uncalibrated_fail_open:' (нет калибровки)',threshold_fail_open:' (порог недостижим)',manual_open:' (уровень 0)'}[current.sql_mode]||'');
@@ -234,16 +252,18 @@ function renderChannels(){
    const metrics=rows.find(x=>x.signal_dbfs!=null||x.snr_db!=null);
    if(metrics)status.textContent+=' · '+(metrics.snr_db!=null?'SNR '+Number(metrics.snr_db).toFixed(1)+' dB':'Уровень '+Number(metrics.signal_dbfs).toFixed(1)+' dBFS');
  }
+ if(off)status.textContent='ARM отключён'+(current?.history_present?' · Есть архив':'');
  if(rows.some(x=>x.simulated))status.textContent+=' · DEMO';
  main.append(name,freq,status);
  const oldMain=row.querySelector('.channelMain');
  if(!oldMain)row.append(main);else if(oldMain.textContent!==main.textContent||oldMain.querySelector('small')?.title!==status.title)oldMain.replaceWith(main);
  if(configuredVoice(c)&&!sqlState?.automatic&&!row.querySelector('.sqlRow'))row.append(makeSQLRow(c));
- const oldActions=row.querySelector('.channelActions'),actionStamp=JSON.stringify([idx,pinned.length,hasVoice(c),channelLimit!==null,c.channel]);
+ const oldActions=row.querySelector('.channelActions'),actionStamp=JSON.stringify([idx,pinned.length,hasVoice(c),channelLimit!==null,c.channel,processing?.available,off,processingBusy]);
  if(!oldActions||row.dataset.actionStamp!==actionStamp){
- const actions=document.createElement('div');actions.className='channelActions';const listen=button('▶',(channelLimit!==null?'Прямой эфир ':'Слушать архив ')+(f/1e6).toFixed(3)+' MHz',()=>window.listenFrequency?.(f));listen.disabled=!hasVoice(c);
+ const actions=document.createElement('div');actions.className='channelActions';const listen=button('▶',(channelLimit!==null?'Прямой эфир ':'Слушать архив ')+(f/1e6).toFixed(3)+' MHz',()=>window.listenFrequency?.(f));listen.disabled=!hasVoice(c)||off;
  const pin=button(idx>=0?'★':'☆','Закрепить / открепить',()=>{pinned=idx>=0?pinned.filter(x=>x!==f):[...pinned,f];savePins();renderChannels()});pin.setAttribute('aria-pressed',String(idx>=0));
  const journal=button('≡','Журнал частоты',()=>{el('ch').value=String(f);desktopEvents();load()});const history=button('◀|','Архив канала: последняя запись',()=>window.openChannelHistory?.(f,c.channel));history.disabled=!hasVoice(c);actions.append(listen,history,pin,journal);
+ if(processing?.available&&!c.archive_only){const sw=button(off?'ARM ВКЛ':'ARM ВЫКЛ','Включить / выключить обработку ARM (слот остаётся)',()=>toggleProcessing(f));sw.setAttribute('aria-pressed',String(!off));sw.disabled=processingBusy;actions.append(sw)}
  if(idx>=0){for(const [d,txt] of [[-1,'↑'],[1,'↓']]){const move=button(txt,'Переместить закреплённый канал',()=>{const j=idx+d;[pinned[idx],pinned[j]]=[pinned[j],pinned[idx]];savePins();renderChannels()});move.disabled=idx+d<0||idx+d>=pinned.length;actions.append(move)}}
   if(oldActions)oldActions.replaceWith(actions);else row.append(actions);row.dataset.actionStamp=actionStamp;
  }
@@ -289,7 +309,7 @@ async function statusRefresh(){
  try{
   const r=await fetch('/api/v1/health',{signal:AbortSignal.timeout(3500),cache:'no-store'});
   if(!r.ok)throw Error();
-  const h=await r.json(),oldMode=healthMode;healthMode=h.mode;
+  const h=await r.json(),oldMode=healthMode;healthMode=h.mode;applyProcessing(h.processing);
   realMapMode=healthMode==='local'||healthMode==='network'&&Object.hasOwn(h,'navigation_fix');
   localNavFix=realMapMode?h.navigation_fix||null:null;
   // Archive generation changed: old queued/playable recordings must not

@@ -143,6 +143,11 @@ def main():
       assert len(subscriptions)==subscriptions_before
       diag=page.evaluate("window.livePlaybackDiagnostics()")
       assert diag["maxQueuedMs"]<=300 and diag["maxEstimatedLagMs"]<=350,diag
+      with page.expect_download() as downloaded:
+       page.locator("#liveDiagnosticsExport").click()
+      import json
+      report=json.loads(downloaded.value.path().read_text())
+      assert report['scheduler']=='pmw-live-scheduler-v3-diagnostics' and len(report['recentFaults'])<=32 and report['frames']>0
       assert not errors,errors
       assert not svc.live.records, "selected live must not retain global voice backlog"
       assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")

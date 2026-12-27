@@ -88,6 +88,27 @@ class AISNative(unittest.TestCase):
                         if k%16==0:data.append(struct.pack("<IBBBBQ",0x32574d50,3,29,1,16,k*256)+bytes(16))
                     got,error=self.run_rx(data);self.assertIsNone(error)
                     self.assertEqual(got,[(PAYLOAD,len(PAYLOAD)*8,161975000),(PAYLOAD,len(PAYLOAD)*8,162025000)])
+    def test_route_disable_preserves_ordinal_and_other_decoder(self):
+        data=generate(PAYLOAD)
+        store=Store();r=NativeAIS(CFG,store,LIB)
+        self.assertTrue(r.can_switch(0))
+        r.set_enabled(0,False)
+        # Feed both routes, including partial records across calls.
+        paired=b"".join(x for p in zip(records(data,0),records(data,1)) for x in p)
+        for i in range(0,len(paired),407):r.feed(paired[i:i+407])
+        self.assertEqual(store.got,[(PAYLOAD,len(PAYLOAD)*8,162025000)])
+        r.set_enabled(0,True)
+        padding=bytes(192);ordinal=len(data)
+        for ch in (0,1):r.feed(record(ch,ordinal,padding))
+        for p in zip(records(data,0),records(data,1)):
+            for ch,chunk in enumerate(p):
+                # Adjust absolute ordinal; parser still validates every block.
+                off=struct.unpack_from("<Q",chunk,8)[0]+ordinal+32
+                r.feed(record(ch,off,chunk[16:]))
+        r.finish();self.assertIsNone(r.error)
+        self.assertEqual(sum(x[2]==161975000 for x in store.got),1)
+        self.assertEqual(sum(x[2]==162025000 for x in store.got),2)
+
     def test_long_frames_and_clock_drift(self):
         rng=random.Random(221)
         for ppm in (-100,100):
