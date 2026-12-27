@@ -1,0 +1,37 @@
+{
+  "ram": {
+    "name": "pluto_pmw_area06_30_plan_control_ram.zip",
+    "bytes": 23303941,
+    "sha256": "68ce7d0620abc53184c2f802de773265050acc32c6af8eaeb8d6accc41bca0ab"
+  },
+  "dfu_sha256": "01df52fbd90bdeed7a50a6b47bae0b21ba5408420b30eb7965c1b78c187d1185",
+  "dfu_bytes": 23814031,
+  "fit_sha256": "e8c3a24e70190cea8b9439128777bf7a965cd70d41841f5f940294a2d6c24061",
+  "fit_bytes": 23814015,
+  "rootfs": {
+    "original_entries": 1476,
+    "new_entries": 1480,
+    "unchanged_raw_entries": 1462,
+    "exact_changed_paths": [
+      "opt/pmw/pmw/admin.html",
+      "opt/pmw/pmw/admin_plans.html",
+      "opt/pmw/pmw/admin_plans.js",
+      "opt/pmw/pmw/admin_service.py",
+      "opt/pmw/pmw/ais_rx_native.py",
+      "opt/pmw/pmw/audio_events.py",
+      "opt/pmw/pmw/fm_squelch.py",
+      "opt/pmw/pmw/index.html",
+      "opt/pmw/pmw/iq_capture.py",
+      "opt/pmw/pmw/libpmw_ais_rx.so",
+      "opt/pmw/pmw/live_audio.py",
+      "opt/pmw/pmw/live_listen.js",
+      "opt/pmw/pmw/plan_catalogs.py",
+      "opt/pmw/pmw/plan_store.py",
+      "opt/pmw/pmw/receiver.html",
+      "opt/pmw/pmw/receiver_http.py",
+      "opt/pmw/pmw/receiver_service.py",
+      "usr/libexec/pmw-bench-launch"
+    ]
+  }
+}
+

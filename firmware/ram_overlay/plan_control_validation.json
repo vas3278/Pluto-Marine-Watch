@@ -1,0 +1,178 @@
+{
+  "source_commit": "56befe485b3638f1c02be0b3bbdfa7a0a3fc980a",
+  "runtime_tree": "21ec67d5bcddd7edaba5608720b13e904154bd5e",
+  "base_zip_sha256": "696aa77fa361399e23330d9a011def278a62d2c529cccf870e761ae94b55a5cb",
+  "base_dfu_sha256": "c8bc5e273b60d068e41d5b4fbe88d09283b7ee8ebe319939cd091cd065409dea",
+  "physical_qualified": false,
+  "runtime_paths": {
+    "usr/libexec/pmw-bench-launch": {
+      "source": "firmware/runtime-overlay/usr/libexec/pmw-bench-launch",
+      "old_sha256": "e8b07ecd48e720629a16994169dc0984bc2e7da7a9504f96a6df3d562328c2d1",
+      "new_sha256": "3ee36e6e300edaf147ec5b1b64c57d2302266cd015f59ff6dab01777eb7d1d3b",
+      "bytes": 4797
+    },
+    "opt/pmw/pmw/admin.html": {
+      "source": "pmw/admin.html",
+      "old_sha256": "8359cbca4f6ef1bdd81d0b9840193dc06a8157a31152f8f551fd8f4f1bbf32a4",
+      "new_sha256": "63f723b82b8632b867e2c21211cef92528ca4d1775623bca45f7bf562b566c06",
+      "bytes": 27060
+    },
+    "opt/pmw/pmw/admin_plans.html": {
+      "source": "pmw/admin_plans.html",
+      "old_sha256": null,
+      "new_sha256": "1aab19cb1a27c2c551f549f173ce987071478bce8b34c907f9daeb017f0bca37",
+      "bytes": 6033
+    },
+    "opt/pmw/pmw/admin_plans.js": {
+      "source": "pmw/admin_plans.js",
+      "old_sha256": null,
+      "new_sha256": "b24dcef15788270d20934232bfb9d420f5d6c161f14dc107b08c33176339efaf",
+      "bytes": 11616
+    },
+    "opt/pmw/pmw/admin_service.py": {
+      "source": "pmw/admin_service.py",
+      "old_sha256": "d224288b65b6378be172fee9f7696875d3eb9a9a6d4c63b5c657c63a4b2a477d",
+      "new_sha256": "2a88f340ca562b7b551d76b156c24a15ec018cbbd1513c5b364aa04635c3ae17",
+      "bytes": 56707
+    },
+    "opt/pmw/pmw/ais_rx_native.py": {
+      "source": "pmw/ais_rx_native.py",
+      "old_sha256": "71c6e233b7d3c9dc12cc17c002f0e9695740fa055afcc39009b1a38f328182e3",
+      "new_sha256": "5448326e1eae3fa359eca4ac61c463a4043a8680d70d2a5f7f25b4757772be85",
+      "bytes": 3347
+    },
+    "opt/pmw/pmw/audio_events.py": {
+      "source": "pmw/audio_events.py",
+      "old_sha256": "6e7b6148a2ffa56615048594be1a257dd399463d6ab7ba0b3b0120a910ecaf2e",
+      "new_sha256": "0c2578da586145307761d5f9989700c1e51ecbb768c63f9fe641e2de8f22adb4",
+      "bytes": 11035
+    },
+    "opt/pmw/pmw/fm_squelch.py": {
+      "source": "pmw/fm_squelch.py",
+      "old_sha256": "6d96013e37643c3be4235e57d0f7ef41e404f990d983ea74d73b690c412c12bd",
+      "new_sha256": "e348ed6005e28881fd5f15ca4ea5882196f1d829205252127989a03e2f065366",
+      "bytes": 9920
+    },
+    "opt/pmw/pmw/index.html": {
+      "source": "pmw/index.html",
+      "old_sha256": "70186e425419bf782c6210380335cd5f3258595850e43916ac2444e7dae2fa5b",
+      "new_sha256": "8b363eca413019fde2eae7f37ce3eceebccdf940e8daded2e2c10c1e30949d49",
+      "bytes": 59336
+    },
+    "opt/pmw/pmw/iq_capture.py": {
+      "source": "pmw/iq_capture.py",
+      "old_sha256": "c4c9bf404a6805cdf8674eb9f3884b5f7ffdc3edc3a971c2d88ad99eaba61660",
+      "new_sha256": "f3ddfe789f41532617c124af2ca61b4357a958a80cfdb0479539b632f0534cad",
+      "bytes": 13378
+    },
+    "opt/pmw/pmw/live_audio.py": {
+      "source": "pmw/live_audio.py",
+      "old_sha256": "e1c813827edbbeb529b3b337a89bc83b83995f9f5a8e3aefa4365d2766734761",
+      "new_sha256": "9bbd2b58f171477f55ee07487e9a5b785f1783d23056fbe55aff871bae6ee833",
+      "bytes": 5918
+    },
+    "opt/pmw/pmw/live_listen.js": {
+      "source": "pmw/live_listen.js",
+      "old_sha256": "9812acbf84868d50b2c06506beebc4137e98a7fc852b1dc48cba79cf6fc120ce",
+      "new_sha256": "346a5ae77ca9f96d464c397fb6101752f57f9954733345409596dd7177d735a2",
+      "bytes": 13317
+    },
+    "opt/pmw/pmw/plan_catalogs.py": {
+      "source": "pmw/plan_catalogs.py",
+      "old_sha256": null,
+      "new_sha256": "9332ad470df1f952d781def37e20aa1e67f8c0e9cd404aa26144e5676f4f389a",
+      "bytes": 5801
+    },
+    "opt/pmw/pmw/plan_store.py": {
+      "source": "pmw/plan_store.py",
+      "old_sha256": null,
+      "new_sha256": "5db2c901a2dc4b01e19dc7a7bd8203064d8b521fe70889a8a2b6c213759bcaa5",
+      "bytes": 6313
+    },
+    "opt/pmw/pmw/receiver.html": {
+      "source": "pmw/receiver.html",
+      "old_sha256": "3d5f4db06aafeeeb708c573c5e75e4366ed5942478fe410959fdc777e230b8e3",
+      "new_sha256": "c91f8faca1021a10a35dfa93ea0a43c78bba80bb80ba678d02032c668ebd3a05",
+      "bytes": 18868
+    },
+    "opt/pmw/pmw/receiver_http.py": {
+      "source": "pmw/receiver_http.py",
+      "old_sha256": "94c991e2b0f0224a29681d672290ceba3bff93b1ae4547806b38c65fb3bf4b9b",
+      "new_sha256": "466659e937599d52d59621a6d70bf121385bd57382fe27964e9220416a924644",
+      "bytes": 33603
+    },
+    "opt/pmw/pmw/receiver_service.py": {
+      "source": "pmw/receiver_service.py",
+      "old_sha256": "3f43f659c77e824186c26cf2d27425ca228c4b0091813d77fb60cc884c2cb2f7",
+      "new_sha256": "4cf231ecb2ab6eb47228600b8939dac4696590e14a0d096c3fca91cc006d5660",
+      "bytes": 44372
+    },
+    "opt/pmw/pmw/libpmw_ais_rx.so": {
+      "source": "arm/ais_rx/pmw_ais_rx.c",
+      "source_sha256": "955a423de0b56141823baa2d8b7e2e926da99fef85395b7cc7946e43b024556f",
+      "build_sha256": "c864501c6c67ae3a10ed2e8540df3b66532b23fcd2938c6893e4a92c7997dedb",
+      "old_sha256": "3f634ae939c27accedff59580ac61dbfe6c15471c399ad4aba7fc0056d036ab9",
+      "new_sha256": "34810bbe05d6ad5889d992e58693015f0a74ac393938c3245c9bfdd53b731b49",
+      "bytes": 131952
+    }
+  },
+  "host_tests": {
+    "total": 214,
+    "passed": 213,
+    "skipped": 1
+  },
+  "arm_qemu_exact_userland": {
+    "python": "3.11.5",
+    "total": 16,
+    "passed": 15,
+    "skipped": 1
+  },
+  "browser": {
+    "version": "Chromium 150.0.7871.100",
+    "widths_px": [
+      1280,
+      360
+    ],
+    "plan_management": "PASS",
+    "processing_mask": "PASS",
+    "direct_live_and_download": "PASS",
+    "publication_to_scheduled_output_ms": [
+      [
+        131.0,
+        128.7,
+        141.6
+      ],
+      [
+        132.9,
+        132.1,
+        130.0
+      ]
+    ],
+    "max_queued_ms": [
+      143.6,
+      142.2
+    ]
+  },
+  "real_iq_arm_parity": {
+    "duration_seconds": 180,
+    "complex_samples_per_channel": 9000000,
+    "old_crc_frames": 18,
+    "new_crc_frames": 18,
+    "per_channel": [
+      9,
+      9
+    ],
+    "one_channel_disabled_other_unchanged": true,
+    "ordered_digest": "6b997b70cb748ceb9f4b6f7e76f1fc6e339de95dc8ee8f00ebd2f1d00a22625a",
+    "arm_qemu_runtime_old_s": 11.447,
+    "arm_qemu_runtime_new_s": 10.108,
+    "physical_performance_measured": false
+  },
+  "known_limitations": [
+    "RAM-only named preferences, no persistent filesystem write",
+    "RF and physical plan/ARM mask test pending",
+    "live receiver core stable on prior overnight, browser gap root cause pending; local export added",
+    "DMR/DSC/ASM decode not implemented; IQ available",
+    "finer raster not implemented"
+  ]
+}
