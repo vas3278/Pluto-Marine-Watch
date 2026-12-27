@@ -34,3 +34,11 @@ estimated 11,815,200 B/s before page overhead; 36 voice routes yield
 mix fits memory or meets processing, DMA or RF budgets. Every route is meant
 to produce common metrics and digital IQ must not be gated by voice squelch.
 Compact remains the earlier experimental profile and is not part of this run.
+
+## Named plan library and per-route ARM enable (requirements 27.12.2026)
+
+The operator can select a ready named plan (Marine, LPD, HAM 2 m, HAM 0.7 m, River, user-defined) or build/clone one using a grid dialog: start, step, inclusive end or count, channel prefix/initial number, mode. A larger catalogue is not a hardware plan: explicitly select 1–30 on the current board (36 only in its separate qualified profile). Keep regional allocations and sources versioned; do not silently substitute off-grid entries. The existing JSON `grids` compiler already expands start/step/count with a prefix; the embedded editor presently only exposes marine selection/validation/export, not the general dialog, stored presets or activation.
+
+For Standard, all active frequencies in one plan must share one 25 kHz raster (relative offset to the lowest frequency, not necessarily absolute zero) and fit the guarded 12.8 MS/s span at one verified LO; 12.5 kHz and fractional grids are not yet supported simultaneously. A 12.5 kHz catalogue may have explicitly chosen entries from one common 25 kHz raster, never implicit every-other-channel selection. LPD/HAM/River templates require source verification, RF acceptance and explicit active subset; no claim that an entire band fits at once.
+
+Fast per-channel enable/disable is an ARM processing mask, distinct from hardware plan membership and UI visibility. Drain and validate all DMA pages; disabled routes stop selected-channel ARM SQL, decode, live publication, new recording/IQ capture. Keep historical archive, end open work explicitly and re-enable with clean route-scoped state; other routes and FPGA/LO/DMA epoch unaffected. This does not free a hardware slot. Full removal or a plan swap uses the stopped explicit activation transaction, new epoch and last-known-good rollback. Save named profiles and active selection on a verified persistent filesystem only in flash deployment, not by modifying firmware or bootloader.

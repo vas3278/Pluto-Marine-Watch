@@ -34,3 +34,9 @@ receiver operation on failed preview. No archive deletion.
 
 See [epoch control](../protocol/EPOCH_CONTROL.md), [Standard plans](UNIVERSAL_PLANS.md)
 and the [dynamic FFT route path](DYNAMIC_FFT_ROUTES.md).
+
+## Operator UX requirements 27.12.2026
+
+A ready-plan selector and catalogue/grid editor prepare and validate a named draft. Applying a different plan or removing an active physical frequency is an explicit stopped transaction, including RX-only RF retune/readback if the LO changes, route map verification, a new epoch and last-known-good rollback. Existing archive records retain their physical frequency/plan provenance; never clear them on plan change. Saving a draft or changing a display filter must not start this transaction. Persist only validated named settings and last successful plan in a verified separate filesystem with atomic replacement; RAM test mode must not touch flash.
+
+A separate fast ARM processing switch on each channel card leaves hardware membership, LO, DMA and epoch intact; it does not free an FPGA route. Keep transport validation and other routes intact, finish the disabled route's open event/capture explicitly, discard disabled route work before costly downstream processing, and resume with clean per-route state. Mark intentional operator-disable separately from packet loss. It is not a substitute for plan activation. Neither UX is currently implemented in the running RAM image.
