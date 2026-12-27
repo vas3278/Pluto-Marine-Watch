@@ -114,6 +114,19 @@ class Tests(unittest.TestCase):
         self.back()
         with self.assertRaises(Refused):f.write_verified(self.b,self.path,self.new,restore=True)
         self.assertFalse(self.b.writes)
+    def test_candidate_exact_qualified_manifest(self):
+        root=Path(self.tmp.name);name='pmw_area06_30_live_scheduler_flash.dfu';fit=f.check_dfu(self.new);commit='a'*40
+        (root/name).write_bytes(self.new)
+        manifest=dict(schema=2,image=name,partition='firmware.dfu',source_commit=commit,bytes=len(self.new),sha256=f.sha(self.new),fit_bytes=len(fit),fit_sha256=f.sha(fit),physical_qualification=True,qualification=dict(operator_approved=True,physical_ram_checked=True,runtime_revision=commit,dfu_sha256=f.sha(self.new)))
+        build=dict(runtime_revision=commit,dfu_sha256=f.sha(self.new),dfu_bytes=len(self.new));(root/'BUILD_MANIFEST.json').write_text(json.dumps(build))
+        def save(data):(root/'FLASH_MANIFEST.json').write_text(json.dumps(data))
+        save(manifest);self.assertEqual(f.candidate(root),self.new)
+        for change in (dict(schema=1),dict(physical_qualification=False),dict(partition='boot.dfu'),dict(fit_sha256='0'*64),dict(image='../flash.dfu'),dict(qualification={}),dict(qualification=manifest['qualification']|dict(dfu_sha256='0'*64)),dict(qualification=manifest['qualification']|dict(operator_approved=False))):
+            save(manifest|change)
+            with self.assertRaises(Refused):f.candidate(root)
+        save(manifest);(root/'BUILD_MANIFEST.json').write_text(json.dumps(build|dict(runtime_revision='b'*40)))
+        with self.assertRaises(Refused):f.candidate(root)
+        self.assertFalse(self.b.writes)
     def test_ram_package_cannot_apply_new_flash(self):
         with self.assertRaises(Refused):f.candidate(Path(self.tmp.name))
 

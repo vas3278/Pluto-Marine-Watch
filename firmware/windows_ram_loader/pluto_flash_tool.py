@@ -155,8 +155,15 @@ def write_verified(b,directory,content,*,restore=False):
 
 def candidate(root):
     p=root/'FLASH_MANIFEST.json';require(p.is_file(),'В RAM-комплекте запись PMW в flash отключена.')
-    m=json.loads(p.read_text(encoding='utf-8'));name=m['image'];require(name=='pmw_area06_30_auto_flash.dfu','Неверное имя flash-образа.')
-    data=(root/name).read_bytes();require(len(data)==m['bytes'] and sha(data)==m['sha256'],'Flash-образ SHA256 не совпал.');check_dfu(data);return data
+    m=json.loads(p.read_text(encoding='utf-8'));name=m.get('image','')
+    require(m.get('schema')==2 and re.fullmatch(r'pmw_area06_30_[a-z0-9_]+_flash\.dfu',name or '') and m.get('partition')=='firmware.dfu','Неверный или устаревший flash-манифест.')
+    q=m.get('qualification',{});require(isinstance(q,dict) and m.get('physical_qualification') is True and q.get('operator_approved') is True and q.get('physical_ram_checked') is True,'Требуется подтверждённая физическая RAM-приёмка и разрешение оператора.')
+    require(re.fullmatch(r'[0-9a-f]{40}',m.get('source_commit','')) and q.get('runtime_revision')==m['source_commit'] and q.get('dfu_sha256')==m.get('sha256'),'Приёмка не относится к этому образу.')
+    data=(root/name).read_bytes();require(len(data)==m.get('bytes') and sha(data)==m.get('sha256'),'Flash-образ SHA256 не совпал.')
+    fit=check_dfu(data);require(len(fit)==m.get('fit_bytes') and sha(fit)==m.get('fit_sha256'),'FIT не совпадает с проверенным RAM-образом.')
+    build=json.loads((root/'BUILD_MANIFEST.json').read_text(encoding='utf-8'))
+    require(build.get('runtime_revision')==m['source_commit'] and build.get('dfu_sha256')==m['sha256'] and build.get('dfu_bytes')==len(data),'Build манифест не совпадает с flash-образом.')
+    return data
 
 def main():
     if os.name!='nt':raise SystemExit('Работает на Windows с подключённой Pluto.')
