@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline conversion of one *physically accepted*, exact PMW RAM ZIP to SF DFU.
+"""Offline conversion of one *physically accepted*, exact PMW RAM ZIP to a stock-FRM-only flash kit.
 No device access, no qualification inference, no legacy candidate promotion.
 """
 import argparse,gzip,json,re,sys,zipfile
@@ -54,12 +54,12 @@ def qualification_for(info,q):
 
 def build(base,qualification,out):
     info=inspect_ram(base);q=qualification_for(info,json.loads(qualification.read_bytes()));man=info['manifest'];dfu=info['dfu'];fit=info['fit']
-    name=info['name'].removesuffix('_ram.dfu')+'_flash.dfu'
-    manifest=dict(schema=2,image=name,partition='firmware.dfu',source_commit=man['runtime_revision'],bytes=len(dfu),sha256=sha(dfu),fit_bytes=len(fit),fit_sha256=sha(fit),physical_qualification=True,qualification=q)
+    name=info['name'] # exact RAM DFU is only an offline source for pluto.frm
+    manifest=dict(schema=3,method='stock_frm_only',image=name,partition='firmware.dfu',source_commit=man['runtime_revision'],bytes=len(dfu),sha256=sha(dfu),fit_bytes=len(fit),fit_sha256=sha(fit),physical_qualification=True,qualification=q)
     tool=(SOURCES/'pluto_flash_tool.py').read_bytes();compile(tool,'pluto_flash_tool.py','exec')
     files=info['files']|{name:dfu,'pluto_flash_tool.py':tool,'FLASH_MANIFEST.json':j(manifest),'BUILD_MANIFEST.json':j(man),'README_RU.md':(ROOT/'installation/15_QUALIFIED_FLASH.md').read_bytes()}
     # The actual emitted flash payload must be bit-for-bit the RAM-tested one.
-    result=archive(out,'pluto_'+name.removesuffix('.dfu'),files)
+    result=archive(out,'pluto_'+name.removesuffix('_ram.dfu')+'_flash_frm',files)
     with zipfile.ZipFile(out/result['name']) as z:
         assert z.read(name)==dfu and sha(z.read(name))==q['dfu_sha256']
     return result

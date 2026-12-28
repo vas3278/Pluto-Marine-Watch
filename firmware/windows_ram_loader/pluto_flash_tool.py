@@ -8,6 +8,9 @@ from pluto_ram_loader import Device, Refused, USBBackend, find_dfu
 PARTS={0:("boot.dfu",0x100000),1:("firmware.dfu",0x1e00000),
        2:("uboot-extra-env.dfu",0x1000),3:("uboot-env.dfu",0x20000),4:("spare.dfu",0xe0000)}
 LIMIT=PARTS[1][1]
+# 32 MiB Pluto: older protected SF DFU misinterprets bottom protection as
+# top-quarter protection. 24 MiB - 2 MiB firmware offset = 22 MiB.
+SF_SAFE_LIMIT=22*1024*1024
 SUFFIX=struct.pack('<HHHH3sB',0xffff,0xb673,0x0456,0x0100,b'UFD',16)
 MAGIC=b'ITB PlutoSDR (ADALM-PLUTO)'
 
@@ -78,11 +81,18 @@ def check_dfu(data):
     require(len(data)>56 and data[-16:-4]==SUFFIX and struct.unpack('<I',data[-4:])[0]==zlib.crc32(data[:-4])^0xffffffff,'Неверный Pluto DFU suffix/CRC.')
     fit=data[:-16];require(valid_fit(fit)==fit,'Неверный размер FIT в DFU.');return fit
 
+def env_values(data):
+    if len(data)!=PARTS[3][1] or struct.unpack_from('<I',data)[0]!=zlib.crc32(data[4:]):return None
+    try:
+        pairs=[s.split('=',1) for s in data[4:].split(b'\0\0',1)[0].decode('ascii').split('\0') if '=' in s]
+        env=dict(pairs)
+        return env if len(env)==len(pairs) else None
+    except (UnicodeError,ValueError):return None
+
 def env_support(data):
     """Verify actually saved U-Boot env before relying on auto fit_size update."""
-    if len(data)!=PARTS[3][1] or struct.unpack_from('<I',data)[0]!=zlib.crc32(data[4:]):return False
-    try:env=dict(s.split('=',1) for s in data[4:].split(b'\0\0',1)[0].decode('ascii').split('\0') if '=' in s)
-    except (UnicodeError,ValueError):return False
+    env=env_values(data)
+    if env is None:return False
     sf=env.get('dfu_sf','')
     return ('dfu_alt_num' in sf and 'fit_size' in sf and ('env save' in sf or 'saveenv' in sf))
 
@@ -115,7 +125,7 @@ def backup(b,directory):
     (directory/'original_pluto.frm').write_bytes(fit+hashlib.md5(fit).hexdigest().encode()+b'\n')
     for name in ('original_firmware.dfu','original_pluto.frm'):
         data=(directory/name).read_bytes();checks[name]={'bytes':len(data),'sha256':sha(data)}
-    doc={'schema':1,'parts':checks,'fit_bytes':len(fit),'fit_sha256':sha(fit),'fit_size_supported':env_support(blobs[3]),'double_read_verified':True,'device_serial':d.serial}
+    doc={'schema':1,'parts':checks,'fit_bytes':len(fit),'fit_sha256':sha(fit),'fit_size_supported':env_support(blobs[3]),'double_read_verified':True,'device_serial':d.serial,'rollback_sf_size_safe':len(fit)<=SF_SAFE_LIMIT}
     (directory/'BACKUP_MANIFEST.json').write_text(json.dumps(doc,indent=2),encoding='utf-8');return doc
 
 def read_backup(directory):
@@ -134,7 +144,9 @@ def write_verified(b,directory,content,*,restore=False):
     """Explicitly called after operator confirmation; full readback before exit.
     No retries, no boot/env writes. Refuse unknown legacy DFU fit_size behavior.
     """
-    fit=check_dfu(content);m,original=read_backup(directory);b.verify_options();d=guard(b)
+    fit=check_dfu(content)
+    require(len(fit)<=SF_SAFE_LIMIT,'FIT превышает безопасные 22 МиБ для защищённого SF DFU. Запись запрещена; используйте штатный FRM updater.')
+    m,original=read_backup(directory);b.verify_options();d=guard(b)
     require(not restore or fit==original,'Восстановление допускает только FIT из выбранной резервной копии.')
     if m.get('device_serial','UNKNOWN').upper() not in ('UNKNOWN','NONE','-'):
         require(d.serial==m['device_serial'],'Serial Pluto не совпадает с резервной копией.')
@@ -153,10 +165,39 @@ def write_verified(b,directory,content,*,restore=False):
         guard(b,d);b.dfu(*args_for(d,1),'-e',timeout=30)
     return sha(fit)
 
+def prepare_frm(directory,content,dest):
+    """Offline export only; the user must verify stock USB updater separately."""
+    fit=check_dfu(content);m,original=read_backup(directory)
+    require(len(original)<=SF_SAFE_LIMIT,'Исходный FIT больше 22 МиБ: штатный SF откат не подтверждён.')
+    require(m.get('fit_size_supported') is True and env_support((directory/'uboot-env.dfu.raw').read_bytes()),'Нет проверенного окружения U-Boot для отката.')
+    require(dest.name=='pluto.frm','Имя для штатного updater должно быть pluto.frm.')
+    frm=fit+hashlib.md5(fit).hexdigest().encode()+b'\n'
+    with dest.open('xb') as fp:fp.write(frm)
+    check=dest.read_bytes();require(check==frm,'FRM не совпал при проверке файла на ПК.')
+    return sha(fit)
+
+def verify_programmed(b,directory,content):
+    """Read-only SF verification after stock FRM update. No -D or -e."""
+    fit=check_dfu(content);m,original=read_backup(directory);b.verify_options();d=guard(b)
+    if m.get('device_serial','UNKNOWN').upper() not in ('UNKNOWN','NONE','-'):
+        require(d.serial==m['device_serial'],'Serial Pluto не совпадает с резервной копией.')
+    with tempfile.TemporaryDirectory(prefix='pmw-frm-readback-') as td:
+        p=Path(td)
+        for alt in (0,2,4):
+            name=PARTS[alt][0]+'.raw';raw=upload(b,d,alt,p/name)
+            require(sha(raw)==m['parts'][name]['sha256'],'Boot/factory/spare отличается от копии: '+name)
+        raw=upload(b,d,1,p/'firmware.raw');require(valid_fit(raw)==fit,'Записанный FIT не совпал с ожидаемым.')
+        env=env_values(upload(b,d,3,p/'env.raw'));original_env=env_values((directory/'uboot-env.dfu.raw').read_bytes())
+        require(env is not None and original_env is not None,'CRC окружения U-Boot неверна.')
+        size=env.pop('fit_size','');original_env.pop('fit_size',None)
+        require(re.fullmatch(r'(?:0[xX])?[0-9a-fA-F]+',size) and int(size,16)==len(fit),'fit_size не совпал с точным FIT.')
+        require(env==original_env,'Окружение U-Boot изменилось помимо fit_size.')
+    return sha(fit)
+
 def candidate(root):
     p=root/'FLASH_MANIFEST.json';require(p.is_file(),'В RAM-комплекте запись PMW в flash отключена.')
     m=json.loads(p.read_text(encoding='utf-8'));name=m.get('image','')
-    require(m.get('schema')==2 and re.fullmatch(r'pmw_area06_30_[a-z0-9_]+_flash\.dfu',name or '') and m.get('partition')=='firmware.dfu','Неверный или устаревший flash-манифест.')
+    require(m.get('schema')==3 and m.get('method')=='stock_frm_only' and re.fullmatch(r'pmw_area06_30_[a-z0-9_]+_ram\.dfu',name or '') and m.get('partition')=='firmware.dfu','Неверный или устаревший FRM-манифест (требуется stock_frm_only).')
     q=m.get('qualification',{});require(isinstance(q,dict) and m.get('physical_qualification') is True and q.get('operator_approved') is True and q.get('physical_ram_checked') is True,'Требуется подтверждённая физическая RAM-приёмка и разрешение оператора.')
     require(re.fullmatch(r'[0-9a-f]{40}',m.get('source_commit','')) and q.get('runtime_revision')==m['source_commit'] and q.get('dfu_sha256')==m.get('sha256'),'Приёмка не относится к этому образу.')
     data=(root/name).read_bytes();require(len(data)==m.get('bytes') and sha(data)==m.get('sha256'),'Flash-образ SHA256 не совпал.')
@@ -172,7 +213,7 @@ def main():
     import queue
     root=Path(__file__).resolve().parent;window=tk.Tk();window.title('PMW • резервная копия / SF DFU');window.geometry('1000x560')
     ttk.Label(window,text='Pluto SF DFU — сохранение и восстановление',font=('Segoe UI',15,'bold')).pack(pady=8)
-    ttk.Label(window,text='Только проверенные разделы SF DFU; никогда не записывает FSBL/U-Boot или factory.\nПеред первым flash: RAM-приёмка и стабильное питание/USB. Сохраните backup локально.',justify='center').pack(pady=4)
+    ttk.Label(window,text='SF DFU: backup, проверка и откат исходного FIT до 22 МиБ.\nПервый PMW flash: только через проверенный штатный FRM updater. Сохраните backup локально.',justify='center').pack(pady=4)
     output=tk.Text(window,wrap='word',height=17);output.pack(fill='both',expand=True,padx=10,pady=8);output.configure(state='disabled');q=queue.Queue();buttons=[];busy=False
     log_path=root/'pluto_flash_tool.log'
     def log(s):
@@ -201,34 +242,49 @@ def main():
             else:
                 busy=False
                 for x in buttons:x.configure(state='normal')
+                buttons[2].configure(state='disabled')
                 if not (root/'FLASH_MANIFEST.json').exists():
-                    buttons[2].configure(state='disabled');buttons[4].configure(state='disabled')
+                    buttons[2].configure(state='disabled');buttons[4].configure(state='disabled');buttons[5].configure(state='disabled')
         window.after(100,pump)
     def make_backup():
         parent=filedialog.askdirectory(title='Папка на ПК для резервной копии',initialdir=str(root))
         if not parent:return
         dest=Path(parent)/('Pluto-backup-'+time.strftime('%Y%m%d-%H%M%S'))
-        run(lambda b:('Резервная копия OK: '+str(dest)+'; fit_size U-Boot: '+str(backup(b,dest)['fit_size_supported'])))
+        def done(b):
+            m=backup(b,dest)
+            return ('Резервная копия OK: '+str(dest)+'; fit_size U-Boot: '+str(m['fit_size_supported'])+'; FIT bytes: '+str(m['fit_bytes'])+'; SF rollback <=22 МиБ: '+str(m['rollback_sf_size_safe']))
+        run(done)
     def program(restore):
         p=filedialog.askdirectory(title='Папка проверенной резервной копии Pluto (BACKUP_MANIFEST.json)',initialdir=str(root))
         if not p:return
-        if not messagebox.askyesno('ВНИМАНИЕ','Вы подтвердили стабильное питание и USB, хотите записать только firmware-раздел? Boot, factory и настройки не заменяются; штатный U-Boot обновит fit_size. Не отключать кабель до результата.'):return
+        if not messagebox.askyesno('ВНИМАНИЕ','Вы подтвердили стабильное питание и USB, хотите записать только firmware-раздел? Boot и factory не записываются напрямую; при выходе SF DFU U-Boot может сохранить окружение по умолчанию и новый fit_size. Не отключать кабель до результата.'):return
         phrase=simpledialog.askstring('Подтверждение записи','Введите FLASH для продолжения:')
         if phrase!='FLASH':return
         run(lambda b:'Запись и чтение обратно совпали, FIT SHA256 '+write_verified(b,Path(p),(Path(p)/'original_firmware.dfu').read_bytes() if restore else candidate(root),restore=restore))
     def export_frm():
-        parent=filedialog.askdirectory(title='Папка на ПК для штатного pluto.frm (не диск Pluto)',initialdir=str(root))
+        backup_dir=filedialog.askdirectory(title='Папка проверенной исходной копии Pluto',initialdir=str(root))
+        if not backup_dir:return
+        parent=filedialog.askdirectory(title='Папка на ПК для штатного pluto.frm (НЕ USB диск Pluto)',initialdir=str(root))
         if not parent:return
         try:
-            fit=check_dfu(candidate(root));p=Path(parent)/'pluto.frm'
-            with p.open('xb') as f:f.write(fit+hashlib.md5(fit).hexdigest().encode()+b'\n')
-            log('Создан pluto.frm на ПК: '+str(p)+'; только после RAM теста и резервной копии использовать штатный updater.')
+            # Reject removable/network drives and the Pluto volume; export is not installation.
+            import ctypes
+            base=Path(parent).resolve();anchor=base.anchor
+            require(anchor and ctypes.windll.kernel32.GetDriveTypeW(str(anchor))==3,'Выберите локальный фиксированный диск ПК, не USB Pluto.')
+            label=ctypes.create_unicode_buffer(261)
+            require(ctypes.windll.kernel32.GetVolumeInformationW(str(anchor),label,len(label),None,None,None,None,0) and label.value.lower()!='plutosdr','Том ПК не подтверждён; не экспортируем прямо на Pluto.')
+            p=base/'pluto.frm';digest=prepare_frm(Path(backup_dir),candidate(root),p)
+            log('Создан pluto.frm на ПК: '+str(p)+'; FIT SHA256 '+digest+'; только по инструкции для штатного updater.')
         except Exception as e:log('REFUSED: '+str(e))
+    def verify_frm():
+        p=filedialog.askdirectory(title='Папка исходной проверенной копии Pluto',initialdir=str(root))
+        if p:run(lambda b:'Чтение обратно OK (без записи): FIT SHA256 '+verify_programmed(b,Path(p),candidate(root)))
     row=ttk.Frame(window);row.pack(pady=8)
-    for title,fn in [('Проверить SF DFU',lambda:run(lambda b:guard(b))),('Создать резервную копию',make_backup),('Записать PMW (flash)',lambda:program(False)),('Восстановить из копии',lambda:program(True)),('Создать FRM',export_frm)]:
+    for title,fn in [('Проверить SF DFU',lambda:run(lambda b:guard(b))),('Создать резервную копию',make_backup),('SF запись запрещена',lambda:None),('Восстановить из копии',lambda:program(True)),('Создать FRM',export_frm),('Проверить flash (чтение)',verify_frm)]:
         x=ttk.Button(row,text=title,command=fn);x.pack(side='left',padx=4);buttons.append(x)
+    buttons[2].configure(state='disabled')
     if not (root/'FLASH_MANIFEST.json').exists():
-        buttons[2].configure(state='disabled');buttons[4].configure(state='disabled')
+        buttons[4].configure(state='disabled');buttons[5].configure(state='disabled')
     def close():
         if busy:messagebox.showwarning('Идёт операция','Не закрывайте окно до завершения.')
         else:window.destroy()

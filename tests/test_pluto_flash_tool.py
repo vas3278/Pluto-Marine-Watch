@@ -114,14 +114,42 @@ class Tests(unittest.TestCase):
         self.back()
         with self.assertRaises(Refused):f.write_verified(self.b,self.path,self.new,restore=True)
         self.assertFalse(self.b.writes)
+    def test_sf_size_gate_blocks_download_and_restore(self):
+        self.back()
+        for image,restore in ((self.new,False),((self.path/'original_firmware.dfu').read_bytes(),True)):
+            with patch.object(f,'SF_SAFE_LIMIT',len(f.check_dfu(image))-1),self.assertRaises(Refused):
+                f.write_verified(self.b,self.path,image,restore=restore)
+        self.assertEqual(self.b.writes,[]);self.assertEqual(self.b.exits,0)
+    def test_frm_export_matches_stock_trailer_and_requires_backup(self):
+        out=Path(self.tmp.name)/'pluto.frm';self.back();fit=f.check_dfu(self.new)
+        self.assertEqual(f.prepare_frm(self.path,self.new,out),f.sha(fit))
+        self.assertEqual(out.read_bytes(),fit+hashlib.md5(fit).hexdigest().encode()+b'\n')
+        with self.assertRaises(FileExistsError):f.prepare_frm(self.path,self.new,out)
+        out.unlink()
+        with patch.object(f,'SF_SAFE_LIMIT',len(make_fit())-1),self.assertRaises(Refused):f.prepare_frm(self.path,self.new,out)
+        self.assertFalse(out.exists())
+    def test_frm_readback_checks_env_and_identity_read_only(self):
+        self.back();fit=f.check_dfu(self.new);self.b.parts[1]=fit.ljust(f.LIMIT,b'\xff')
+        original=f.env_values(self.b.parts[3]);envdict=original|{'fit_size':format(len(fit),'X')}
+        def put_env(values):
+            raw=('\0'.join(k+'='+v for k,v in values.items())+'\0\0').encode().ljust(self.parts[3][1]-4,b'\0')
+            self.b.parts[3]=struct.pack('<I',zlib.crc32(raw))+raw
+        put_env(envdict)
+        self.assertEqual(f.verify_programmed(self.b,self.path,self.new),f.sha(fit))
+        for values in (envdict|{'fit_size':'1'},envdict|{'hostname':'unexpected'},original):
+            put_env(values)
+            with self.assertRaises(Refused):f.verify_programmed(self.b,self.path,self.new)
+        put_env(envdict);self.b.parts[4]=b'X'+self.b.parts[4][1:]
+        with self.assertRaises(Refused):f.verify_programmed(self.b,self.path,self.new)
+        self.assertFalse(self.b.writes);self.assertEqual(self.b.exits,0)
     def test_candidate_exact_qualified_manifest(self):
-        root=Path(self.tmp.name);name='pmw_area06_30_live_scheduler_flash.dfu';fit=f.check_dfu(self.new);commit='a'*40
+        root=Path(self.tmp.name);name='pmw_area06_30_live_scheduler_ram.dfu';fit=f.check_dfu(self.new);commit='a'*40
         (root/name).write_bytes(self.new)
-        manifest=dict(schema=2,image=name,partition='firmware.dfu',source_commit=commit,bytes=len(self.new),sha256=f.sha(self.new),fit_bytes=len(fit),fit_sha256=f.sha(fit),physical_qualification=True,qualification=dict(operator_approved=True,physical_ram_checked=True,runtime_revision=commit,dfu_sha256=f.sha(self.new)))
+        manifest=dict(schema=3,method='stock_frm_only',image=name,partition='firmware.dfu',source_commit=commit,bytes=len(self.new),sha256=f.sha(self.new),fit_bytes=len(fit),fit_sha256=f.sha(fit),physical_qualification=True,qualification=dict(operator_approved=True,physical_ram_checked=True,runtime_revision=commit,dfu_sha256=f.sha(self.new)))
         build=dict(runtime_revision=commit,dfu_sha256=f.sha(self.new),dfu_bytes=len(self.new));(root/'BUILD_MANIFEST.json').write_text(json.dumps(build))
         def save(data):(root/'FLASH_MANIFEST.json').write_text(json.dumps(data))
         save(manifest);self.assertEqual(f.candidate(root),self.new)
-        for change in (dict(schema=1),dict(physical_qualification=False),dict(partition='boot.dfu'),dict(fit_sha256='0'*64),dict(image='../flash.dfu'),dict(qualification={}),dict(qualification=manifest['qualification']|dict(dfu_sha256='0'*64)),dict(qualification=manifest['qualification']|dict(operator_approved=False))):
+        for change in (dict(schema=1),dict(schema=2),dict(method='sf_dfu'),dict(physical_qualification=False),dict(partition='boot.dfu'),dict(fit_sha256='0'*64),dict(image='../flash.dfu'),dict(qualification={}),dict(qualification=manifest['qualification']|dict(dfu_sha256='0'*64)),dict(qualification=manifest['qualification']|dict(operator_approved=False))):
             save(manifest|change)
             with self.assertRaises(Refused):f.candidate(root)
         save(manifest);(root/'BUILD_MANIFEST.json').write_text(json.dumps(build|dict(runtime_revision='b'*40)))
